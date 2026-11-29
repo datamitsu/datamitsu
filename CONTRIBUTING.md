@@ -407,7 +407,15 @@ tag, version and index coordinates during recovery; do not rewrite them to the
 current release layout. Publishers reconcile remote contents first and stop on
 different bytes or when the destination cannot confirm equality. Successful
 writes to earlier destinations are not rolled back.
-destinations are not rolled back.
+
+An original stable, RC, or prerelease index is not sufficient for recovery.
+Its exact product SHA must also have a successful `Build Verification` job
+in the canonical push suite on the protected default branch. If that suite
+skipped the job under the former PR-only definition, Preflight blocks
+recovery of that index. Rerunning the old suite uses the same workflow
+definition, and a successful push suite for a newer SHA does not qualify.
+Before merging the workflow change, identify any pending releases affected
+by this limit and preserve their original indexes and signed evidence.
 
 - If an npm attestation job fails before reserving its signing claim, rerun
   only the failed jobs. The successful build and the other bundles are reused.
@@ -423,6 +431,10 @@ destinations are not rolled back.
   without writing to it. Set `first_ghcr_image_finalization` or
   `first_dockerhub_image_finalization` only if the corresponding registry
   never reserved its signing claim. Do not set both modes for one registry.
+  The image publisher treats only an explicit missing-manifest response as
+  absence. An access error or an unspecified HTTP 404 stops publication.
+  If inspection failed after reserving the claim, retain the original index
+  and reconcile the registry and signing state before any retry.
   For example, if GHCR completed and Docker Hub failed at login, dispatch
   with the original index, `ghcr_image_signer_sha`, and
   `first_dockerhub_image_finalization`.
@@ -463,8 +475,8 @@ version without moving `next`. Install it by its exact version in that case.
 
 New manual preparations embed the selected OCI repository in the CLI and
 package the matching parser repository and digest in the npm launcher.
-Recover older preparations from their original index and pins; do not rewrite
-them to use the new coordinates.
+For older preparations that meet the recovery requirements, use their
+original index and pins. Do not rewrite them to use the new coordinates.
 
 Stable OCI promotion checks the current digest against the immutable tag named
 by its version metadata. A lower SemVer keeps the current alias; equal versions
