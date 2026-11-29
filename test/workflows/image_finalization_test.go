@@ -16,8 +16,7 @@ gh() {
   case "$1 $2" in
     'api --method')
       [[ "$*" == *"refs/heads/release-finalization/images/$REGISTRY/$APPROVED_TAG"* ]]
-      [[ "$REGISTRY" == dockerhub ]] || return 1
-      printf '%s\n' 'dockerhub claim' >> "$RUNNER_TEMP/writes"
+      printf '%s claim\n' "$REGISTRY" >> "$RUNNER_TEMP/writes"
       ;;
     'api repos/datamitsu/datamitsu/commits/refs%2Ftags%2Fv1.2.3')
       printf '%s\n' "$APPROVED_SHA"
@@ -32,32 +31,41 @@ gh() {
 python3() {
   [[ "$1" == .github/scripts/publish-prepared-images.py && "$2" == "$RUNNER_TEMP/release-payloads/release/dist" ]]
   [[ "$3" == "$APPROVED_TAG" && "$4" == --registry && "$5" == "$REGISTRY" ]]
-  if [[ "$REGISTRY" == ghcr ]]; then
-    [[ "${6:-}" == --require-present ]]
-    local repo=ghcr.io/datamitsu/datamitsu
+  local repo=ghcr.io/datamitsu/datamitsu
+  if [[ "$REGISTRY" == dockerhub ]]; then repo=docker.io/datamitsu/datamitsu; fi
+  if [[ -n "$GHCR_SIGNER" && "$REGISTRY" == ghcr ]]; then
+    [[ "${6:-}" == --require-present ]] || return 1
   else
-    [[ $# == 5 ]]
-    local repo=docker.io/datamitsu/datamitsu
-    printf '%s\n' 'dockerhub publish' >> "$RUNNER_TEMP/writes"
+    [[ $# == 5 ]] || return 1
+    printf '%s publish\n' "$REGISTRY" >> "$RUNNER_TEMP/writes"
   fi
   printf '%s:%s sha256:%064d\n' "$repo" 1.2.3 1 "$repo" 1.2.3-alpine 2
 }
 cosign() {
   local expected=$GITHUB_WORKFLOW_SHA
-  if [[ "$REGISTRY" == ghcr ]]; then expected=$GHCR_SIGNER; fi
+  if [[ "$REGISTRY" == ghcr && -n "$GHCR_SIGNER" ]]; then expected=$GHCR_SIGNER; fi
   case "$1" in
     sign) printf '%s\n' "$REGISTRY sign" >> "$RUNNER_TEMP/writes" ;;
     verify) [[ "$*" == *"--certificate-github-workflow-sha $expected"* ]] ;;
     *) return 1 ;;
   esac
 }
-jq() {
-  [[ "$1" == -n ]]; shift
-  while [[ "$1" == --arg ]]; do
-    printf '%s=%s\n' "$2" "$3"
-    shift 3
-  done
-}
+ jq() {
+  case "$1" in
+    -nr)
+      [[ "$2" == --arg && "$3" == ref ]] || return 1
+      printf '%s\n' "${4//\//%2F}"
+      ;;
+    -n)
+      shift
+      while [[ "$1" == --arg ]]; do
+        printf '%s=%s\n' "$2" "$3"
+        shift 3
+      done
+      ;;
+    *) return 1 ;;
+  esac
+ }
 `
 
 func TestTaggedImageRecoveryMixesReuseAndFirst(t *testing.T) {
@@ -81,19 +89,24 @@ func TestTaggedImageRecoveryMixesReuseAndFirst(t *testing.T) {
 
 	originalIndex := strings.Repeat("b", 64)
 	for _, tc := range []struct {
-		name     string
-		registry string
-		index    string
-		wantFail bool
-		writes   string
-		output   string
+		name      string
+		registry  string
+		index     string
+		wantFail  bool
+		writes    string
+		output    string
+		automatic bool
 	}{
-		{name: "reuse completed GHCR", registry: "ghcr", index: originalIndex, wantFail: false, writes: "", output: ""},
+		{name: "reuse completed GHCR", registry: "ghcr", index: originalIndex, wantFail: false, writes: "", output: "", automatic: false},
 		{
 			name: "first Docker Hub", registry: "dockerhub", index: originalIndex, wantFail: false,
-			writes: "dockerhub claim\ndockerhub publish\ndockerhub sign\ndockerhub sign\n", output: "first_finalization=true\n",
+			writes: "dockerhub claim\ndockerhub publish\ndockerhub sign\ndockerhub sign\n", output: "first_finalization=true\n", automatic: false,
 		},
-		{name: "refuse evidence for a different index", registry: "ghcr", index: strings.Repeat("e", 64), wantFail: true, writes: "", output: ""},
+		{name: "refuse evidence for a different index", registry: "ghcr", index: strings.Repeat("e", 64), wantFail: true, writes: "", output: "", automatic: false},
+		{
+			name: "automatic first GHCR", registry: "ghcr", index: originalIndex, automatic: true, wantFail: false,
+			writes: "ghcr claim\nghcr publish\nghcr sign\nghcr sign\n", output: "first_finalization=true\n",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -111,9 +124,12 @@ func TestTaggedImageRecoveryMixesReuseAndFirst(t *testing.T) {
 				"GITHUB_REPOSITORY=datamitsu/datamitsu", "GITHUB_SERVER_URL=https://github.com",
 				"GITHUB_WORKFLOW_REF=datamitsu/datamitsu/.github/workflows/release-preflight.yml@refs/heads/main",
 				"GITHUB_EVENT_NAME=workflow_dispatch", "GITHUB_RUN_ATTEMPT=1", "GITHUB_WORKFLOW_SHA=" + strings.Repeat("c", 40),
-				"REGISTRY=" + tc.registry, "RELEASE_MODE=tag", "APPROVED_TAG=v1.2.3", "APPROVED_SHA=" + strings.Repeat("a", 40),
+				"REGISTRY=" + tc.registry, "RELEASE_MODE=tag", "APPROVED_TAG=v1.2.3", "SOURCE_TAG=v1.2.3", "APPROVED_SHA=" + strings.Repeat("a", 40),
 				"INDEX_ID=42", "INDEX_DIGEST=sha256:" + tc.index, "FIXTURE_INDEX=" + originalIndex,
 				"FIRST_GHCR=false", "GHCR_SIGNER=" + strings.Repeat("d", 40), "FIRST_DOCKERHUB=true", "DOCKERHUB_SIGNER=",
+			}
+			if tc.automatic {
+				cmd.Env = append(cmd.Env, "GITHUB_EVENT_NAME=workflow_run", "GHCR_SIGNER=", "FIRST_DOCKERHUB=false")
 			}
 			log, err := cmd.CombinedOutput()
 			if (err != nil) != tc.wantFail {

@@ -18,6 +18,60 @@ import (
 	"github.com/goccy/go-yaml"
 )
 
+const preflightWorkflowPath = "../../.github/workflows/release-preflight.yml"
+
+func TestReleasePreflightJobsHaveRunnersAndExposeOutputs(t *testing.T) {
+	raw, err := os.ReadFile(preflightWorkflowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Jobs map[string]struct {
+			RunsOn  string            `yaml:"runs-on"`
+			Outputs map[string]string `yaml:"outputs"`
+			Steps   []struct {
+				ID  string `yaml:"id"`
+				Run string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		t.Fatal(err)
+	}
+	for name, job := range wf.Jobs {
+		if len(job.Steps) > 0 && job.RunsOn == "" {
+			t.Errorf("preflight job %q has steps but no runs-on", name)
+		}
+	}
+	preflight, ok := wf.Jobs["preflight"]
+	if !ok {
+		t.Fatal("Release Preflight has no preflight job")
+	}
+	stepRuns := make(map[string]string, len(preflight.Steps))
+	for _, step := range preflight.Steps {
+		stepRuns[step.ID] = step.Run
+	}
+
+	consumed := regexp.MustCompile(`needs\.preflight\.outputs\.([A-Za-z_][A-Za-z0-9_]*)`)
+	for _, match := range consumed.FindAllSubmatch(raw, -1) {
+		name := string(match[1])
+		mapping, ok := preflight.Outputs[name]
+		if !ok {
+			t.Errorf("consumer references needs.preflight.outputs.%s, but the job does not expose it", name)
+			continue
+		}
+		source := regexp.MustCompile(`^\$\{\{\s*steps\.([A-Za-z_][A-Za-z0-9_]*)\.outputs\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$`)
+		parts := source.FindStringSubmatch(mapping)
+		if len(parts) != 3 {
+			t.Errorf("preflight output %s must map directly to a producing step output, got %q", name, mapping)
+			continue
+		}
+		if _, ok := stepRuns[parts[1]]; !ok || !strings.Contains(string(raw), parts[2]+"=") || !strings.Contains(string(raw), "GITHUB_OUTPUT") {
+			t.Errorf("preflight output %s maps to %s.%s without a matching output write", name, parts[1], parts[2])
+		}
+	}
+}
+
 const releaseWorkflowPath = "../../.github/workflows/release.yml"
 
 type workflowJob struct {
@@ -28,6 +82,7 @@ type workflowJob struct {
 	Steps       []struct {
 		Name string            `yaml:"name"`
 		ID   string            `yaml:"id"`
+		If   string            `yaml:"if"`
 		Run  string            `yaml:"run"`
 		Uses string            `yaml:"uses"`
 		With map[string]string `yaml:"with"`
@@ -82,6 +137,41 @@ func loadReleaseWorkflow(t *testing.T) workflowFile {
 	return wf
 }
 
+func TestBuildVerificationRunsForProtectedPushes(t *testing.T) {
+	raw, err := os.ReadFile("../../.github/workflows/pr-checks.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf workflowFile
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		t.Fatal(err)
+	}
+	job, ok := wf.Jobs["build-verify"]
+	if !ok || !strings.Contains(job.If, "github.event_name == 'push'") {
+		t.Fatalf("required Build Verification does not run for protected pushes: %q", job.If)
+	}
+	inputs := map[string]bool{
+		"DATAMITSU_PARSERS_VERSION": false,
+		"GORELEASER_CURRENT_TAG":    false,
+		"npm package version":       false,
+	}
+	for _, step := range job.Steps {
+		for name := range inputs {
+			if strings.Contains(step.Env[name], "github.run_number") {
+				inputs[name] = true
+			}
+		}
+		if strings.Contains(step.Run, "github.run_number") {
+			inputs["npm package version"] = true
+		}
+	}
+	for name, present := range inputs {
+		if !present {
+			t.Errorf("push build verification does not set a unique %s", name)
+		}
+	}
+}
+
 // TestReleaseJobsDownstreamOfAConditionalJobOptOutOfSkipPropagation pins the
 // single rule that made "Publish to GitHub Releases" unreachable on every
 // unstable dispatch: GitHub propagates a skipped job down the WHOLE dependency
@@ -129,6 +219,114 @@ func TestReleaseJobsDownstreamOfAConditionalJobOptOutOfSkipPropagation(t *testin
 				"condition evaluates to. Add the `always() && !cancelled() && needs.<job>.result == 'success'` "+
 				"preamble the other jobs use.\n  if: %s", name, parent, parent, job.If)
 		}
+	}
+}
+
+func TestReleaseTagTriggerExcludesGeneratedPrereleases(t *testing.T) {
+	raw, err := os.ReadFile(releaseWorkflowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `- "!auto-prerelease/**"`) {
+		t.Error("release trigger must exclude generated prerelease tags")
+	}
+}
+
+func TestWebsiteDeployAcceptsOnlyStableReleaseTags(t *testing.T) {
+	raw, err := os.ReadFile("../../.github/workflows/deploy-website.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf workflowFile
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		t.Fatal(err)
+	}
+	var condition, stepRun string
+	for _, candidate := range wf.Jobs["build"].Steps {
+		if candidate.Name == "Validate stable release tag" {
+			condition = candidate.If
+			stepRun = candidate.Run
+		}
+	}
+	if !strings.Contains(condition, "github.event_name == 'push'") || stepRun == "" {
+		t.Fatal("tag validation does not run on release pushes")
+	}
+	for _, tc := range []struct {
+		tag string
+		ok  bool
+	}{
+		{"v1.2.3", true},
+		{"v0.0.0", true},
+		{"v1.2.3-rc.1", false},
+		{"v01.2.3", false},
+	} {
+		t.Run(tc.tag, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), "bash", "-e", "-c", stepRun)
+			cmd.Env = append(os.Environ(), "RELEASE_TAG="+tc.tag)
+			if _, err := cmd.CombinedOutput(); (err == nil) != tc.ok {
+				t.Fatalf("stable tag validation accepted %q: %v", tc.tag, err)
+			}
+		})
+	}
+}
+
+func TestPreflightRequiresProtectedPrereleaseTagRule(t *testing.T) {
+	raw, err := os.ReadFile("../../.github/workflows/release-preflight.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf workflowFile
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		t.Fatal(err)
+	}
+	var condition, script string
+	for _, step := range wf.Jobs["preflight"].Steps {
+		if step.Name == "Verify generated prerelease tag protection" {
+			condition = step.If
+			script = step.Run
+		}
+	}
+	if !strings.Contains(condition, "requires_source_tag == 'true'") || script == "" {
+		t.Fatal("missing protected prerelease tag gate")
+	}
+	mock := `curl() {
+	[[ "$1 $2 $3" == "--fail --silent --show-error" ]] || return 2
+	case "$4" in
+		"https://api.github.com/repos/datamitsu/datamitsu/rulesets?includes_parents=true&per_page=100") printf '%s\n' "$RULESET_LIST" ;;
+		"https://api.github.com/repos/datamitsu/datamitsu/rulesets/14967921") printf '%s\n' "$RULESET_DETAIL" ;;
+		"https://api.github.com/repos/datamitsu/datamitsu/rulesets/14967922") printf '%s\n' "$MUTATION_DETAIL" ;;
+		*) return 2 ;;
+	esac
+}
+`
+	rulesetList := `[{"id":14967921,"enforcement":"active","target":"tag"},{"id":14967922,"enforcement":"active","target":"tag"},{"id":16787243,"enforcement":"active","target":"branch"}]`
+	const tagPattern = "refs/tags/auto-prerelease/datamitsu/*"
+	const scope = `"conditions":{"ref_name":{"exclude":[],"include":["` + tagPattern + `"]}}`
+	const creation = `{"id":14967921,"enforcement":"active","target":"tag",` + scope + `,"rules":[{"type":"creation"}]}`
+	const mutation = `{"id":14967922,"enforcement":"active","target":"tag",` + scope + `,"rules":[{"type":"update"},{"type":"deletion"},{"type":"non_fast_forward"}]}`
+	const missing = "separate active creation and mutation rulesets"
+	for _, tc := range []struct {
+		name, detail, wantError string
+	}{
+		{"separate anonymous rulesets", mutation, ""},
+		{"wrong ref scope", strings.ReplaceAll(mutation, tagPattern, "refs/tags/v*.*.*"), missing},
+		{"parent wildcard misses generated tag depth", strings.ReplaceAll(mutation, tagPattern, "refs/tags/auto-prerelease/**"), missing},
+		{"missing deletion protection", strings.ReplaceAll(mutation, `{"type":"deletion"},`, ""), missing},
+		{"combined with creation", strings.ReplaceAll(mutation, `{"type":"update"}`, `{"type":"creation"},{"type":"update"}`), missing},
+		{"excluded generated namespace", strings.ReplaceAll(mutation, `"exclude":[]`, `"exclude":["`+tagPattern+`"]`), missing},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), "bash", "-e", "-o", "pipefail", "-c", mock+script)
+			cmd.Env = append(os.Environ(), "GITHUB_REPOSITORY=datamitsu/datamitsu", "RULESET_LIST="+rulesetList, "RULESET_DETAIL="+creation, "MUTATION_DETAIL="+tc.detail)
+			log, err := cmd.CombinedOutput()
+			if tc.wantError == "" {
+				if err != nil {
+					t.Fatalf("valid tag protection was rejected: %v: %s", err, log)
+				}
+			} else if _, ok := errors.AsType[*exec.ExitError](err); !ok || !strings.Contains(string(log), tc.wantError) {
+				t.Fatalf("expected %q, got %v: %s", tc.wantError, err, log)
+			}
+		})
 	}
 }
 
@@ -387,8 +585,8 @@ func TestReleasePreparationCannotPublish(t *testing.T) {
 	checkSecrets("workflow environment", complete.Env)
 	for _, name := range []string{"build", "verify"} {
 		job := wf.Jobs[name]
-		if len(job.Permissions) != 1 || job.Permissions["contents"] != "read" {
-			t.Errorf("%s must only have contents: read, got %v", name, job.Permissions)
+		if !maps.Equal(job.Permissions, map[string]string{"actions": "read", "contents": "read"}) {
+			t.Errorf("%s must have only read-only Actions and contents permissions, got %v", name, job.Permissions)
 		}
 		found := false
 		for _, step := range job.Steps {
@@ -411,8 +609,12 @@ func TestReleasePreparationCannotPublish(t *testing.T) {
 			if permissions == nil {
 				permissions = wf.Permissions
 			}
-			if len(permissions) != 1 || permissions["contents"] != "read" {
-				t.Errorf("%s must only have contents: read, got %v", name, permissions)
+			want := map[string]string{"contents": "read"}
+			if name == "build" || name == "verify" {
+				want["actions"] = "read"
+			}
+			if !maps.Equal(permissions, want) {
+				t.Errorf("%s permissions = %v, want %v", name, permissions, want)
 			}
 			continue
 		case "report-preparation-failure":
@@ -443,6 +645,170 @@ func TestReleasePreparationCannotPublish(t *testing.T) {
 				t.Errorf("tagged npm attestation is missing %q", guard)
 			}
 		}
+	}
+}
+
+func TestReleasePreflightRequiresProtectedCI(t *testing.T) {
+	raw, err := os.ReadFile(preflightWorkflowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf workflowFile
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		t.Fatal(err)
+	}
+	var script, condition string
+	for _, step := range wf.Jobs["preflight"].Steps {
+		if step.Name == "Verify required CI checks for the product commit" {
+			script = step.Run
+			condition = step.If
+		}
+	}
+	if script == "" {
+		t.Fatal("missing protected-source CI check")
+	}
+	if !strings.Contains(condition, "mode == 'tag'") || !strings.Contains(condition, "mode == 'prerelease'") {
+		t.Fatalf("only tagged and prerelease routes require protected-branch CI: %q", condition)
+	}
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	const run = `[{"workflow_runs":[{"id":42,"run_attempt":2,"check_suite_id":73,"event":"push","path":".github/workflows/pr-checks.yml","head_branch":"main","head_sha":"` + sha + `","status":"completed","conclusion":"success","repository":{"full_name":"datamitsu/datamitsu"},"head_repository":{"full_name":"datamitsu/datamitsu"}}]}]`
+	job := func(name, id, conclusion string) string {
+		return `{"name":"` + name + `","run_id":42,"run_attempt":2,"head_sha":"` + sha + `","status":"completed","conclusion":"` + conclusion + `","check_run_url":"https://api.github.com/repos/datamitsu/datamitsu/check-runs/` + id + `"}`
+	}
+	check := func(name, id string) string {
+		return `{"name":"` + name + `","id":` + id + `,"app":{"id":15368},"head_sha":"` + sha + `","status":"completed","conclusion":"success"}`
+	}
+	const failed = "Required CI checks are missing"
+	jobRows := job("Lint", "1", "success") + `,` + job("Test", "2", "success") + `,` + job("Build Verification", "3", "success")
+	checkRows := check("Lint", "1") + `,` + check("Test", "2") + `,` + check("Build Verification", "3")
+	mock := `gh() {
+	case "$*" in
+	  *actions/workflows/pr-checks.yml/runs?event=push*) printf '%s\n' "$CI_RUN" ;;
+	  *actions/runs/42/attempts/2/jobs*) printf '%s\n' "$CI_JOBS" ;;
+	  *check-suites/73/check-runs*) printf '%s\n' "$CI_CHECKS" ;;
+	  *) return 2 ;;
+	esac
+}
+`
+	for _, tc := range []struct {
+		name, run, jobs, checks, wantError string
+	}{
+		{"canonical push checks succeeded", run, jobRows, checkRows, ""},
+		{"PR suite is not push evidence", strings.ReplaceAll(run, `"event":"push"`, `"event":"pull_request"`), jobRows, checkRows, "Missing or ambiguous release CI push run"},
+		{"required job missing", run, job("Lint", "1", "success"), checkRows, failed},
+		{"wrong GitHub App", run, jobRows, strings.ReplaceAll(checkRows, "15368", "7"), failed},
+		{"conflicting results in one attempt", run, jobRows + `,` + job("Lint", "4", "failure"), checkRows, failed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), "bash", "-e", "-o", "pipefail", "-c", mock+script)
+			cmd.Env = append(os.Environ(), "GITHUB_REPOSITORY=datamitsu/datamitsu", "DEFAULT_BRANCH=main", "PREPARATION_SHA="+sha,
+				"CI_RUN="+tc.run, `CI_JOBS=[{"jobs":[`+tc.jobs+`]}]`, `CI_CHECKS=[{"check_runs":[`+tc.checks+`]}]`)
+			log, err := cmd.CombinedOutput()
+			if tc.wantError == "" {
+				if err != nil {
+					t.Fatalf("valid required CI was rejected: %v: %s", err, log)
+				}
+				return
+			}
+			if _, ok := errors.AsType[*exec.ExitError](err); !ok || !strings.Contains(string(log), tc.wantError) {
+				t.Fatalf("expected %q, got %v: %s", tc.wantError, err, log)
+			}
+		})
+	}
+}
+
+func TestPrereleaseSourceTagCreationIsIdempotentAndFailsClosed(t *testing.T) {
+	raw, err := os.ReadFile(preflightWorkflowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf workflowFile
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		t.Fatal(err)
+	}
+	job := wf.Jobs["create-prerelease-tag"]
+	if !strings.Contains(job.If, "outputs.requires_source_tag == 'true'") {
+		t.Fatalf("source tag job must be limited to prerelease: %q", job.If)
+	}
+	if !maps.Equal(job.Permissions, map[string]string{"contents": "write"}) {
+		t.Fatalf("source tag job permissions = %v, want only contents: write", job.Permissions)
+	}
+	var script string
+	for _, step := range job.Steps {
+		script = step.Run
+	}
+	if script == "" {
+		t.Fatal("missing source tag creation step")
+	}
+	const version = "0.0.0-preview.202611291234.123.1"
+	const sourceTag = "auto-prerelease/datamitsu/" + version
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	const mock = `gh() {
+	case "$*" in
+	  *matching-refs*) printf '%s\n' "$REF_PAGES" ;;
+	  *git/refs*) printf 'write\n' >> "$WRITE_LOG" ;;
+	  *) return 2 ;;
+	esac
+}
+`
+	for _, tc := range []struct {
+		name, refs, tag string
+		write           bool
+	}{
+		{"absent tag is created", `[]`, sourceTag, true},
+		{"matching tag is retained", `[[{"ref":"refs/tags/` + sourceTag + `","object":{"type":"commit","sha":"` + sha + `"}}]]`, sourceTag, false},
+		{"moved tag is rejected", `[[{"ref":"refs/tags/` + sourceTag + `","object":{"type":"commit","sha":"` + strings.Repeat("b", 40) + `"}}]]`, sourceTag, false},
+		{"duplicate tag is rejected", `[[{"ref":"refs/tags/` + sourceTag + `","object":{"type":"commit","sha":"` + sha + `"}},{"ref":"refs/tags/` + sourceTag + `","object":{"type":"commit","sha":"` + sha + `"}}]]`, sourceTag, false},
+		{"wrong version tag is rejected", `[]`, sourceTag + ".2", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeLog := filepath.Join(t.TempDir(), "writes")
+			summary := filepath.Join(t.TempDir(), "summary")
+			cmd := exec.CommandContext(t.Context(), "bash", "-e", "-o", "pipefail", "-c", mock+script)
+			cmd.Env = append(os.Environ(), "GITHUB_REPOSITORY=datamitsu/datamitsu", "VERSION="+version,
+				"SOURCE_TAG="+tc.tag, "PREPARATION_SHA="+sha, "REF_PAGES="+tc.refs, "WRITE_LOG="+writeLog,
+				"GITHUB_STEP_SUMMARY="+summary)
+			log, err := cmd.CombinedOutput()
+			if strings.Contains(tc.name, "rejected") {
+				if err == nil {
+					t.Fatalf("invalid source tag state was accepted: %s", log)
+				}
+			} else if err != nil {
+				t.Fatalf("source tag handoff failed: %v: %s", err, log)
+			}
+			got, readErr := os.ReadFile(writeLog)
+			if tc.write {
+				if readErr != nil || string(got) != "write\n" {
+					t.Fatalf("tag creation writes = %q, %v", got, readErr)
+				}
+			} else if readErr == nil && len(got) != 0 {
+				t.Fatalf("unexpected source tag mutation: %q", got)
+			}
+		})
+	}
+}
+
+func TestReleasePreflightVerifyScriptParses(t *testing.T) {
+	wfRaw, err := os.ReadFile(preflightWorkflowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf workflowFile
+	if err := yaml.Unmarshal(wfRaw, &wf); err != nil {
+		t.Fatal(err)
+	}
+	var script string
+	for _, step := range wf.Jobs["preflight"].Steps {
+		if step.ID == "verify" {
+			script = step.Run
+		}
+	}
+	if script == "" {
+		t.Fatal("missing preflight verification script")
+	}
+	cmd := exec.CommandContext(t.Context(), "bash", "-n", "-c", script)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("preflight verification script does not parse: %v: %s", err, output)
 	}
 }
 
@@ -551,11 +917,12 @@ func TestReleasePreflightPublicationBoundary(t *testing.T) {
 	const stable = "needs.preflight.outputs.mode == 'tag' && !contains(needs.preflight.outputs.version, '-rc.')"
 	guards := map[string][]string{
 		"preflight":                 nil,
+		"create-prerelease-tag":     {"preflight"},
 		"verify-parser":             {"finalize-parser", "preflight"},
-		"finalize-parser":           {"preflight"},
-		"publish-images":            {"preflight"},
-		"finalize-github-assets":    {"preflight"},
-		"publish-github":            {"finalize-github-assets", "preflight", "verify-parser"},
+		"finalize-parser":           {"create-prerelease-tag", "preflight"},
+		"publish-images":            {"create-prerelease-tag", "preflight"},
+		"finalize-github-assets":    {"create-prerelease-tag", "preflight"},
+		"publish-github":            {"create-prerelease-tag", "finalize-github-assets", "preflight", "verify-parser"},
 		"publisher-inputs":          {"preflight", "publish-github", "publish-images", "verify-parser"},
 		"publish-tagged-pypi":       {"preflight"},
 		"publish-tagged-rubygems":   {"preflight"},
@@ -564,7 +931,8 @@ func TestReleasePreflightPublicationBoundary(t *testing.T) {
 		"publish-install-manifests": {"preflight", "publish-github"},
 		"promote-stable":            {"finalize-github-assets", "preflight", "publish-editor-extension", "publish-github", "publish-images", "publish-install-manifests", "publish-setup-action", "publish-tagged-pypi", "publish-tagged-rubygems", "publisher-inputs", "verify-parser"},
 		"promote-nonstable":         {"preflight", "publisher-inputs", "verify-parser", "publish-images", "publish-tagged-pypi", "publish-tagged-rubygems"},
-		"report-publication":        {"preflight", "finalize-parser", "publish-images", "finalize-github-assets", "verify-parser", "publish-github", "publisher-inputs", "publish-tagged-pypi", "publish-tagged-rubygems", "publish-setup-action", "publish-editor-extension", "publish-install-manifests", "promote-stable", "promote-nonstable"},
+		"promote-npm":               {"preflight", "publisher-inputs", "publish-tagged-pypi", "publish-tagged-rubygems", "publish-setup-action", "publish-editor-extension", "publish-install-manifests"},
+		"report-publication":        {"create-prerelease-tag", "preflight", "finalize-parser", "publish-images", "finalize-github-assets", "verify-parser", "publish-github", "publisher-inputs", "publish-tagged-pypi", "publish-tagged-rubygems", "publish-setup-action", "publish-editor-extension", "publish-install-manifests", "promote-stable", "promote-nonstable", "promote-npm"},
 	}
 	var preflightScript, branchScript string
 	for _, step := range wf.Jobs["preflight"].Steps {
@@ -631,7 +999,7 @@ func TestReleasePreflightPublicationBoundary(t *testing.T) {
 				t.Error("publication summary must report incomplete destinations")
 			}
 		}
-		if name == "promote-stable" || name == "promote-nonstable" {
+		if name == "promote-stable" || name == "promote-nonstable" || name == "promote-npm" {
 			for _, dependency := range job.needsList(t, name) {
 				if dependency == "preflight" {
 					continue
@@ -675,6 +1043,9 @@ func TestReleasePreflightPublicationBoundary(t *testing.T) {
 				permissions = wf.Permissions
 			}
 			want := map[string]string{"actions": "read", "attestations": "read", "contents": "read"}
+			if name == "preflight" {
+				want["checks"] = "read"
+			}
 			if !maps.Equal(permissions, want) {
 				t.Errorf("%s permissions = %v, want %v", name, permissions, want)
 			}

@@ -156,9 +156,15 @@ def publish(
         require(tag == f"v{version}", "tag does not match the approved version")
     else:
         vm, tm = VERSION_RE.fullmatch(version), TAG_RE.fullmatch(tag)
+        legacy_tag = bool(vm and tm and vm.groups() == tm.groups())
+        generated_tag = (
+            vm is not None
+            and vm.group(1) == "preview"
+            and tag == f"auto-prerelease/datamitsu/{version}"
+        )
         require(
-            vm and tm and vm.groups() == tm.groups(),
-            "version and tag do not identify the same unstable build",
+            legacy_tag or generated_tag,
+            "source tag does not identify the approved prerelease version",
         )
     prerelease = not tagged or "-rc." in version
     require(

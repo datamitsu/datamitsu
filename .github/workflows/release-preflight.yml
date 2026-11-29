@@ -1,4 +1,4 @@
-# cspell:ignore Ftags slurpfile
+# cspell:ignore Ftags argjson slurpfile
 name: Release Preflight
 on:
   workflow_run:
@@ -86,6 +86,7 @@ jobs:
     permissions:
       actions: read
       attestations: read
+      checks: read
       contents: read
     timeout-minutes: 10
     outputs:
@@ -93,6 +94,17 @@ jobs:
       producing_attempt: ${{ steps.verify.outputs.producing_attempt }}
       index_id: ${{ steps.verify.outputs.index_id }}
       index_digest: ${{ steps.verify.outputs.index_digest }}
+      preparation_attempt: ${{ steps.verify.outputs.preparation_attempt }}
+      preparation_run_number: ${{ steps.verify.outputs.preparation_run_number }}
+      preparation_workflow_id: ${{ steps.verify.outputs.preparation_workflow_id }}
+      source_sha: ${{ steps.verify.outputs.source_sha }}
+      release_tag: ${{ steps.verify.outputs.release_tag }}
+      source_tag: ${{ steps.verify.outputs.source_tag }}
+      requires_source_tag: ${{ steps.verify.outputs.requires_source_tag }}
+      order_run_number: ${{ steps.verify.outputs.order_run_number }}
+      order_workflow_id: ${{ steps.verify.outputs.order_workflow_id }}
+      signature_recovery: ${{ steps.verify.outputs.signature_recovery }}
+      publication_attempt: ${{ steps.approvals.outputs.publication_attempt }}
       github_release: ${{ steps.verify.outputs.github_release }}
       review_url: ${{ steps.verify.outputs.review_url }}
       payloads: ${{ steps.verify.outputs.payloads }}
@@ -288,7 +300,13 @@ jobs:
           APPROVED_VERSION=$(jq -er '.version' "$evidence/verified.json")
           PREPARATION_RUN_ID="$PREPARATION_RUN"
           PREPARATION_ATTEMPT=$(jq -er '.preparation_attempt' "$evidence/verified.json")
+          PREPARATION_RUN_NUMBER=$(jq -r '.run_number // ""' "$evidence/verified.json")
+          PREPARATION_WORKFLOW_ID=$(jq -r '.workflow_id // ""' "$evidence/verified.json")
           PREPARATION_SHA=$(jq -er '.source_sha' "$evidence/verified.json")
+          SOURCE_TAG=$(jq -er 'if .mode == "unstable" then "" else (.source_tag // .release_tag) end' "$evidence/verified.json")
+          requires_source_tag=$(jq -er '(.mode == "prerelease" and has("source_tag")) | tostring' "$evidence/verified.json")
+          order_run_number=$(jq -er '.run_number | select(type == "number" and . > 0 and . == floor)' "$evidence/run.json")
+          order_workflow_id=$(jq -er '.workflow_id | select(type == "number" and . > 0 and . == floor)' "$evidence/run.json")
           UNSTABLE_TAG=$(jq -er '.release_tag' "$evidence/verified.json")
           if [[ "$GITHUB_EVENT_NAME" == workflow_run && "$mode" == prerelease ]]; then
             for component in parser images/ghcr checksums checksum-index; do
@@ -313,7 +331,15 @@ jobs:
           else
             [[ "$automatic_mode" == unstable && "$dispatch_sha" =~ ^[0-9a-f]{40}$ ]] || exit 1
           fi
+          if [[ "$mode" == prerelease && "$requires_source_tag" == false ]]; then
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$SOURCE_TAG" |
+              jq -e --arg ref "refs/tags/$SOURCE_TAG" --arg sha "$PREPARATION_SHA" '
+                [.[][] | select(.ref == $ref)] | length == 0 or
+                  (length == 1 and .[0].object.type == "commit" and .[0].object.sha == $sha)
+              ' > /dev/null
+          fi
           export APPROVED_PAYLOADS APPROVED_VERSION PREPARATION_RUN_ID PREPARATION_ATTEMPT PREPARATION_SHA UNSTABLE_TAG
+          export PREPARATION_RUN_NUMBER PREPARATION_WORKFLOW_ID
           python3 .github/scripts/stage-release-payloads.py "$evidence/payloads"
           if [[ "$GITHUB_DESTINATION" == true ]]; then
             python3 .github/scripts/publish-prerelease.py --check-only "$evidence/payloads/release/dist" "$APPROVED_VERSION"
@@ -338,7 +364,7 @@ jobs:
             (cd "$evidence/payloads/release" && IS_STABLE=false PARSER_VERSION="$APPROVED_VERSION" \
               node "$GITHUB_WORKSPACE/.github/scripts/push-parsers-oci.mjs" check-prepared)
           fi
-          policy=$(jq -er 'if has("oci_alias_policy") then .oci_alias_policy else "legacy" end | select(. == "ordered-v1" or . == "legacy")' "$evidence/verified.json")
+          policy=$(jq -er 'if has("oci_alias_policy") then .oci_alias_policy else "legacy" end | select(. == "ordered-v1" or . == "ordered-v2" or . == "legacy")' "$evidence/verified.json")
           python3 .github/scripts/publish-prepared-images.py "$evidence/payloads/release/dist" "$UNSTABLE_TAG" --check-only --alias-policy "$policy"
           printf 'oci_alias_policy=%s\n' "$policy" >> "$GITHUB_OUTPUT"
           {
@@ -348,7 +374,8 @@ jobs:
             if [[ -n "$automatic_mode" ]]; then
               printf 'Preparation orchestration: `%s`\n\n' "$dispatch_sha"
             fi
-            jq -r '"- Source: `\(.source_sha)`\n- Tag: `\(.release_tag)`\n- Version: `\(.version)`\n- Preparation run: `\(.run_id)`\n- Producing attempt: `\(.producing_attempt)`"' "$evidence/verified.json"
+            jq -r '"- Source: `\(.source_sha)`\n- Git source tag: `\(.source_tag // .release_tag)`\n- OCI version tag: `\(.release_tag)`\n- Version: `\(.version)`\n- Preparation run: `\(.run_id)`\n- Producing attempt: `\(.producing_attempt)`"' "$evidence/verified.json"
+            printf -- '- Preparation run number: `%s`\n' "${PREPARATION_RUN_NUMBER:-legacy/unavailable}"
             if [[ "$mode" == tag ]]; then
               printf 'Tagged destinations requested: PyPI `%s`, RubyGems `%s`\n' "$PUBLISH_PYPI" "$PUBLISH_RUBYGEMS"
               dist="$evidence/payloads/release/dist"
@@ -360,11 +387,10 @@ jobs:
                 printf '\nRubyGems version: `%s`\n\n' "${APPROVED_VERSION/-rc./.rc.}"
                 cat "$dist/ruby/SHA256SUMS"
               fi
-            else
+            elif [[ "$mode" == unstable ]]; then
               printf '%s\n' '- Destinations: npm unstable; GHCR unstable CLI images and parser'
-            fi
-            if [[ "$mode" == prerelease ]]; then
-              printf '%s\n' '- Destination: GitHub Pre-release (not Latest)'
+            else
+              printf '%s\n' '- Destinations: npm next; GHCR preview CLI images and parser; GitHub Pre-release (not Latest)'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           {
@@ -375,9 +401,95 @@ jobs:
           printf 'payloads=%s\n' "$(jq -ce '.artifacts' "$evidence/verified.json")" >> "$GITHUB_OUTPUT"
           printf 'version=%s\n' "$(jq -er '.version' "$evidence/verified.json")" >> "$GITHUB_OUTPUT"
           jq -er '"preparation_attempt=\(.preparation_attempt)\nsource_sha=\(.source_sha)\nrelease_tag=\(.release_tag)"' "$evidence/verified.json" >> "$GITHUB_OUTPUT"
+          printf 'preparation_run_number=%s\n' "$PREPARATION_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          printf 'preparation_workflow_id=%s\n' "$PREPARATION_WORKFLOW_ID" >> "$GITHUB_OUTPUT"
+          printf 'source_tag=%s\n' "$SOURCE_TAG" >> "$GITHUB_OUTPUT"
+          printf 'requires_source_tag=%s\norder_run_number=%s\norder_workflow_id=%s\n' \
+            "$requires_source_tag" "$order_run_number" "$order_workflow_id" >> "$GITHUB_OUTPUT"
           printf 'signature_recovery=%s\n' "$RECOVERY" >> "$GITHUB_OUTPUT"
           printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
           printf 'publish_pypi=%s\npublish_rubygems=%s\n' "$PUBLISH_PYPI" "$PUBLISH_RUBYGEMS" >> "$GITHUB_OUTPUT"
+      - name: Verify generated prerelease tag protection
+        if: steps.verify.outputs.requires_source_tag == 'true'
+        shell: bash
+        run: |
+          rulesets=$(curl --fail --silent --show-error \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/rulesets?includes_parents=true&per_page=100")
+          jq -e '
+            type == "array" and length < 100 and
+            all(.[]; (.id | type == "number") and (.target | type == "string"))
+          ' <<< "$rulesets" > /dev/null || {
+            echo 'Could not read the complete public ruleset list' >&2
+            exit 1
+          }
+          ruleset_ids=$(jq -r '.[] | select(.enforcement == "active" and .target == "tag") | .id' <<< "$rulesets")
+          creation_rules=0
+          mutation_rules=0
+          if [[ -n "$ruleset_ids" ]]; then
+            while IFS= read -r ruleset_id; do
+              detail=$(curl --fail --silent --show-error \
+                "https://api.github.com/repos/$GITHUB_REPOSITORY/rulesets/$ruleset_id")
+              scope=$(jq -er --arg id "$ruleset_id" --arg ref 'refs/tags/auto-prerelease/datamitsu/*' '
+                select((.id | tostring) == $id and .target == "tag" and .enforcement == "active") |
+                select((.conditions.ref_name | type == "object") and (.rules | type == "array")) |
+                if (.conditions.ref_name | .exclude == [] and .include == [$ref]) then
+                  [.rules[].type] | sort | join(",")
+                else "" end
+              ' <<< "$detail")
+              case "$scope" in
+                creation) creation_rules=$((creation_rules + 1)) ;;
+                deletion,non_fast_forward,update) mutation_rules=$((mutation_rules + 1)) ;;
+              esac
+            done <<< "$ruleset_ids"
+          fi
+          if (( creation_rules != 1 || mutation_rules != 1 )); then
+            echo 'Generated prerelease tags need separate active creation and mutation rulesets' >&2
+            exit 1
+          fi
+      - name: Verify required CI checks for the product commit
+        if: ${{ steps.verify.outputs.mode == 'tag' || steps.verify.outputs.mode == 'prerelease' }}
+        shell: bash
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
+          PREPARATION_SHA: ${{ steps.verify.outputs.source_sha }}
+        run: |
+          workflow=pr-checks.yml
+          api="repos/$GITHUB_REPOSITORY"
+          branch=$(jq -nr --arg value "$DEFAULT_BRANCH" '$value | @uri')
+          runs=$(gh api --paginate --slurp \
+            "$api/actions/workflows/$workflow/runs?event=push&branch=$branch&head_sha=$PREPARATION_SHA&per_page=100")
+          run=$(jq -ce --arg repo "$GITHUB_REPOSITORY" --arg sha "$PREPARATION_SHA" \
+            --arg branch "$DEFAULT_BRANCH" --arg path ".github/workflows/$workflow" '
+            [.[].workflow_runs[] | select(.event == "push" and .path == $path and .head_branch == $branch and
+              .head_sha == $sha and .repository.full_name == $repo and .head_repository.full_name == $repo)] |
+            if length == 1 then .[0] else error("Missing or ambiguous release CI push run") end |
+            select(.status == "completed" and .conclusion == "success") |
+            {id, attempt: .run_attempt, suite: .check_suite_id} |
+            select(all(.[]; type == "number" and . > 0 and . == floor))
+          ' <<< "$runs")
+          id=$(jq -r .id <<< "$run")
+          attempt=$(jq -r .attempt <<< "$run")
+          suite=$(jq -r .suite <<< "$run")
+          jobs=$(gh api --paginate --slurp "$api/actions/runs/$id/attempts/$attempt/jobs?per_page=100")
+          checks=$(gh api --paginate --slurp "$api/check-suites/$suite/check-runs?filter=all&per_page=100")
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$PREPARATION_SHA" --argjson run "$run" \
+            --slurpfile jobs <(printf '%s\n' "$jobs") '
+            [.[].check_runs[]] as $checks |
+            all(["Lint", "Test", "Build Verification"][];
+              . as $name |
+              [$jobs[0][].jobs[] | select(.name == $name)] as $matches |
+              $matches[0] as $job |
+              [$checks[] | select($job.check_run_url == ("https://api.github.com/repos/" + $repo + "/check-runs/" + (.id | tostring)))] as $evidence |
+              ($matches | length) == 1 and ($evidence | length) == 1 and
+              ($job | .run_id == $run.id and .run_attempt == $run.attempt and .head_sha == $sha and
+                .status == "completed" and .conclusion == "success") and
+              ($evidence[0] | .name == $name and .app.id == 15368 and .head_sha == $sha and
+                .status == "completed" and .conclusion == "success"))
+          ' <<< "$checks" > /dev/null || {
+            echo "Required CI checks are missing, failed, or ambiguous for product commit $PREPARATION_SHA" >&2
+            exit 1
+          }
       - name: Require protected publication environments
         id: approvals
         if: steps.verify.outputs.mode != ''
@@ -430,9 +542,52 @@ jobs:
             exit 1
           fi
           printf 'publication_attempt=%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-  finalize-parser:
-    if: ${{ needs.preflight.outputs.publication_attempt == github.run_attempt && !inputs.reuse_parser_finalization }}
+  create-prerelease-tag:
+    if: ${{ needs.preflight.outputs.publication_attempt == github.run_attempt && needs.preflight.outputs.requires_source_tag == 'true' }}
     needs: preflight
+    concurrency:
+      group: prerelease-source-tag-${{ needs.preflight.outputs.source_tag }}
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Create or verify the prepared prerelease source tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREPARATION_SHA: ${{ needs.preflight.outputs.source_sha }}
+          SOURCE_TAG: ${{ needs.preflight.outputs.source_tag }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          [[ "$SOURCE_TAG" == "auto-prerelease/datamitsu/$VERSION" && "$PREPARATION_SHA" =~ ^[0-9a-f]{40}$ ]]
+          ref="refs/tags/$SOURCE_TAG"
+          pages=$(gh api --paginate --slurp \
+            "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/auto-prerelease/datamitsu/$VERSION")
+          matches=$(jq -ce --arg ref "$ref" '[.[][] | select(.ref == $ref)]' <<< "$pages")
+          case "$(jq 'length' <<< "$matches")" in
+            0)
+              gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="$ref" -f sha="$PREPARATION_SHA" > /dev/null
+              ;;
+            1)
+              jq -e --arg sha "$PREPARATION_SHA" '.[0].object.type == "commit" and .[0].object.sha == $sha' <<< "$matches" > /dev/null || {
+                echo 'Generated prerelease source tag already points to different or indirect content' >&2
+                exit 1
+              }
+              ;;
+            *)
+              echo 'Generated prerelease source tag is ambiguous' >&2
+              exit 1
+              ;;
+          esac
+          printf 'Verified prerelease source tag `%s` at `%s`.\n' "$SOURCE_TAG" "$PREPARATION_SHA" >> "$GITHUB_STEP_SUMMARY"
+  finalize-parser:
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.preflight.outputs.publication_attempt == github.run_attempt && !inputs.reuse_parser_finalization && (needs.create-prerelease-tag.result == 'success' || (needs.create-prerelease-tag.result == 'skipped' && needs.preflight.outputs.requires_source_tag == 'false')) }}
+    needs:
+      - preflight
+      - create-prerelease-tag
     concurrency:
       group: ghcr-datamitsu-parser-publication
       queue: max
@@ -472,6 +627,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           PREPARATION_RUN_ID: ${{ needs.preflight.outputs.preparation_run }}
           PREPARATION_ATTEMPT: ${{ needs.preflight.outputs.preparation_attempt }}
+          PREPARATION_RUN_NUMBER: ${{ needs.preflight.outputs.preparation_run_number }}
+          PREPARATION_WORKFLOW_ID: ${{ needs.preflight.outputs.preparation_workflow_id }}
           PREPARATION_SHA: ${{ needs.preflight.outputs.source_sha }}
           PARSER_VERSION: ${{ needs.preflight.outputs.version }}
           UNSTABLE_TAG: ${{ needs.preflight.outputs.release_tag }}
@@ -562,8 +719,10 @@ jobs:
             "$RUNNER_TEMP/parser-finalization.json" >> "$GITHUB_OUTPUT"
   publish-images:
     name: publish-images (${{ matrix.registry }})
-    if: ${{ needs.preflight.outputs.publication_attempt == github.run_attempt }}
-    needs: preflight
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.preflight.outputs.publication_attempt == github.run_attempt && (needs.create-prerelease-tag.result == 'success' || (needs.create-prerelease-tag.result == 'skipped' && needs.preflight.outputs.requires_source_tag == 'false')) }}
+    needs:
+      - preflight
+      - create-prerelease-tag
     concurrency:
       group: datamitsu-cli-images-${{ matrix.registry }}
       queue: max
@@ -616,6 +775,8 @@ jobs:
           GHCR_SIGNER: ${{ inputs.ghcr_image_signer_sha }}
           FIRST_DOCKERHUB: ${{ inputs.first_dockerhub_image_finalization }}
           DOCKERHUB_SIGNER: ${{ inputs.dockerhub_image_signer_sha }}
+          SOURCE_TAG: ${{ needs.preflight.outputs.source_tag }}
+          REQUIRES_SOURCE_TAG: ${{ needs.preflight.outputs.requires_source_tag }}
           APPROVED_SHA: ${{ needs.preflight.outputs.source_sha }}
           INDEX_ID: ${{ needs.preflight.outputs.index_id }}
           INDEX_DIGEST: ${{ needs.preflight.outputs.index_digest }}
@@ -628,12 +789,15 @@ jobs:
             *) echo 'Unknown image registry' >&2; exit 1 ;;
           esac
           if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then first=true; fi
+          if [[ "$RELEASE_MODE" == tag || "$REQUIRES_SOURCE_TAG" == true ]]; then
+            encoded=$(jq -nr --arg ref "refs/tags/$SOURCE_TAG" '$ref | @uri')
+            observed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$encoded" --jq .sha)
+            [[ "$observed" == "$APPROVED_SHA" ]]
+          fi
           repo=ghcr.io/datamitsu/datamitsu-unstable
           versioned_tag=$APPROVED_TAG
           if [[ "$APPROVED_TAG" == preview-* ]]; then repo=ghcr.io/datamitsu/datamitsu; fi
           if [[ "$RELEASE_MODE" == tag ]]; then
-            observed=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs%2Ftags%2F$APPROVED_TAG" --jq .sha)
-            [[ "$observed" == "$APPROVED_SHA" ]]
             repo=ghcr.io/datamitsu/datamitsu
             if [[ "$REGISTRY" == dockerhub ]]; then repo=docker.io/datamitsu/datamitsu; fi
             versioned_tag=${APPROVED_TAG#v}
@@ -699,8 +863,10 @@ jobs:
         with:
           subject-path: ${{ runner.temp }}/cli-image-finalization.json
   finalize-github-assets:
-    if: ${{ needs.preflight.outputs.publication_attempt == github.run_attempt && needs.preflight.outputs.github_release == 'true' }}
-    needs: preflight
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.preflight.outputs.publication_attempt == github.run_attempt && needs.preflight.outputs.github_release == 'true' && (needs.create-prerelease-tag.result == 'success' || (needs.create-prerelease-tag.result == 'skipped' && needs.preflight.outputs.requires_source_tag == 'false')) }}
+    needs:
+      - preflight
+      - create-prerelease-tag
     permissions:
       contents: write
       actions: read
@@ -864,6 +1030,8 @@ jobs:
         env:
           PREPARATION_RUN_ID: ${{ needs.preflight.outputs.preparation_run }}
           PREPARATION_ATTEMPT: ${{ needs.preflight.outputs.preparation_attempt }}
+          PREPARATION_RUN_NUMBER: ${{ needs.preflight.outputs.preparation_run_number }}
+          PREPARATION_WORKFLOW_ID: ${{ needs.preflight.outputs.preparation_workflow_id }}
           PREPARATION_SHA: ${{ needs.preflight.outputs.source_sha }}
           PARSER_VERSION: ${{ needs.preflight.outputs.version }}
           UNSTABLE_TAG: ${{ needs.preflight.outputs.release_tag }}
@@ -931,13 +1099,15 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --certificate-github-workflow-sha "$SIGNER_SHA" "$ref@$digest" > /dev/null
   publish-github:
-    if: ${{ needs.preflight.outputs.publication_attempt == github.run_attempt && needs.preflight.outputs.github_release == 'true' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.preflight.outputs.publication_attempt == github.run_attempt && needs.preflight.outputs.github_release == 'true' && needs.finalize-github-assets.result == 'success' && needs.verify-parser.result == 'success' && (needs.create-prerelease-tag.result == 'success' || (needs.create-prerelease-tag.result == 'skipped' && needs.preflight.outputs.requires_source_tag == 'false')) }}
     needs:
       - preflight
+      - create-prerelease-tag
       - finalize-github-assets
       - verify-parser
     concurrency:
-      group: github-datamitsu-prerelease-${{ needs.preflight.outputs.release_tag }}
+      group: github-datamitsu-release-${{ needs.preflight.outputs.source_tag }}
+      queue: max
       cancel-in-progress: false
     permissions:
       contents: write
@@ -965,7 +1135,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           APPROVED_VERSION: ${{ needs.preflight.outputs.version }}
-          APPROVED_TAG: ${{ needs.preflight.outputs.release_tag }}
+          APPROVED_TAG: ${{ needs.preflight.outputs.source_tag }}
           APPROVED_SHA: ${{ needs.preflight.outputs.source_sha }}
           SIGNER_SHA: ${{ needs.finalize-github-assets.outputs.signer_sha }}
           INDEX_ID: ${{ needs.preflight.outputs.index_id }}
@@ -977,6 +1147,7 @@ jobs:
           cp "$bundle" "$dist/checksums.txt.sigstore.json"
           python3 .github/scripts/publish-prerelease.py "$dist" "$APPROVED_VERSION" "$APPROVED_TAG" "$APPROVED_SHA"
   publisher-inputs:
+    runs-on: ubuntu-latest
     if: ${{ !cancelled() && needs.preflight.outputs.publication_attempt == github.run_attempt && needs.preflight.result == 'success' && needs.publish-images.result == 'success' && (needs.publish-github.result == 'success' || (needs.preflight.outputs.github_release == 'false' && needs.publish-github.result == 'skipped')) && needs.verify-parser.result == 'success' }}
     needs:
       - preflight
@@ -1009,7 +1180,7 @@ jobs:
           node-version: "26.13.1"
           package-manager-cache: false
           registry-url: https://registry.npmjs.org
-      - name: Upload missing npm versions without promoting unstable
+      - name: Upload missing npm versions without moving consumer tags
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1035,21 +1206,6 @@ jobs:
                    --index-archive-digest "$INDEX_DIGEST" --provenance-dir "$bundle_dir")
           fi
           python3 .github/scripts/check-npm-release.py "${args[@]}"
-      - name: Promote reconciled npm channel
-        env:
-          APPROVED_VERSION: ${{ needs.preflight.outputs.version }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          LEGACY_BASELINE: ${{ (needs.preflight.outputs.mode == 'prerelease' && startsWith(needs.preflight.outputs.version, '0.0.0-preview.') || contains(needs.preflight.outputs.version, '-rc.')) && vars.NPM_NEXT_CUTOVER_BASELINE || (needs.preflight.outputs.mode == 'unstable' || needs.preflight.outputs.mode == 'prerelease' && startsWith(needs.preflight.outputs.version, '0.0.0-unstable.')) && vars.NPM_UNSTABLE_CUTOVER_BASELINE || needs.preflight.outputs.mode == 'tag' && !contains(needs.preflight.outputs.version, '-rc.') && vars.NPM_LATEST_CUTOVER_BASELINE || '' }}
-        shell: bash
-        run: |
-          args=("$RUNNER_TEMP/release-payloads/release/dist/npm" "$APPROVED_VERSION")
-          if [[ -n "$LEGACY_BASELINE" ]]; then
-            baseline=$(mktemp)
-            trap 'rm -f "$baseline"' EXIT
-            printf '%s\n' "$LEGACY_BASELINE" > "$baseline"
-            args+=("$baseline")
-          fi
-          python3 .github/scripts/promote-npm-unstable.py "${args[@]}"
   publish-tagged-pypi:
     if: ${{ needs.preflight.outputs.publication_attempt == github.run_attempt && needs.preflight.outputs.mode == 'tag' && needs.preflight.outputs.publish_pypi == 'true' }}
     needs: preflight
@@ -1400,6 +1556,8 @@ jobs:
           PREPARATION_SHA: ${{ needs.preflight.outputs.source_sha }}
           PREPARATION_RUN_ID: ${{ needs.preflight.outputs.preparation_run }}
           PREPARATION_ATTEMPT: ${{ needs.preflight.outputs.preparation_attempt }}
+          PREPARATION_RUN_NUMBER: ${{ needs.preflight.outputs.preparation_run_number }}
+          PREPARATION_WORKFLOW_ID: ${{ needs.preflight.outputs.preparation_workflow_id }}
           INDEX_ID: ${{ needs.preflight.outputs.index_id }}
           INDEX_DIGEST: ${{ needs.preflight.outputs.index_digest }}
           SIGNER_SHA: ${{ needs.finalize-github-assets.outputs.signer_sha }}
@@ -1426,7 +1584,7 @@ jobs:
     if: |
       !cancelled() && needs.preflight.result == 'success' &&
       needs.preflight.outputs.publication_attempt == github.run_attempt &&
-      needs.preflight.outputs.oci_alias_policy == 'ordered-v1' &&
+      (needs.preflight.outputs.oci_alias_policy == 'ordered-v1' || needs.preflight.outputs.oci_alias_policy == 'ordered-v2') &&
       (needs.preflight.outputs.mode == 'unstable' || startsWith(needs.preflight.outputs.release_tag, 'preview-') ||
        (needs.preflight.outputs.mode == 'tag' && contains(needs.preflight.outputs.version, '-rc.'))) &&
       needs.publisher-inputs.result == 'success' && needs.verify-parser.result == 'success' && needs.publish-images.result == 'success' &&
@@ -1475,16 +1633,22 @@ jobs:
         env:
           CHANNEL: ${{ matrix.channel }}
           VERSION: ${{ needs.preflight.outputs.release_tag }}
+          MODE: ${{ needs.preflight.outputs.mode }}
+          GIT_SOURCE_TAG: ${{ needs.preflight.outputs.source_tag }}
           PARSER_VERSION: ${{ needs.preflight.outputs.version }}
           UNSTABLE_TAG: ${{ needs.preflight.outputs.release_tag }}
           IS_STABLE: ${{ needs.preflight.outputs.mode == 'tag' }}
           PREPARATION_SHA: ${{ needs.preflight.outputs.source_sha }}
           PREPARATION_RUN_ID: ${{ needs.preflight.outputs.preparation_run }}
           PREPARATION_ATTEMPT: ${{ needs.preflight.outputs.preparation_attempt }}
+          PREPARATION_RUN_NUMBER: ${{ needs.preflight.outputs.preparation_run_number }}
+          PREPARATION_WORKFLOW_ID: ${{ needs.preflight.outputs.preparation_workflow_id }}
           GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "$IS_STABLE" == true || "$VERSION" == preview-* ]]; then
-            observed=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs%2Ftags%2F$VERSION" --jq .sha)
+          if [[ "$MODE" == tag || "$MODE" == prerelease ]]; then
+            encoded=$(jq -nr --arg ref "refs/tags/$GIT_SOURCE_TAG" '$ref | @uri')
+            observed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$encoded" --jq .sha)
             [[ "$observed" == "$PREPARATION_SHA" ]]
           fi
           cd "$RUNNER_TEMP/release-payloads/release"
@@ -1493,10 +1657,80 @@ jobs:
             ghcr|dockerhub) python3 "$GITHUB_WORKSPACE/.github/scripts/publish-prepared-images.py" dist "$VERSION" --registry "$CHANNEL" --promote-nonstable ;;
             *) exit 1 ;;
           esac
+  promote-npm:
+    if: |
+      !cancelled() && needs.preflight.result == 'success' &&
+      needs.preflight.outputs.publication_attempt == github.run_attempt &&
+      needs.publisher-inputs.result == 'success' &&
+      ((needs.preflight.outputs.publish_pypi == 'true' && needs.publish-tagged-pypi.result == 'success') ||
+       (needs.preflight.outputs.publish_pypi == 'false' && needs.publish-tagged-pypi.result == 'skipped')) &&
+      ((needs.preflight.outputs.publish_rubygems == 'true' && needs.publish-tagged-rubygems.result == 'success') ||
+       (needs.preflight.outputs.publish_rubygems == 'false' && needs.publish-tagged-rubygems.result == 'skipped')) &&
+      ((needs.preflight.outputs.mode == 'tag' && !contains(needs.preflight.outputs.version, '-rc.') &&
+        needs.publish-setup-action.result == 'success' && needs.publish-editor-extension.result == 'success' &&
+        needs.publish-install-manifests.result == 'success') ||
+       ((needs.preflight.outputs.mode != 'tag' || contains(needs.preflight.outputs.version, '-rc.')) &&
+        needs.publish-setup-action.result == 'skipped' && needs.publish-editor-extension.result == 'skipped' &&
+        needs.publish-install-manifests.result == 'skipped'))
+    needs:
+      - preflight
+      - publisher-inputs
+      - publish-tagged-pypi
+      - publish-tagged-rubygems
+      - publish-setup-action
+      - publish-editor-extension
+      - publish-install-manifests
+    concurrency:
+      group: npm-datamitsu-unstable-publication
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - *stage_approved_distribution
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26.13.1"
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      - name: Promote reconciled npm channel
+        env:
+          APPROVED_VERSION: ${{ needs.preflight.outputs.version }}
+          SOURCE_TAG: ${{ needs.preflight.outputs.source_tag }}
+          APPROVED_SHA: ${{ needs.preflight.outputs.source_sha }}
+          PREPARATION_ATTEMPT: ${{ needs.preflight.outputs.preparation_attempt }}
+          PREPARATION_RUN_NUMBER: ${{ needs.preflight.outputs.order_run_number }}
+          PREPARATION_WORKFLOW_ID: ${{ needs.preflight.outputs.order_workflow_id }}
+          GH_TOKEN: ${{ github.token }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          LEGACY_BASELINE: ${{ (startsWith(needs.preflight.outputs.version, '0.0.0-preview.') || contains(needs.preflight.outputs.version, '-rc.')) && vars.NPM_NEXT_CUTOVER_BASELINE || startsWith(needs.preflight.outputs.version, '0.0.0-unstable.') && vars.NPM_UNSTABLE_CUTOVER_BASELINE || needs.preflight.outputs.mode == 'tag' && !contains(needs.preflight.outputs.version, '-rc.') && vars.NPM_LATEST_CUTOVER_BASELINE || '' }}
+        shell: bash
+        run: |
+          if [[ -n "$SOURCE_TAG" ]]; then
+            encoded=$(jq -nr --arg ref "refs/tags/$SOURCE_TAG" '$ref | @uri')
+            observed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$encoded" --jq .sha)
+            [[ "$observed" == "$APPROVED_SHA" ]]
+          fi
+          args=("$RUNNER_TEMP/release-payloads/release/dist/npm" "$APPROVED_VERSION")
+          if [[ -n "$LEGACY_BASELINE" ]]; then
+            baseline=$(mktemp)
+            trap 'rm -f "$baseline"' EXIT
+            printf '%s\n' "$LEGACY_BASELINE" > "$baseline"
+            args+=("$baseline")
+          fi
+          python3 .github/scripts/promote-npm-unstable.py "${args[@]}"
   report-publication:
     if: ${{ always() && !cancelled() }}
     needs:
       - preflight
+      - create-prerelease-tag
       - finalize-parser
       - publish-images
       - finalize-github-assets
@@ -1510,6 +1744,7 @@ jobs:
       - publish-install-manifests
       - promote-stable
       - promote-nonstable
+      - promote-npm
     permissions:
       actions: read
     runs-on: ubuntu-latest
@@ -1520,6 +1755,8 @@ jobs:
           MODE: ${{ needs.preflight.outputs.mode }}
           VERSION: ${{ needs.preflight.outputs.version }}
           TAG: ${{ needs.preflight.outputs.release_tag }}
+          GIT_SOURCE_TAG: ${{ needs.preflight.outputs.source_tag }}
+          REQUIRES_SOURCE_TAG: ${{ needs.preflight.outputs.requires_source_tag }}
           GH_TOKEN: ${{ github.token }}
           RESULTS: ${{ toJSON(needs) }}
           GITHUB_RELEASE: ${{ needs.preflight.outputs.github_release }}
@@ -1532,9 +1769,10 @@ jobs:
           legs=()
           incomplete=()
           if [[ -n "$MODE" ]]; then
-            required=(preflight verify-parser publisher-inputs)
+            required=(preflight verify-parser publisher-inputs promote-npm)
+            if [[ "$REQUIRES_SOURCE_TAG" == true ]]; then required+=(create-prerelease-tag); fi
             legs=('publish-images (ghcr)')
-            if [[ "$OCI_ALIAS_POLICY" == ordered-v1 && ( "$MODE" == unstable || "$TAG" == preview-* || "$MODE" == tag && "$VERSION" == *-rc.* ) ]]; then
+            if [[ "$OCI_ALIAS_POLICY" == ordered-v1 || "$OCI_ALIAS_POLICY" == ordered-v2 ]] && [[ "$MODE" == unstable || "$TAG" == preview-* || "$MODE" == tag && "$VERSION" == *-rc.* ]]; then
               legs+=('promote-nonstable (ghcr)' 'promote-nonstable (parser)')
               if [[ "$MODE" == tag ]]; then legs+=('promote-nonstable (dockerhub)'); fi
             fi
@@ -1601,7 +1839,7 @@ jobs:
               installs+=("npm: @datamitsu/datamitsu@$VERSION")
             fi
             if [[ $(jq -r '.["publish-github"].result' <<< "$RESULTS") == success ]]; then
-              installs+=("GitHub Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG")
+              installs+=("GitHub Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$GIT_SOURCE_TAG")
             fi
             if [[ $(jq -r '.["verify-parser"].result' <<< "$RESULTS") == success ]]; then
               installs+=("Parser: ghcr.io/$parser:$image_tag")

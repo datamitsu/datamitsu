@@ -56,6 +56,7 @@ class AttestationRetryTest(unittest.TestCase):
                 "run_id": RUN,
                 "mode": "tag",
                 "release_tag": TAG,
+                "source_tag": TAG,
                 "version": TAG[1:],
                 "github_release": True,
                 "source_sha": SHA,
@@ -276,6 +277,43 @@ class AttestationRetryTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("release build did not succeed", result.stderr)
 
+    def test_preparation_run_number_matches_trusted_run_metadata(self):
+        index = {
+            "run_id": RUN,
+            "run_number": "17",
+            "workflow_id": "24",
+            "oci_alias_policy": "ordered-v2",
+            "mode": "tag",
+            "release_tag": TAG,
+            "source_tag": TAG,
+            "version": TAG[1:],
+            "github_release": True,
+            "source_sha": SHA,
+            "preparation_attempt": "1",
+            "producing_attempt": "1",
+            "artifacts": self.payloads,
+        }
+        result = self.validate_index(
+            "success",
+            index_value=index,
+            run_fields={"run_number": 17, "workflow_id": 24},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        mismatched = self.validate_index(
+            "success", index_value=index, run_fields={"run_number": 18}
+        )
+        self.assertNotEqual(mismatched.returncode, 0)
+        self.assertIn("does not match the preparation run number", mismatched.stderr)
+        wrong_workflow = self.validate_index(
+            "success",
+            index_value=index,
+            run_fields={"run_number": 17, "workflow_id": 25},
+        )
+        self.assertNotEqual(wrong_workflow.returncode, 0)
+        self.assertIn(
+            "does not match the preparation workflow ID", wrong_workflow.stderr
+        )
+
     def test_unstable_index_matches_independent_build_identity(self):
         source = "b" * 40
         index = {
@@ -382,28 +420,46 @@ class AttestationRetryTest(unittest.TestCase):
             "mode": "prerelease",
             "release_tag": f"preview-202611251830-{RUN}-1",
             "version": f"0.0.0-preview.202611251830.{RUN}.1",
+            "source_tag": f"auto-prerelease/datamitsu/0.0.0-preview.202611251830.{RUN}.1",
             "source_sha": SHA,
             "preparation_attempt": "1",
             "producing_attempt": "1",
             "artifacts": self.payloads,
         }
-        for github_release in (True, False):
-            with self.subTest(github_release=github_release):
+        for label, github_release, source_tag, error in (
+            ("valid source tag", True, index["source_tag"], None),
+            (
+                "missing requested GitHub destination",
+                False,
+                index["source_tag"],
+                "GitHub destination does not match the preparation mode",
+            ),
+            (
+                "source tag names another version",
+                True,
+                "auto-prerelease/datamitsu/0.0.0-preview.202611251830.999.1",
+                "incorrect generated prerelease source tag",
+            ),
+        ):
+            with self.subTest(label=label):
                 result = self.validate_index(
                     "success",
-                    index_value={**index, "github_release": github_release},
+                    index_value={
+                        **index,
+                        "github_release": github_release,
+                        "source_tag": source_tag,
+                    },
                     run_fields={"event": "workflow_dispatch", "conclusion": "success"},
                     route=["--publish-mode", "prerelease"],
                 )
-                if github_release:
+                if error is None:
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIs(json.loads(result.stdout)["github_release"], True)
+                    self.assertEqual(
+                        json.loads(result.stdout)["source_tag"], source_tag
+                    )
                 else:
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertIn(
-                        "GitHub destination does not match the preparation mode",
-                        result.stderr,
-                    )
+                    self.assertIn(error, result.stderr)
 
     def test_automatic_prerelease_requires_trusted_producer_marker(self):
         index = {

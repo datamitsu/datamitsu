@@ -115,10 +115,40 @@ def main():
         run["run_attempt"] == int(producing),
         "run metadata is not for the producing attempt",
     )
+    if "run_number" in index:
+        run_number = index["run_number"]
+        require(
+            isinstance(run_number, str) and re.fullmatch(r"[1-9][0-9]*", run_number),
+            "invalid preparation run number",
+        )
+        require(
+            type(run.get("run_number")) is int and int(run_number) == run["run_number"],
+            "index does not match the preparation run number",
+        )
+    if "workflow_id" in index:
+        workflow_id = index["workflow_id"]
+        require(
+            isinstance(workflow_id, str) and re.fullmatch(r"[1-9][0-9]*", workflow_id),
+            "invalid preparation workflow ID",
+        )
+        require(
+            type(run.get("workflow_id")) is int
+            and int(workflow_id) == run["workflow_id"],
+            "index does not match the preparation workflow ID",
+        )
+    if index.get("oci_alias_policy") == "ordered-v2":
+        require(
+            "run_number" in index and "workflow_id" in index,
+            "ordered-v2 preparation lacks its workflow order identity",
+        )
     require(run["status"] == "completed", "producing attempt is not complete")
     source_sha = index["source_sha"]
     require(re.fullmatch(r"[0-9a-f]{40}", source_sha), "invalid product SHA")
     tag = index["release_tag"]
+    source_tag = index.get("source_tag")
+    if source_tag is None:
+        source_tag = tag if mode in {"tag", "prerelease"} else ""
+    require(isinstance(source_tag, str), "invalid source tag")
     github_release = index["github_release"]
     require(
         type(github_release) is bool
@@ -177,6 +207,7 @@ def main():
             re.fullmatch(rf"v{number}\.{number}\.{number}(?:-rc\.{number})?", tag),
             "invalid release tag",
         )
+        require(source_tag == tag, "source tag does not match the tagged release")
         require(
             tag == args.trigger_tag,
             "release tag does not match verified trigger evidence",
@@ -203,6 +234,14 @@ def main():
             index["version"] == f"0.0.0-{prefix}." + identity.replace("-", "."),
             "incorrect manual release version",
         )
+        if mode == "prerelease" and "source_tag" in index:
+            require(
+                prefix == "preview"
+                and source_tag == f"auto-prerelease/datamitsu/{index['version']}",
+                "incorrect generated prerelease source tag",
+            )
+        elif mode == "unstable":
+            require(source_tag == "", "unstable preparation must not create a Git tag")
     check_artifact(args.index_id, digest, f"release-artifact-index-attempt-{producing}")
     require(
         set(index["artifacts"]) == {"release", "vsix"},

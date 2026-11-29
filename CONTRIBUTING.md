@@ -300,8 +300,13 @@ The [Release workflow](.github/workflows/release.yml) prepares checked artifacts
 
 Manual builds use versions such as `0.0.0-preview.202611251830.123.1` for
 `prerelease` and `verify`, or `0.0.0-unstable.202611251830.123.1` for `unstable`.
-The date and time are in UTC. Run and attempt distinguish same-minute builds.
+The date and time are UTC. The run ID and attempt make the version unique.
+Nonstable channel order uses the producer workflow ID, `run_number`, and original
+attempt; publisher retries do not change that order.
 Publication recovery uses the version recorded in the original index.
+A `prerelease` also creates `auto-prerelease/datamitsu/<version>` at the
+prepared commit. The separate `preview-...` tag remains the immutable OCI
+version tag, and the Release workflow excludes the generated Git tag.
 
 A protected `vX.Y.Z` or `vX.Y.Z-rc.N` tag push starts a tagged release.
 The workflow must exist on the default branch before GitHub allows dispatch.
@@ -313,20 +318,24 @@ are packed independently so root ignore rules do not omit their executables.
 The smoke test installs the packed launcher and matching host archive offline.
 The preparation job can restore GitHub Actions caches but cannot save them.
 
-[Release Preflight](.github/workflows/release-preflight.yml) starts automatically
-after a successful tagged preparation or an eligible first `unstable` or
-`prerelease` preparation. It runs on the protected default branch, checks the
-original index and GitHub's producing job metadata, and validates every
-referenced payload. It records the product SHA separately
-from the trusted workflow revision. A moved tag, ambiguous index, expired
-artifact, or digest mismatch blocks publication.
+The Release preparation runs `go test ./...` and both WASM parser test profiles
+before packaging, including for unmerged `unstable` sources. Stable, RC and
+preview admission uses the canonical push suite in
+[`pr-checks.yml`](.github/workflows/pr-checks.yml) on the protected default
+branch, for the exact product SHA. Its required checks are `Lint`, `Test` and
+`Build Verification`. PR-only ruleset statuses are not release evidence.
+[Release Preflight](.github/workflows/release-preflight.yml) verifies that
+canonical suite for stable, RC and preview; a missing, failed, ambiguous or
+wrong-SHA check blocks publication.
+Preflight also checks the original index, GitHub's producing-job metadata and
+every referenced payload. A moved tag, ambiguous index, expired artifact or
+digest mismatch also blocks publication.
 Publisher jobs consume the prepared bytes without rebuilding them or running
 product-source scripts.
 If a prerelease finalization claim already exists, automatic Preflight stops
 and directs the operator to manual recovery.
 Automatic and manual Preflight runs for the same preparation run ID share
 one queue. A recovery waits for the active run instead of canceling it.
-
 For a manual-only `prerelease` or publication recovery, use **Release Preflight**
 on the default branch. Copy the preparation run ID, producing attempt, index ID,
 and index archive SHA-256 from the original preparation summary. The verified
@@ -356,6 +365,17 @@ deletion after creation. Retire any old writers for the same channels before
 cutover. Do not activate until the repository and registry owners have confirmed
 the protections and bindings.
 
+Configure two active tag rulesets with the exact include pattern
+`refs/tags/auto-prerelease/datamitsu/*` and no exclusions. The creation-only
+ruleset must allow the intended automation bypass so it can create tags.
+The second ruleset must protect updates, deletions and non-fast-forward updates,
+with no GitHub Actions bypass.
+Do not combine these into one ruleset: its bypass would also weaken the
+post-creation protections. Before activation, a repository administrator must
+inspect the bypass lists in the authenticated GitHub ruleset settings and
+confirm the actors and modes. Anonymous CI can check public scope and rules,
+but cannot verify bypass lists.
+
 | Environment                   | Required registry configuration                                                                                                          |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Common jobs (no environment)  | Existing npm and Docker Hub credentials available to trusted automation, and GHCR package write access for the publisher                 |
@@ -373,17 +393,20 @@ verified provenance from the protected producer job: each of the nine bundles
 binds the exact tarball, source SHA, tag, and preparation index. Each bundle
 records its own signing attempt, which can be newer than the attempt that
 produced the index. The publisher uses `--provenance-file` instead of generating
-provenance on its own branch. It uploads immutable versions before moving
-channel tags.
+provenance on its own branch. It writes immutable npm versions first, but
+promotes npm channels only after all mandatory immutable delivery jobs succeed.
+OCI and GitHub releases are promoted separately.
 
 ### Recovery
 
 Start a new manual `Release Preflight` run on the protected default branch
 with the original preparation index and signed evidence. Do not rerun publisher
 jobs: their Preflight approval checks apply only to the attempt that ran them.
-A matching coordinate is not proof of matching content.
-Publishers reconcile remote contents first and stop on different bytes or
-when the destination cannot confirm equality. Successful writes to earlier
+A matching coordinate is not proof of matching content. Preserve the original
+tag, version and index coordinates during recovery; do not rewrite them to the
+current release layout. Publishers reconcile remote contents first and stop on
+different bytes or when the destination cannot confirm equality. Successful
+writes to earlier destinations are not rolled back.
 destinations are not rolled back.
 
 - If an npm attestation job fails before reserving its signing claim, rerun
