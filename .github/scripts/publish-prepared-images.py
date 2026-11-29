@@ -67,21 +67,54 @@ def index_digest(ref):
     return "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
+def skopeo_message(stderr):
+    text = stderr.decode(errors="replace").strip()
+    log = re.fullmatch(r'time="[^"\r\n]+" level=fatal msg=("[^\r\n]*")', text)
+    if log:
+        try:
+            return json.loads(log[1])
+        except json.JSONDecodeError:
+            pass
+    return text
+
+
+def safe_skopeo_diagnostic(message):
+    status = re.search(
+        r"\b(?:HTTP(?:/\d(?:\.\d)?)?|status(?:\s*code)?)\s*[:=]?\s*([45][0-9]{2})\b",
+        message,
+        re.IGNORECASE,
+    )
+    if status:
+        return f"HTTP {status[1]}"
+    for detail in (
+        "unauthorized",
+        "authentication required",
+        "denied",
+        "forbidden",
+        "certificate signed by unknown authority",
+        "connection refused",
+        "connection reset",
+        "timeout",
+    ):
+        if re.search(rf"\b{detail}\b", message, re.IGNORECASE):
+            return detail
+    return "no recognized safe diagnostic"
+
+
 def destination_digest(repository, tag):
     """Accept only registry responses that identify a missing manifest."""
     args = ("skopeo", "inspect", "--raw", f"docker://{repository}:{tag}")
     result = subprocess.run(args, check=False, capture_output=True)
     if result.returncode == 0:
         return "sha256:" + hashlib.sha256(result.stdout).hexdigest()
-    error = result.stderr.decode(errors="replace")
-    if re.search(
-        r"(?:StatusCode\s*[:=]\s*404|status code[: ]+404|HTTP[^\n]*\b404\b|:\s*manifest unknown(?:: manifest unknown)?\s*$)",
-        error,
-        re.IGNORECASE,
-    ):
+    message = skopeo_message(result.stderr)
+    missing = f"reading manifest {tag} in {repository}: manifest unknown"
+    reason = message.removeprefix(f'Error parsing image name "{args[-1]}": ')
+    if reason in (missing, f"{missing}: manifest unknown"):
         return None
-    raise subprocess.CalledProcessError(
-        result.returncode, args, result.stdout, result.stderr
+    diagnostic = safe_skopeo_diagnostic(message)
+    raise ValueError(
+        f"skopeo inspect failed for {repository}:{tag} (exit {result.returncode}): {diagnostic}"
     )
 
 
