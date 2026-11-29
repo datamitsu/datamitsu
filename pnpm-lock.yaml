@@ -174,8 +174,8 @@ settings:
 catalogs:
   default:
     '@shibanet0/datamitsu-config':
-      specifier: 0.0.0-unstable.20261125.31dfa5b
-      version: 0.0.0-unstable.20261125.31dfa5b
+      specifier: 0.0.0-unstable.20261129.1846f94
+      version: 0.0.0-unstable.20261129.1846f94
 
 overrides:
   '@docusaurus/plugin-ideal-image': 3.10.2
@@ -186,7 +186,7 @@ importers:
     devDependencies:
       '@shibanet0/datamitsu-config':
         specifier: 'catalog:'
-        version: 0.0.0-unstable.20261125.31dfa5b
+        version: 0.0.0-unstable.20261129.1846f94
       '@types/node':
         specifier: 26.6.6
         version: 26.6.6
@@ -198,7 +198,7 @@ importers:
     devDependencies:
       '@shibanet0/datamitsu-config':
         specifier: 'catalog:'
-        version: 0.0.0-unstable.20261125.31dfa5b
+        version: 0.0.0-unstable.20261129.1846f94
       '@types/node':
         specifier: 26.6.6
         version: 26.6.6
@@ -225,7 +225,7 @@ importers:
     devDependencies:
       '@shibanet0/datamitsu-config':
         specifier: 'catalog:'
-        version: 0.0.0-unstable.20261125.31dfa5b
+        version: 0.0.0-unstable.20261129.1846f94
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.3.1
         version: 7.3.1(svelte@5.57.3)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -258,7 +258,7 @@ importers:
         version: 4.0.0
       '@shibanet0/datamitsu-config':
         specifier: 'catalog:'
-        version: 0.0.0-unstable.20261125.31dfa5b
+        version: 0.0.0-unstable.20261129.1846f94
       '@types/node':
         specifier: 26.6.6
         version: 26.6.6
@@ -280,7 +280,7 @@ importers:
         version: link:../../packaging/npm/datamitsu
       '@shibanet0/datamitsu-config':
         specifier: 'catalog:'
-        version: 0.0.0-unstable.20261125.31dfa5b
+        version: 0.0.0-unstable.20261129.1846f94
       '@types/node':
         specifier: 26.6.6
         version: 26.6.6
@@ -347,7 +347,7 @@ importers:
         version: 3.10.2(@swc/core@1.16.22)(@swc/html@1.16.22)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.33)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sharp@0.32.6(bare-buffer@3.7.2))(supports-color@8.1.1)(svgo@3.3.5)
       '@shibanet0/datamitsu-config':
         specifier: 'catalog:'
-        version: 0.0.0-unstable.20261125.31dfa5b
+        version: 0.0.0-unstable.20261129.1846f94
       '@types/react':
         specifier: 19.3.0
         version: 19.3.0
@@ -2787,8 +2787,8 @@ packages:
     resolution: {integrity: sha512-Nqc90v4lWCXyakD6xNyNACBJNJ0tNCwj2WNk/7ivyacYHxiITVgmLUFXTBOeCdy79iz6HtN9Y31uw/jbLrdOAg==}
     engines: {node: '>=20.0.0'}
 
-  '@shibanet0/datamitsu-config@0.0.0-unstable.20261125.31dfa5b':
-    resolution: {integrity: sha512-XZ3Y3+VW2r5T4ioKxZR6eWqrqiHvjAkq/cfcBEWdthTMO0Wpdm90t8dfATuWQbJBkqFdJzguzJc+Tf818E8cjQ==}
+  '@shibanet0/datamitsu-config@0.0.0-unstable.20261129.1846f94':
+    resolution: {integrity: sha512-EbwxpsJlqgmn8gI2KY/oAhzDD1NXkGlLF0/alIpYM7as/SG7H/z0PY4e0TEowZ5hHyF6sz+J2bXmcCyvqeSezw==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -11535,7 +11535,7 @@ snapshots:
 
   '@secretlint/types@10.2.2': {}
 
-  '@shibanet0/datamitsu-config@0.0.0-unstable.20261125.31dfa5b':
+  '@shibanet0/datamitsu-config@0.0.0-unstable.20261129.1846f94':
     dependencies:
       '@commander-js/extra-typings': 15.1.0(commander@15.1.0)
       '@datamitsu/datamitsu': 0.0.0-unstable.20261123.1b818be

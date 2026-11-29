@@ -1,10 +1,12 @@
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import quote
+from urllib.request import Request
 
 REGISTRY = "https://registry.npmjs.org"
 LEGACY = re.compile(r"0\.0\.0-unstable\.[0-9]{8}\.[0-9a-f]{7,40}")
@@ -43,11 +45,88 @@ def _stable_version(value):
     )
 
 
-def preview_order(version):
+def preparation_identity(version):
     match = re.fullmatch(
-        r"0\.0\.0-preview\.[1-9][0-9]{11}\.([1-9][0-9]*)\.([1-9][0-9]*)", version or ""
+        r"0\.0\.0-(?:unstable|preview)\.(?:[1-9][0-9]{11}\.)?([1-9][0-9]*)\.([1-9][0-9]*)",
+        version or "",
     )
     return tuple(map(int, match.groups())) if match else None
+
+
+def preview_order(version):
+    if not isinstance(version, str) or not version.startswith("0.0.0-preview."):
+        return None
+    return preparation_identity(version)
+
+
+def _positive_env(name):
+    value = os.environ.get(name, "")
+    if not re.fullmatch(r"[1-9][0-9]*", value):
+        raise ValueError(f"{name} must be a positive integer")
+    return int(value)
+
+
+def _canonical_repo(value):
+    if not isinstance(value, str):
+        return None
+    return value.lower()
+
+
+PREPARATION_WORKFLOW_PATH = ".github/workflows/release.yml"
+
+
+def resolve_run_order(version, fetch=None):
+    identity = preparation_identity(version)
+    if identity is None:
+        raise ValueError(f"cannot resolve legacy run identity from {version!r}")
+    run_id, attempt = identity
+    repository = os.environ.get("GITHUB_REPOSITORY", "")
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", "")
+    if not repository or not token:
+        raise ValueError("legacy run resolution requires GitHub repository and token")
+    if fetch is None:
+        fetch = CHECK.build_opener(CHECK.RejectRedirect()).open
+    url = f"https://api.github.com/repos/{quote(repository, safe='/')}/actions/runs/{run_id}"
+    request = Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+        },
+    )
+    try:
+        with fetch(request, timeout=30) as response:
+            data = json.load(response)
+    except Exception as exc:
+        raise ValueError(f"cannot resolve legacy workflow run {run_id}") from exc
+    if not isinstance(data, dict):
+        raise TypeError("invalid legacy workflow run response")
+    head_repo, repo_data = data.get("head_repository"), data.get("repository")
+    if (
+        not isinstance(data, dict)
+        or type(data.get("id")) is not int
+        or data["id"] != run_id
+        or data.get("path") != PREPARATION_WORKFLOW_PATH
+        or not isinstance(repo_data, dict)
+        or _canonical_repo(repo_data.get("full_name")) != _canonical_repo(repository)
+        or not isinstance(head_repo, dict)
+        or _canonical_repo(head_repo.get("full_name")) != _canonical_repo(repository)
+        or data.get("status") != "completed"
+        or data.get("conclusion") != "success"
+        or type(data.get("workflow_id")) is not int
+        or data["workflow_id"] < 1
+        or type(data.get("run_number")) is not int
+        or data["run_number"] < 1
+    ):
+        raise ValueError(f"legacy workflow run {run_id} is untrusted or ambiguous")
+    return data["workflow_id"], data["run_number"], attempt
+
+
+def candidate_order():
+    workflow = _positive_env("PREPARATION_WORKFLOW_ID")
+    run_number = _positive_env("PREPARATION_RUN_NUMBER")
+    attempt = _positive_env("PREPARATION_ATTEMPT")
+    return workflow, run_number, attempt
 
 
 def promote_tagged(
@@ -194,7 +273,7 @@ def promote(directory, version, fetch=None, run=subprocess.run, *, baseline=None
         raise ValueError(
             "cutover baseline must pin every package to a legacy version or null"
         )
-    target_order = tuple(map(int, version.split(".")[-2:]))
+    target_order = candidate_order()
     states = {}
     retained = False
     for name in names:
@@ -222,21 +301,16 @@ def promote(directory, version, fetch=None, run=subprocess.run, *, baseline=None
                 )
             states[name] = current
             continue
-        match = re.fullmatch(
-            r"0\.0\.0-(?:unstable\.(?:[1-9][0-9]{11}\.)?|preview\.[1-9][0-9]{11}\.)"
-            r"([1-9][0-9]*)\.([1-9][0-9]*)",
-            current,
-        )
-        if not match:
+        existing_order = resolve_run_order(current, fetch)
+        if existing_order[0] != target_order[0]:
             raise ValueError(
-                f"unrecognized unstable tag version for {name}: {current!r}"
+                f"refusing to compare unstable runs from different workflows for {name}"
             )
-        existing = tuple(map(int, match.groups()))
-        if existing > target_order:
+        if existing_order > target_order:
             raise ValueError(
                 f"refusing to move {name} unstable tag backward from {current}"
             )
-        if existing == target_order and current != version:
+        if existing_order == target_order and current != version:
             raise ValueError(f"conflicting unstable version for {name}: {current}")
         states[name] = current
     if retained:

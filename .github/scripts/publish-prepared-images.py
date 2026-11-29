@@ -5,6 +5,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -17,6 +18,10 @@ ARCHES = {"amd64", "arm64"}
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 NUMBER = r"(?:0|[1-9][0-9]*)"
 SEMVER = re.compile(rf"v?({NUMBER})\.({NUMBER})\.({NUMBER})(?:-rc\.({NUMBER}))?\Z")
+PREPARATION_RUN = "com.datamitsu.preparation-run"
+PREPARATION_RUN_NUMBER = "com.datamitsu.preparation-run-number"
+PREPARATION_WORKFLOW_ID = "com.datamitsu.preparation-workflow-id"
+PREPARATION_ATTEMPT = "com.datamitsu.preparation-attempt"
 
 
 def run(*args):
@@ -117,8 +122,10 @@ def metadata(source):
         )
         result[arch] = (
             version,
-            labels.get("com.datamitsu.preparation-run"),
-            labels.get("com.datamitsu.preparation-attempt"),
+            labels.get(PREPARATION_RUN),
+            labels.get(PREPARATION_RUN_NUMBER),
+            labels.get(PREPARATION_WORKFLOW_ID),
+            labels.get(PREPARATION_ATTEMPT),
         )
     require(
         len(set(result.values())) == 1,
@@ -131,25 +138,116 @@ def metadata_version(source):
     return metadata(source)[0]
 
 
-def preparation_order(source):
-    _, run_id, attempt = metadata(source)
+def resolve_run_metadata(run_id):
     require(
         isinstance(run_id, str) and run_id.isdecimal() and int(run_id) > 0,
         "missing or invalid preparation run label",
+    )
+    repository = os.environ.get("GITHUB_REPOSITORY")
+    require(
+        bool(repository) and re.fullmatch(r"[^/]+/[^/]+", repository),
+        "cannot resolve preparation metadata without GITHUB_REPOSITORY",
+    )
+    result = json.loads(run("gh", "api", f"repos/{repository}/actions/runs/{run_id}"))
+    require(
+        str(result.get("id")) == run_id,
+        "trusted Actions metadata does not match preparation run id",
+    )
+    require(
+        result.get("path") == ".github/workflows/release.yml"
+        and result.get("repository", {}).get("full_name") == repository
+        and result.get("head_repository", {}).get("full_name") == repository
+        and result.get("status") == "completed"
+        and result.get("conclusion") == "success",
+        "legacy preparation does not belong to a successful trusted release run",
+    )
+    number = result.get("run_number")
+    workflow_id = result.get("workflow_id")
+    require(
+        type(number) is int and number > 0,
+        "trusted Actions metadata has missing or invalid run_number",
+    )
+    require(
+        type(workflow_id) is int and workflow_id > 0,
+        "trusted Actions metadata has missing or invalid workflow_id",
+    )
+    return workflow_id, number
+
+
+def preparation_order(source):
+    version, run_id, run_number, workflow_id, attempt = metadata(source)
+    require(
+        isinstance(run_id, str) and run_id.isdecimal() and int(run_id) > 0,
+        "missing or invalid preparation run label",
+    )
+    if run_number is None or workflow_id is None:
+        trusted_workflow_id, trusted_run_number = resolve_run_metadata(run_id)
+        if run_number is not None:
+            require(
+                int(run_number) == trusted_run_number,
+                "preparation run_number disagrees with trusted Actions metadata",
+            )
+        if workflow_id is not None:
+            require(
+                int(workflow_id) == trusted_workflow_id,
+                "preparation workflow_id disagrees with trusted Actions metadata",
+            )
+        run_number, workflow_id = str(trusted_run_number), str(trusted_workflow_id)
+    require(
+        isinstance(run_number, str) and run_number.isdecimal() and int(run_number) > 0,
+        "missing or invalid preparation run_number label",
+    )
+    require(
+        isinstance(workflow_id, str)
+        and workflow_id.isdecimal()
+        and int(workflow_id) > 0,
+        "missing or invalid preparation workflow_id label",
     )
     require(
         isinstance(attempt, str) and attempt.isdecimal() and int(attempt) > 0,
         "missing or invalid preparation attempt label",
     )
-    return (int(run_id), int(attempt))
+    manual = re.fullmatch(
+        r"0\.0\.0-(preview|unstable)\.((?:[1-9][0-9]{11}\.)?([1-9][0-9]*)\.([1-9][0-9]*))",
+        version,
+    )
+    if manual:
+        require(
+            (run_id, attempt) == manual.groups()[2:],
+            "version and preparation labels disagree",
+        )
+    return int(workflow_id), int(run_number), int(attempt)
 
 
 def verified_nonstable_order(repository, digest, suffix):
     immutable = f"docker://{repository}@{digest}"
-    candidate_version, run_id, attempt = metadata(immutable)
+    candidate_version, run_id, run_number, workflow_id, attempt = metadata(immutable)
     require(
         isinstance(run_id, str) and run_id.isdecimal() and int(run_id) > 0,
         "current alias has invalid preparation run label",
+    )
+    if run_number is None or workflow_id is None:
+        trusted_workflow_id, trusted_run_number = resolve_run_metadata(run_id)
+        if run_number is not None:
+            require(
+                int(run_number) == trusted_run_number,
+                "current alias run_number disagrees with trusted Actions metadata",
+            )
+        if workflow_id is not None:
+            require(
+                int(workflow_id) == trusted_workflow_id,
+                "current alias workflow_id disagrees with trusted Actions metadata",
+            )
+        run_number, workflow_id = str(trusted_run_number), str(trusted_workflow_id)
+    require(
+        isinstance(run_number, str) and run_number.isdecimal() and int(run_number) > 0,
+        "current alias has invalid preparation run_number label",
+    )
+    require(
+        isinstance(workflow_id, str)
+        and workflow_id.isdecimal()
+        and int(workflow_id) > 0,
+        "current alias has invalid preparation workflow_id label",
     )
     require(
         isinstance(attempt, str) and attempt.isdecimal() and int(attempt) > 0,
@@ -176,7 +274,7 @@ def verified_nonstable_order(repository, digest, suffix):
         destination_digest(repository, version_tag) == digest,
         f"current nonstable metadata does not match immutable tag {repository}:{version_tag}",
     )
-    return int(run_id), int(attempt)
+    return int(workflow_id), int(run_number), int(attempt)
 
 
 def nonstable_promotions(repository, plans, candidate, alias):
@@ -191,10 +289,15 @@ def nonstable_promotions(repository, plans, candidate, alias):
         current = destination_digest(repository, alias + suffix)
         if current is not None:
             current_order = verified_nonstable_order(repository, current, suffix)
-            if candidate < current_order:
+            require(
+                candidate[0] == current_order[0],
+                "cannot compare preparations from different workflows",
+            )
+            candidate_order, incumbent_order = candidate[1:], current_order[1:]
+            if candidate_order < incumbent_order:
                 continue
             require(
-                candidate != current_order or current == digest,
+                candidate_order != incumbent_order or current == digest,
                 f"same preparation identity has different bytes at {repository}:{alias + suffix}",
             )
         promotions.append((repository, alias + suffix, digest, current))
@@ -211,7 +314,9 @@ def main():
     parser.add_argument("dist", type=Path)
     parser.add_argument("release_tag")
     parser.add_argument("--check-only", action="store_true")
-    parser.add_argument("--alias-policy", choices=("legacy", "ordered-v1"))
+    parser.add_argument(
+        "--alias-policy", choices=("legacy", "ordered-v1", "ordered-v2")
+    )
     parser.add_argument("--registry", choices=("ghcr", "dockerhub"))
     parser.add_argument(
         "--promote", action="store_true", help="promote existing signed stable indexes"
@@ -287,10 +392,10 @@ def main():
             source = f"oci-archive:{path}"
             if args.alias_policy == "legacy":
                 require(
-                    metadata(source)[1:] == (None, None),
+                    metadata(source)[1:] == (None, None, None, None),
                     "legacy index conflicts with prepared image labels",
                 )
-            elif args.alias_policy == "ordered-v1":
+            elif args.alias_policy in {"ordered-v1", "ordered-v2"}:
                 candidate_orders.add(preparation_order(source))
             candidate_order = (
                 preparation_order(source) if args.promote_nonstable else None
@@ -319,7 +424,7 @@ def main():
                 f"cannot recover missing image {tag}",
             )
             plans.append((tag, source, local, expected, existing))
-        if args.promote_nonstable or args.alias_policy == "ordered-v1":
+        if args.promote_nonstable or args.alias_policy in {"ordered-v1", "ordered-v2"}:
             require(
                 len(candidate_orders) == 1,
                 "prepared images have different preparation identities",

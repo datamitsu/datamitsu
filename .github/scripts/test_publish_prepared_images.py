@@ -23,11 +23,11 @@ class NonstablePromotionTests(unittest.TestCase):
             patch.object(
                 images, "destination_digest", side_effect=["sha256:old", "sha256:old"]
             ),
-            patch.object(images, "verified_nonstable_order", return_value=(10, 2)),
+            patch.object(images, "verified_nonstable_order", return_value=(7, 10, 2)),
         ):
             self.assertEqual(
                 images.nonstable_promotions(
-                    self.repository, self.plans, (9, 99), "preview"
+                    self.repository, self.plans, (7, 9, 99), "preview"
                 ),
                 [],
             )
@@ -35,7 +35,7 @@ class NonstablePromotionTests(unittest.TestCase):
     def test_newer_preparation_plans_only_nonstable_aliases(self):
         with patch.object(images, "destination_digest", side_effect=[None, None]):
             result = images.nonstable_promotions(
-                self.repository, self.plans, (11, 1), "preview"
+                self.repository, self.plans, (7, 11, 1), "preview"
             )
         self.assertEqual([item[1] for item in result], ["preview", "preview-alpine"])
         self.assertEqual([item[2] for item in result], [plan[3] for plan in self.plans])
@@ -43,15 +43,29 @@ class NonstablePromotionTests(unittest.TestCase):
     def test_equal_identity_with_different_bytes_fails_closed(self):
         with (
             patch.object(images, "destination_digest", return_value="sha256:old"),
-            patch.object(images, "verified_nonstable_order", return_value=(11, 1)),
+            patch.object(images, "verified_nonstable_order", return_value=(7, 11, 1)),
             self.assertRaisesRegex(ValueError, "same preparation identity"),
         ):
-            images.nonstable_promotions(self.repository, self.plans, (11, 1), "preview")
+            images.nonstable_promotions(
+                self.repository, self.plans, (7, 11, 1), "preview"
+            )
+
+    def test_different_workflows_cannot_be_compared(self):
+        with (
+            patch.object(images, "destination_digest", return_value="sha256:old"),
+            patch.object(images, "verified_nonstable_order", return_value=(8, 10, 1)),
+            self.assertRaisesRegex(ValueError, "different workflows"),
+        ):
+            images.nonstable_promotions(
+                self.repository, self.plans, (7, 11, 1), "preview"
+            )
 
     def test_current_alias_requires_matching_immutable_tag(self):
         labels = {
             "org.opencontainers.image.version": "0.0.0-preview.202611251830.11.1",
             "com.datamitsu.preparation-run": "11",
+            "com.datamitsu.preparation-run-number": "8",
+            "com.datamitsu.preparation-workflow-id": "77",
             "com.datamitsu.preparation-attempt": "1",
         }
         with (
@@ -77,6 +91,8 @@ class NonstablePromotionTests(unittest.TestCase):
                         "Labels": {
                             "org.opencontainers.image.version": "0.0.0-preview.1.2",
                             "com.datamitsu.preparation-run": run_id,
+                            "com.datamitsu.preparation-run-number": "7",
+                            "com.datamitsu.preparation-workflow-id": "77",
                             "com.datamitsu.preparation-attempt": "1",
                         }
                     }
@@ -89,6 +105,56 @@ class NonstablePromotionTests(unittest.TestCase):
         ):
             images.preparation_order("oci-archive:image")
         self.assertEqual(len(calls), 2)
+
+    def test_order_uses_workflow_then_run_number_and_attempt(self):
+        labels = ("0.0.0-preview.202611251830.900.2", "900", "42", "77", "2")
+        with patch.object(images, "metadata", return_value=labels):
+            self.assertEqual(images.preparation_order("image"), (77, 42, 2))
+
+    def test_version_identity_must_match_run_and_attempt(self):
+        labels = ("0.0.0-preview.202611251830.900.2", "901", "42", "77", "2")
+        with (
+            patch.object(images, "metadata", return_value=labels),
+            self.assertRaisesRegex(
+                ValueError, "version and preparation labels disagree"
+            ),
+        ):
+            images.preparation_order("image")
+
+    def test_missing_legacy_metadata_requires_trusted_mapping(self):
+        labels = ("0.0.0-preview.202611251830.900.2", "900", None, None, "2")
+        with (
+            patch.object(images, "metadata", return_value=labels),
+            patch.object(
+                images, "resolve_run_metadata", side_effect=ValueError("ambiguous")
+            ),
+            self.assertRaisesRegex(ValueError, "ambiguous"),
+        ):
+            images.preparation_order("image")
+
+    def test_legacy_run_mapping_requires_a_successful_canonical_workflow(self):
+        metadata = {
+            "id": 900,
+            "run_number": 42,
+            "workflow_id": 77,
+            "path": ".github/workflows/release.yml",
+            "repository": {"full_name": "datamitsu/datamitsu"},
+            "head_repository": {"full_name": "datamitsu/datamitsu"},
+            "status": "completed",
+            "conclusion": "success",
+        }
+        with (
+            patch.dict("os.environ", {"GITHUB_REPOSITORY": "datamitsu/datamitsu"}),
+            patch.object(images, "run", return_value=images.json.dumps(metadata)),
+        ):
+            self.assertEqual(images.resolve_run_metadata("900"), (77, 42))
+        metadata["conclusion"] = "failure"
+        with (
+            patch.dict("os.environ", {"GITHUB_REPOSITORY": "datamitsu/datamitsu"}),
+            patch.object(images, "run", return_value=images.json.dumps(metadata)),
+            self.assertRaisesRegex(ValueError, "successful trusted release run"),
+        ):
+            images.resolve_run_metadata("900")
 
 
 if __name__ == "__main__":

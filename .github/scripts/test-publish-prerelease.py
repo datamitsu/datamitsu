@@ -27,8 +27,8 @@ class PublishTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
-        self.version = "0.0.0-unstable.12345678901.2"
-        self.tag = "unstable-12345678901-2"
+        self.version = "0.0.0-preview.12345678901.2"
+        self.tag = f"auto-prerelease/datamitsu/{self.version}"
         self.sha = "a" * 40
         names = [
             f"datamitsu_{self.version}_{os}_{arch}.tar.gz"
@@ -127,6 +127,19 @@ class PublishTests(unittest.TestCase):
             self.exists = True
             return Result()
         raise AssertionError("unexpected API/CLI call: " + repr(args))
+
+    def test_rejects_generated_source_tag_for_another_version_before_api_calls(self):
+        self.tag += ".1"
+        with self.assertRaisesRegex(ValueError, "source tag does not identify"):
+            PUBLISH.publish(
+                self.directory,
+                self.version,
+                self.tag,
+                self.sha,
+                repository=PUBLISH.REPOSITORY,
+                run=self.fake_cli,
+            )
+        self.assertEqual(self.calls, [])
 
     def test_uploads_missing_then_verifies_and_publishes(self):
         result = PUBLISH.publish(
