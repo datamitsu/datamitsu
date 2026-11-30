@@ -311,6 +311,27 @@ version tag, and the Release workflow excludes the generated Git tag.
 A protected `vX.Y.Z` or `vX.Y.Z-rc.N` tag push starts a tagged release.
 The workflow must exist on the default branch before GitHub allows dispatch.
 
+Tagged release notes are built from local full history, using the nearest
+reachable `vX.Y.Z` or `vX.Y.Z-rc.N` tag in the same major/minor line. A new
+draft is not created until that history and its release tag are validated. An
+empty existing draft is populated and read back before upload or publication;
+nonempty operator notes are preserved, and a published release is never edited.
+If history is shallow or the tag cannot be resolved locally, publication stops.
+Keep any existing draft unpublished, restore full checkout history, and rerun
+the same tagged publisher. Do not delete the draft or create a replacement.
+
+WinGet reuses a release branch or open pull request only after confirming the
+branch head and its complete diff against current `master`: exactly the three
+generated manifests, with no unrelated changes. A mismatch or a destination
+branch change before pull-request creation is a safe hold; review the destination
+state rather than force-updating the branch or accepting the existing request.
+Scoop permits same-version repair only when both archive hashes and all other
+manifest metadata match and the only differences are the two known legacy
+Windows archive URLs. Other duplicate versions, malformed manifests and
+downgrades remain blocked. Destination writes retain blob and branch-head
+compare-and-swap checks and use non-force ref updates; a concurrent change
+requires a fresh review, not a retry against stale state.
+
 The npm launcher is outside the default workspace globs. The release workflow
 packs it from the workspace root with an explicit package selection so `pnpm`
 resolves `catalog:` from the root configuration. Generated platform packages
@@ -339,12 +360,16 @@ one queue. A recovery waits for the active run instead of canceling it.
 For a manual-only `prerelease` or publication recovery, use **Release Preflight**
 on the default branch. Copy the preparation run ID, producing attempt, index ID,
 and index archive SHA-256 from the original preparation summary. The verified
-preparation mode determines the destinations; a recovery cannot change them.
+preparation mode determines the destinations required to promote the release.
 Use `unstable` for an unmerged product SHA. To rebuild `unstable`, start a new
 dispatch. For publication recovery, reuse the original index, not a rebuild.
-Enter `release_tag` for a tagged recovery. To recover all stable destinations,
-also select `publish_pypi` and `publish_rubygems`. Do not choose newer artifact
-IDs or create a second tag to recover a partial release.
+Enter `release_tag` for tagged recovery. Enable `publish_pypi` and
+`publish_rubygems` to reconcile both registries and allow channel promotion.
+You can recover selected destinations only, but that run leaves npm and OCI
+aliases and GitHub Latest unchanged. Do not choose newer artifact IDs or
+create a second tag to recover a partial release.
+The summary reports promotion as withheld, not failed, when all selected jobs
+succeed. To allow promotion, run recovery again with both registries enabled.
 
 ### Activation
 
@@ -352,13 +377,29 @@ Common publishing jobs run automatically on the protected default branch after
 Preflight verifies the source, preparation and artifacts. They do not use a
 shared approval environment. Destination-specific environments retain their
 required reviewers and deployment restrictions. `verify` never publishes.
-Tagged npm releases also require `RELEASE_BUILD_ATTESTATION_ENABLED=true`
-before preparation so Preflight can verify their provenance.
+Tagged releases require `RELEASE_BUILD_ATTESTATION_ENABLED=true` before
+preparation. The protected jobs attest the release archives and produce the
+original npm provenance bundles that Preflight verifies.
 
-Before enabling publishing workflows on the default branch, create the
-environments below with required reviewers and restrict deployments to the
-protected default branch. For tagged npm attestations, restrict
-`release-build-attestation` to protected release tags and require approval.
+Every tagged index, including one used for manual recovery, must carry the
+original archive attestation verified by Release Preflight. Tagged indexes
+prepared before this proof policy have no such attestation and cannot use this
+workflow. Preflight never re-signs old bytes and does not waive missing proof.
+Stop unless a separately approved legacy recovery procedure exists. This
+archive-proof requirement does not apply to `unstable` recovery.
+
+The `release-build-attestation` environment must already have at least one
+required reviewer and exactly one deployment branch policy: the **Tag** pattern
+`v*`. The release-tag ruleset must protect the tag, and the repository variable
+`RELEASE_BUILD_ATTESTATION_ENABLED` must be `true`; otherwise the protected
+attestation job does not run and tagged publication remains held.
+
+Before enabling publishing on the default branch, set up the destination
+environments in the table. Restrict deployments to the protected default
+branch and configure the required reviewers for destinations other than npm.
+Restrict `release-build-attestation` to protected release tags and require
+approval for tagged build attestations.
+
 Protect the default branch and release tags. Restrict writes to the
 `release-finalization/**` refs to the release automation and prevent changes or
 deletion after creation. Retire any old writers for the same channels before
@@ -378,12 +419,38 @@ but cannot verify bypass lists.
 
 | Environment                   | Required registry configuration                                                                                                          |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Common jobs (no environment)  | Existing npm and Docker Hub credentials available to trusted automation, and GHCR package write access for the publisher                 |
+| Common jobs (no environment)  | Docker Hub credentials and GHCR package write access for the publisher                                                                   |
+| `npm-release`                 | Trusted Publisher for all nine npm packages; allow direct `npm publish` and `npm dist-tag`; no API token fallback                        |
 | `pypi`, `rubygems`            | Trusted publisher for `datamitsu/datamitsu`, workflow `release-preflight.yml`, and the matching environment; no API token fallback       |
 | `setup-action`                | `SETUP_DATAMITSU_TOKEN` for `datamitsu/setup-datamitsu`                                                                                  |
 | `open-vsx`                    | Existing publisher namespace and `OVSX_PAT`                                                                                              |
 | `vscode-marketplace`          | Azure federated identity scoped to this environment, `AZURE_CLIENT_ID` and `AZURE_TENANT_ID`, and permission for the extension publisher |
 | `homebrew`, `scoop`, `winget` | `HOMEBREW_TAP_TOKEN`, `SCOOP_TOKEN`, and `WINGET_TOKEN`, respectively; WinGet also needs permission to open an upstream pull request     |
+
+#### npm OIDC cutover
+
+1. In GitHub, create `npm-release` before any job references it. Select
+   **Selected branches and tags** and allow only the exact **Branch** `main`.
+   Preflight blocks publication if this rule is missing or another ref is
+   allowed. Do not add an npm token to the environment.
+2. On npmjs.com, configure GitHub Trusted Publishing for the launcher and
+   all eight platform packages. Set the organization and repository to
+   `datamitsu`, the workflow filename to `release-preflight.yml`, and the
+   environment to `npm-release`. Enable both **Allow npm publish** and
+   **Allow npm dist-tag**. Complete the first authorized publish within the
+   registry's binding expiry window. The release workflow pins npm 12.2.3
+   for both operations because the bundled npm 11.20.0 does not exchange
+   OIDC credentials for `npm dist-tag add`.
+3. Stop old writers and let their queued operations finish. Before recovery
+   or publication, make an anonymous, read-only GET to
+   `https://registry.npmjs.org/-/package/{encoded-package-name}/dist-tags` for
+   all nine packages. Record each `unstable` target. An HTTP or access error is
+   not an absent tag. For the first transition from the legacy `unstable`
+   format, confirm these targets against the last release and set the GitHub
+   repository variable `NPM_UNSTABLE_CUTOVER_BASELINE` to the confirmed JSON
+   map. Compare the stored map with a fresh read before recovery; if any
+   target changed unexpectedly, stop. Never infer the baseline from the
+   launcher alone or relax the promotion check.
 
 Before promoting npm aliases, record any prior channel values in
 `NPM_UNSTABLE_CUTOVER_BASELINE`, `NPM_NEXT_CUTOVER_BASELINE`, or
@@ -417,12 +484,14 @@ definition, and a successful push suite for a newer SHA does not qualify.
 Before merging the workflow change, identify any pending releases affected
 by this limit and preserve their original indexes and signed evidence.
 
-- If an npm attestation job fails before reserving its signing claim, rerun
-  only the failed jobs. The successful build and the other bundles are reused.
-  Preflight accepts one verified bundle per package for that index, even when
-  they come from different attempts of the same run. It rejects duplicate
-  bundles rather than picking the newest one. A claim with no corresponding
-  bundle requires reconciliation; do not remove the claim or rerun the build.
+- Handle npm signing retries independently for each package. Reuse an existing
+  bundle only after verifying it against the exact archive, source and original
+  index. If signing may have succeeded but its artifact bundle is missing,
+  recover the original proof only when GitHub verification returns one unique
+  proof for that index. Sign again only when trusted job evidence shows the
+  prior signing step was skipped; if the outcome is unknown or proofs are
+  ambiguous, hold. Never remove the claim or rebuild the index to bypass the
+  hold.
 - `reuse_parser_finalization` verifies the existing parser signature and the
   signed record for the original index.
 - Choose the image recovery mode separately for each registry. Supply

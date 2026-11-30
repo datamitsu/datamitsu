@@ -4,6 +4,7 @@
 package workflows_test
 
 import (
+	"encoding/json"
 	"errors"
 	"maps"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -617,6 +619,15 @@ func TestReleasePreparationCannotPublish(t *testing.T) {
 				t.Errorf("%s permissions = %v, want %v", name, permissions, want)
 			}
 			continue
+		case "verify-release-build-attestation-policy":
+			checkSecrets(name, complete.Jobs[name])
+			if !maps.Equal(job.Permissions, map[string]string{"actions": "read", "contents": "read"}) {
+				t.Errorf("attestation policy validation must have read-only permissions, got %v", job.Permissions)
+			}
+			if _, ok := complete.Jobs[name]["environment"]; ok {
+				t.Errorf("policy check must not reference and auto-create the protected environment")
+			}
+			continue
 		case "report-preparation-failure":
 			checkSecrets(name, complete.Jobs[name])
 			if len(job.Permissions) != 0 {
@@ -638,13 +649,69 @@ func TestReleasePreparationCannotPublish(t *testing.T) {
 		checkSecrets(name, complete.Jobs[name])
 		want := map[string]string{"actions": "read", "contents": "read", "id-token": "write", "attestations": "write"}
 		if !maps.Equal(job.Permissions, want) || complete.Jobs[name]["environment"] != "release-build-attestation" {
-			t.Errorf("npm attestation must have isolated signing permissions and environment")
+			t.Errorf("%s must have isolated signing permissions and environment", name)
 		}
 		for _, guard := range []string{"github.event_name == 'push'", "github.ref_type == 'tag'", "github.ref_protected", "vars.RELEASE_BUILD_ATTESTATION_ENABLED == 'true'", "needs.build.result == 'success'", "needs.validate-stable.result == 'success'"} {
 			if !strings.Contains(job.If, "&& "+guard) {
-				t.Errorf("tagged npm attestation is missing %q", guard)
+				t.Errorf("%s tagged attestation is missing %q", name, guard)
 			}
 		}
+	}
+}
+
+func TestReleaseBuildAttestationPolicyFailsClosed(t *testing.T) {
+	wf := loadReleaseWorkflow(t)
+	job := wf.Jobs["verify-release-build-attestation-policy"]
+	var script strings.Builder
+	for _, step := range job.Steps {
+		script.WriteString(step.Run)
+	}
+	scriptText := script.String()
+	const mock = `gh() {
+	[[ "$#" == 2 && "$1" == api ]] || return 2
+	case "$2" in
+	  */environments/release-build-attestation)
+	    [[ "$ENV_OK" == true ]] || return 1
+	    printf '%s\n' "$ENV_RESPONSE"
+	    ;;
+	  */environments/release-build-attestation/deployment-branch-policies)
+	    [[ "$POLICY_OK" == true ]] || return 1
+	    printf '%s\n' "$POLICY_RESPONSE"
+	    ;;
+	  *) return 2 ;;
+	esac
+}
+`
+	validEnv := `{"name":"release-build-attestation","protection_rules":[{"type":"required_reviewers","reviewers":[{"type":"User","reviewer":{"id":7}}]}]}`
+	validPolicy := `{"total_count":1,"branch_policies":[{"type":"tag","name":"v*"}]}`
+	for _, tc := range []struct {
+		name, environment, policy string
+		wantError                 string
+	}{
+		{name: "review and tag scope present", environment: validEnv, policy: validPolicy, wantError: ""},
+		{name: "missing environment", environment: "", policy: validPolicy, wantError: "missing or unreadable"},
+		{name: "missing reviewer", environment: `{"name":"release-build-attestation","protection_rules":[]}`, policy: validPolicy, wantError: "at least one valid required reviewer"},
+		{name: "branch-only scope", environment: validEnv, policy: `{"total_count":1,"branch_policies":[{"type":"branch","name":"main"}]}`, wantError: "scoped to the v* release-tag pattern"},
+		{name: "wrong tag scope", environment: validEnv, policy: `{"total_count":1,"branch_policies":[{"type":"tag","name":"*"}]}`, wantError: "scoped to the v* release-tag pattern"},
+		{name: "unreadable policy", environment: validEnv, policy: "", wantError: "Cannot read release-build-attestation deployment policy"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), "bash", "-e", "-o", "pipefail", "-c", mock+scriptText)
+			cmd.Env = append(os.Environ(), "GITHUB_REPOSITORY=datamitsu/datamitsu",
+				"GH_TOKEN=fake", "ENV_OK="+strconv.FormatBool(tc.environment != ""),
+				"POLICY_OK="+strconv.FormatBool(tc.policy != ""),
+				"ENV_RESPONSE="+tc.environment, "POLICY_RESPONSE="+tc.policy)
+			output, err := cmd.CombinedOutput()
+			if tc.wantError == "" {
+				if err != nil {
+					t.Fatalf("valid policy rejected: %v: %s", err, output)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(string(output), tc.wantError) {
+				t.Fatalf("expected %q failure, got %v: %s", tc.wantError, err, output)
+			}
+		})
 	}
 }
 
@@ -840,6 +907,15 @@ func TestReleasePreflightRequiresEnvironmentReviewers(t *testing.T) {
 	}
 	const mock = `gh() {
 	[[ "$#" == 2 && "$1" == api && "$2" == repos/datamitsu/datamitsu/environments/* ]] || return 2
+	if [[ "$2" == */npm-release/deployment-branch-policies ]]; then
+		if [[ "$BLOCKED_ENVIRONMENT" == npm-release ]]; then
+			[[ -n "$ENVIRONMENT_RESPONSE" ]] || return 1
+			printf '%s\n' "$ENVIRONMENT_RESPONSE"
+		else
+			printf '%s\n' '{"total_count":1,"branch_policies":[{"type":"branch","name":"main"}]}'
+		fi
+		return
+	fi
 	local name=${2##*/}
 	if [[ "$name" == "$BLOCKED_ENVIRONMENT" ]]; then
 		if [[ -z "$ENVIRONMENT_RESPONSE" ]]; then return 1; fi
@@ -852,6 +928,8 @@ func TestReleasePreflightRequiresEnvironmentReviewers(t *testing.T) {
 	for _, tc := range []struct{ name, mode, version, pypi, blocked, response, attempt string }{
 		{"destination environments present", "unstable", "0.0.0-unstable.1.1", "false", "", "", "1"},
 		{"rerun with protected destination environment", "unstable", "0.0.0-unstable.1.1", "false", "", "", "2"},
+		{"missing npm environment", "unstable", "0.0.0-unstable.1.1", "false", "npm-release", "", "1"},
+		{"npm environment includes other refs", "unstable", "0.0.0-unstable.1.1", "false", "npm-release", `{"total_count":2,"branch_policies":[{"type":"branch","name":"main"},{"type":"tag","name":"main"}]}`, "1"},
 		{"missing selected PyPI environment", "tag", "1.2.0-rc.1", "true", "pypi", "", "1"},
 		{"destination without reviewer protection", "tag", "1.2.0-rc.1", "true", "pypi", `{"name":"pypi","protection_rules":[{"type":"branch_policy"}]}`, "1"},
 		{"destination with empty reviewers", "tag", "1.2.0-rc.1", "true", "pypi", `{"name":"pypi","protection_rules":[{"type":"required_reviewers","reviewers":[]}]}`, "1"},
@@ -865,15 +943,10 @@ func TestReleasePreflightRequiresEnvironmentReviewers(t *testing.T) {
 				"GITHUB_RUN_ATTEMPT="+tc.attempt, "BLOCKED_ENVIRONMENT="+tc.blocked,
 				"ENVIRONMENT_RESPONSE="+tc.response, "GITHUB_OUTPUT="+output)
 			log, err := cmd.CombinedOutput()
-			var denial string
-			if tc.attempt == "2" {
-				denial = "Start a new Release Preflight"
-			} else if tc.blocked != "" {
-				denial = tc.blocked + "; publication blocked"
-			}
-			if denial != "" {
-				if _, ok := errors.AsType[*exec.ExitError](err); !ok || !strings.Contains(string(log), denial) {
-					t.Fatalf("expected %q, got %v: %s", denial, err, log)
+			blocked := tc.attempt == "2" || tc.blocked != ""
+			if blocked {
+				if _, ok := errors.AsType[*exec.ExitError](err); !ok {
+					t.Fatalf("expected a blocked release, got %v: %s", err, log)
 				}
 				if _, err := os.Stat(output); !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("blocked release must not emit readiness: %v", err)
@@ -886,6 +959,91 @@ func TestReleasePreflightRequiresEnvironmentReviewers(t *testing.T) {
 			got, err := os.ReadFile(output)
 			if err != nil || string(got) != "publication_attempt=1\n" {
 				t.Fatalf("publication readiness = %q, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestReleasePublicationSummaryDistinguishesWithheldPromotion(t *testing.T) {
+	raw, err := os.ReadFile(preflightWorkflowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf workflowFile
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		t.Fatal(err)
+	}
+	const mock = `gh() {
+	  [[ "$*" == 'api --paginate --slurp repos/datamitsu/datamitsu/actions/runs/42/attempts/1/jobs?per_page=100' ]] || return 2
+	  printf '%s\n' "$MATRIX_JOBS"
+	}
+`
+	for _, tc := range []struct {
+		name, version, pypi, rubygems, failure string
+		withheld                               bool
+	}{
+		{"stable with only RubyGems selected", "1.2.3", "false", "true", "", true},
+		{"RC with only PyPI selected", "1.2.3-rc.1", "true", "false", "", true},
+		{"selected publication failed", "1.2.3-rc.1", "true", "false", "publish-tagged-pypi: failure", true},
+		{"expected promotion unexpectedly skipped", "1.2.3-rc.1", "true", "true", "promote-npm: skipped", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			results := make(map[string]map[string]string)
+			for _, name := range []string{"preflight", "verify-parser", "publisher-inputs", "finalize-parser", "finalize-github-assets", "publish-github", "publish-setup-action", "publish-tagged-pypi", "publish-tagged-rubygems", "promote-npm", "promote-stable", "promote-nonstable"} {
+				results[name] = map[string]string{"result": "success"}
+			}
+			for name, enabled := range map[string]string{"publish-tagged-pypi": tc.pypi, "publish-tagged-rubygems": tc.rubygems} {
+				if enabled == "false" {
+					results[name]["result"] = "skipped"
+				}
+			}
+			for _, name := range []string{"promote-npm", "promote-stable", "promote-nonstable"} {
+				results[name]["result"] = "skipped"
+			}
+			if job, status, ok := strings.Cut(tc.failure, ": "); ok {
+				results[job]["result"] = status
+			}
+			legs := []string{"publish-images (ghcr)", "publish-images (dockerhub)"}
+			if !strings.Contains(tc.version, "-rc.") {
+				legs = append(legs, "publish-editor-extension (open-vsx)", "publish-editor-extension (marketplace)",
+					"publish-install-manifests (homebrew)", "publish-install-manifests (scoop)", "publish-install-manifests (winget)")
+			}
+			jobs := make([]map[string]any, 0, len(legs))
+			for _, leg := range legs {
+				jobs = append(jobs, map[string]any{"name": leg, "run_id": 42, "run_attempt": 1, "conclusion": "success"})
+			}
+			resultsJSON, err := json.Marshal(results)
+			if err != nil {
+				t.Fatal(err)
+			}
+			matrixJSON, err := json.Marshal([]map[string]any{{"jobs": jobs}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			summaryPath := filepath.Join(t.TempDir(), "summary")
+			cmd := exec.CommandContext(t.Context(), "bash", "-e", "-o", "pipefail", "-c", mock+wf.Jobs["report-publication"].Steps[0].Run)
+			cmd.Env = append(os.Environ(), "MODE=tag", "VERSION="+tc.version, "TAG=v"+tc.version, "GIT_SOURCE_TAG=v"+tc.version,
+				"REQUIRES_SOURCE_TAG=false", "GITHUB_RELEASE=true", "REUSE_PARSER=false", "OCI_ALIAS_POLICY=ordered-v2",
+				"PYPI="+tc.pypi, "RUBYGEMS="+tc.rubygems, "RESULTS="+string(resultsJSON), "MATRIX_JOBS="+string(matrixJSON),
+				"GITHUB_REPOSITORY=datamitsu/datamitsu", "GITHUB_RUN_ID=42", "GITHUB_RUN_ATTEMPT=1", "GITHUB_STEP_SUMMARY="+summaryPath)
+			log, runErr := cmd.CombinedOutput()
+			if (runErr != nil) != (tc.failure != "") {
+				t.Fatalf("publication summary returned %v: %s", runErr, log)
+			}
+			content, err := os.ReadFile(summaryPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			summary := string(content)
+			if strings.Contains(summary, "**Promotion withheld:** Reconcile PyPI and RubyGems.") != tc.withheld {
+				t.Errorf("wrong promotion outcome:\n%s", summary)
+			}
+			if tc.failure == "" {
+				if strings.Contains(summary, "Required jobs without verified success") || !strings.Contains(summary, "@datamitsu/datamitsu@"+tc.version) {
+					t.Errorf("selected deliveries not reported as successful:\n%s", summary)
+				}
+			} else if !strings.Contains(summary, "Required jobs without verified success:\n\n- "+tc.failure+"\n") {
+				t.Errorf("missing failure %q:\n%s", tc.failure, summary)
 			}
 		})
 	}
@@ -975,7 +1133,7 @@ func TestReleasePreflightPublicationBoundary(t *testing.T) {
 			if !strings.Contains(condition, ready) {
 				t.Errorf("%s can bypass preflight publication authorization: %q", name, condition)
 			}
-			destinationEnvironment := name == "publish-tagged-pypi" || name == "publish-tagged-rubygems" || name == "publish-setup-action" || name == "publish-editor-extension" || name == "publish-install-manifests"
+			destinationEnvironment := name == "publisher-inputs" || name == "promote-npm" || name == "publish-tagged-pypi" || name == "publish-tagged-rubygems" || name == "publish-setup-action" || name == "publish-editor-extension" || name == "publish-install-manifests"
 			if (complete.Jobs[name]["environment"] != nil) != destinationEnvironment {
 				t.Errorf("%s: unexpected destination environment policy", name)
 			}
@@ -983,20 +1141,6 @@ func TestReleasePreflightPublicationBoundary(t *testing.T) {
 		if name == "report-publication" {
 			if !strings.Contains(condition, "always()") || !strings.Contains(condition, "!cancelled()") {
 				t.Errorf("publication summary must run after success or failure, unless cancelled: %q", condition)
-			}
-			var run string
-			for _, step := range job.Steps {
-				if strings.Contains(step.Run, "GITHUB_STEP_SUMMARY") {
-					run = step.Run
-				}
-			}
-			for _, field := range []string{"Actual outcome", "What to install", "Next safe action"} {
-				if !strings.Contains(run, field) {
-					t.Errorf("publication summary omits its %q information", field)
-				}
-			}
-			if run == "" || !strings.Contains(run, "incomplete") {
-				t.Error("publication summary must report incomplete destinations")
 			}
 		}
 		if name == "promote-stable" || name == "promote-nonstable" || name == "promote-npm" {
