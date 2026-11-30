@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/ProtonMail/go-crypto v1.5.2
 	github.com/andybalholm/brotli v1.3.0
-	github.com/bmatcuk/doublestar/v4 v4.10.4
+	github.com/bmatcuk/doublestar/v4 v4.10.7
 	github.com/dop251/goja v0.0.0-20261110204830-f493a2b600d6
 	github.com/evanw/esbuild v0.28.2
 	github.com/fatih/color v1.19.0
