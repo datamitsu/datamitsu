@@ -2,7 +2,6 @@ import argparse
 import base64
 import hashlib
 import json
-import os
 import re
 import stat
 import subprocess
@@ -81,7 +80,9 @@ def _private_directory(path):
     return resolved
 
 
-def verify_provenance(directory, version, options, *, run=subprocess.run):
+def verify_provenance(
+    directory, version, options, *, run=subprocess.run, packages=None
+):
     if not TAGGED_VERSION.fullmatch(version):
         raise ValueError(
             "provenance verification is only supported for approved tagged versions"
@@ -101,22 +102,29 @@ def verify_provenance(directory, version, options, *, run=subprocess.run):
             raise ValueError(f"invalid approved {label}")
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", options.index_archive_digest):
         raise ValueError("invalid approved index archive digest")
+    filenames = archive_names() if packages is None else list(packages)
+    if (
+        not filenames
+        or len(filenames) != len(set(filenames))
+        or not set(filenames) <= set(archive_names())
+    ):
+        raise ValueError("invalid npm provenance package selection")
     provenance_dir = _private_directory(options.provenance_dir)
-    expected_files = {f"{Path(name).stem}.sigstore.json" for name in archive_names()}
+    expected_files = {f"{Path(name).stem}.sigstore.json" for name in filenames}
     expected_files.add("signing-attempts.json")
     if {entry.name for entry in provenance_dir.iterdir()} != expected_files:
         raise ValueError(
-            "provenance directory must contain exactly one bundle for each archive"
+            "provenance directory does not match the selected npm archives"
         )
     attempts_path = provenance_dir / "signing-attempts.json"
     if not stat.S_ISREG(attempts_path.lstat().st_mode):
         raise ValueError("npm signing attempt inventory must be a regular file")
     signing_attempts = json.loads(attempts_path.read_text())
     if not isinstance(signing_attempts, dict) or signing_attempts.keys() != set(
-        archive_names()
+        filenames
     ):
         raise ValueError("invalid npm signing attempt inventory")
-    for filename in archive_names():
+    for filename in filenames:
         signing_attempt = signing_attempts[filename]
         if (
             not isinstance(signing_attempt, str)
@@ -217,7 +225,7 @@ def verify_provenance(directory, version, options, *, run=subprocess.run):
             check=True,
             stdout=subprocess.DEVNULL,
         )
-    return archive_names()
+    return filenames
 
 
 def upload_missing(
@@ -239,11 +247,6 @@ def upload_missing(
                 "tagged npm uploads require approved cryptographic provenance inputs"
             )
         verify_provenance(directory, version, provenance)
-        clean_env = {
-            key: value
-            for key, value in os.environ.items()
-            if not key.startswith(("GITHUB_", "ACTIONS_ID_TOKEN_"))
-        }
         with tempfile.TemporaryDirectory() as cwd:
             for filename in before["missing"]:
                 bundle = (
@@ -258,7 +261,6 @@ def upload_missing(
                         str((directory / filename).resolve()),
                         "--registry",
                         REGISTRY,
-                        "--provenance=false",
                         "--tag",
                         staged_tag,
                         "--access",
@@ -269,7 +271,6 @@ def upload_missing(
                     ],
                     cwd=cwd,
                     check=True,
-                    env=clean_env,
                 )
     elif unstable:
         tag = "staged-" + "-".join(filter(None, unstable.groups()))
@@ -282,7 +283,7 @@ def upload_missing(
                             "publish",
                             str((directory / filename).resolve()),
                             "--registry",
-                            REGISTRY,
+                            "--provenance=false",
                             "--tag",
                             tag,
                             "--access",

@@ -1,4 +1,4 @@
-# cspell:ignore Ftags argjson slurpfile
+# cspell:ignore Ftags argjson slurpfile USERCONFIG GLOBALCONFIG
 name: Release Preflight
 on:
   workflow_run:
@@ -360,6 +360,13 @@ jobs:
               --source-repository "$GITHUB_REPOSITORY" --source-sha "$PREPARATION_SHA" --source-ref "refs/tags/$REQUESTED_TAG" \
               --source-run "$PREPARATION_RUN" --producing-attempt "$PRODUCING_ATTEMPT" \
               --index-id "$INDEX_ID" --index-archive-digest "$INDEX_DIGEST" --provenance-dir "$evidence/npm-proof"
+            # Cutover policy: every tagged index, including manual recovery, needs its
+            # original archive proof. Preflight verifies only; it never re-signs legacy bytes.
+            python3 .github/scripts/verify-archive-attestation.py verify \
+              "$evidence/payloads/release/dist" "$APPROVED_VERSION" \
+              --repository "$GITHUB_REPOSITORY" --source-tag "$REQUESTED_TAG" --source-sha "$PREPARATION_SHA" \
+              --run-id "$PREPARATION_RUN" --producing-attempt "$PRODUCING_ATTEMPT" \
+              --index-id "$INDEX_ID" --index-archive-digest "$INDEX_DIGEST"
           else
             (cd "$evidence/payloads/release" && IS_STABLE=false PARSER_VERSION="$APPROVED_VERSION" \
               node "$GITHUB_WORKSPACE/.github/scripts/push-parsers-oci.mjs" check-prepared)
@@ -503,6 +510,12 @@ jobs:
         run: |
           if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
             echo 'Start a new Release Preflight with the original preparation index to recover publication' >&2
+            exit 1
+          fi
+          if ! gh api "repos/$GITHUB_REPOSITORY/environments/npm-release/deployment-branch-policies" |
+            jq -e '.total_count == 1 and (.branch_policies | length == 1) and
+              .branch_policies[0].type == "branch" and .branch_policies[0].name == "main"' > /dev/null; then
+            echo 'Configure the npm-release environment with exactly one deployment rule: Branch main. Publication blocked.' >&2
             exit 1
           fi
           environments=()
@@ -1117,6 +1130,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Stage approved release assets
@@ -1158,11 +1172,13 @@ jobs:
       group: npm-datamitsu-unstable-publication
       queue: max
       cancel-in-progress: false
+    environment: npm-release
     timeout-minutes: 20
     permissions:
       actions: read
       contents: read
       attestations: read
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1175,11 +1191,46 @@ jobs:
           APPROVED_PAYLOADS: ${{ needs.preflight.outputs.payloads }}
           APPROVED_VERSION: ${{ needs.preflight.outputs.version }}
         run: python3 .github/scripts/stage-release-payloads.py "$RUNNER_TEMP/release-payloads"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - &setup_release_node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26.13.1"
           package-manager-cache: false
-          registry-url: https://registry.npmjs.org
+      - &setup_release_npm
+        name: Set up pinned npm for trusted publishing
+        shell: bash
+        run: |
+          [[ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]] || {
+            echo 'GitHub OIDC is unavailable to this npm job' >&2
+            exit 1
+          }
+          npm_version=12.2.3
+          npm_hash=sha256:fa0711dd513fa1386bbad3962a292cb813461cb57dedf07d6eb7efe76dffe897
+          npm_dir=$(mktemp -d "$RUNNER_TEMP/release-npm.XXXXXX")
+          curl --fail --silent --show-error --max-time 60 \
+            "https://registry.npmjs.org/npm/-/npm-$npm_version.tgz" -o "$npm_dir/npm.tgz"
+          actual_hash=$(sha256sum "$npm_dir/npm.tgz")
+          [[ "sha256:${actual_hash%% *}" == "$npm_hash" ]] || {
+            echo 'Downloaded npm CLI does not match its pinned SHA-256' >&2
+            exit 1
+          }
+          tar -xzf "$npm_dir/npm.tgz" -C "$npm_dir"
+          mkdir "$npm_dir/bin"
+          ln -s ../package/bin/npm-cli.js "$npm_dir/bin/npm"
+          config_dir=$(mktemp -d "$RUNNER_TEMP/npm-config.XXXXXX")
+          userconfig="$config_dir/user.npmrc"
+          globalconfig="$config_dir/global.npmrc"
+          : > "$userconfig"
+          : > "$globalconfig"
+          check_dir=$(mktemp -d "$RUNNER_TEMP/npm-config-check.XXXXXX")
+          [[ $(cd "$check_dir" && NPM_CONFIG_USERCONFIG="$userconfig" NPM_CONFIG_GLOBALCONFIG="$globalconfig" \
+            "$npm_dir/bin/npm" --version) == "$npm_version" ]]
+          (cd "$check_dir" && NPM_CONFIG_USERCONFIG="$userconfig" NPM_CONFIG_GLOBALCONFIG="$globalconfig" \
+            "$npm_dir/bin/npm" config get userconfig | grep -Fx "$userconfig")
+          (cd "$check_dir" && NPM_CONFIG_USERCONFIG="$userconfig" NPM_CONFIG_GLOBALCONFIG="$globalconfig" \
+            "$npm_dir/bin/npm" config get globalconfig | grep -Fx "$globalconfig")
+          printf '%s\n' "$npm_dir/bin" >> "$GITHUB_PATH"
+          printf 'NPM_CONFIG_USERCONFIG=%s\nNPM_CONFIG_GLOBALCONFIG=%s\n' "$userconfig" "$globalconfig" >> "$GITHUB_ENV"
       - name: Upload missing npm versions without moving consumer tags
         shell: bash
         env:
@@ -1192,7 +1243,6 @@ jobs:
           PRODUCING_ATTEMPT: ${{ needs.preflight.outputs.producing_attempt }}
           INDEX_ID: ${{ needs.preflight.outputs.index_id }}
           INDEX_DIGEST: ${{ needs.preflight.outputs.index_digest }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           npm_dist="$RUNNER_TEMP/release-payloads/release/dist/npm"
           args=("$npm_dist" "$APPROVED_VERSION" --upload-missing)
@@ -1487,10 +1537,7 @@ jobs:
       needs.publish-setup-action.result == 'success' &&
       needs.publish-editor-extension.result == 'success' &&
       needs.publish-install-manifests.result == 'success' &&
-      ((needs.preflight.outputs.publish_pypi == 'true' && needs.publish-tagged-pypi.result == 'success') ||
-       (needs.preflight.outputs.publish_pypi == 'false' && needs.publish-tagged-pypi.result == 'skipped')) &&
-      ((needs.preflight.outputs.publish_rubygems == 'true' && needs.publish-tagged-rubygems.result == 'success') ||
-       (needs.preflight.outputs.publish_rubygems == 'false' && needs.publish-tagged-rubygems.result == 'skipped'))
+      needs.publish-tagged-pypi.result == 'success' && needs.publish-tagged-rubygems.result == 'success'
     needs:
       - preflight
       - publish-github
@@ -1588,8 +1635,8 @@ jobs:
       (needs.preflight.outputs.mode == 'unstable' || startsWith(needs.preflight.outputs.release_tag, 'preview-') ||
        (needs.preflight.outputs.mode == 'tag' && contains(needs.preflight.outputs.version, '-rc.'))) &&
       needs.publisher-inputs.result == 'success' && needs.verify-parser.result == 'success' && needs.publish-images.result == 'success' &&
-      ((needs.preflight.outputs.publish_pypi != 'true' && needs.publish-tagged-pypi.result == 'skipped') || needs.publish-tagged-pypi.result == 'success') &&
-      ((needs.preflight.outputs.publish_rubygems != 'true' && needs.publish-tagged-rubygems.result == 'skipped') || needs.publish-tagged-rubygems.result == 'success')
+      ((needs.preflight.outputs.mode == 'tag' && needs.publish-tagged-pypi.result == 'success' && needs.publish-tagged-rubygems.result == 'success') ||
+       (needs.preflight.outputs.mode != 'tag' && needs.publish-tagged-pypi.result == 'skipped' && needs.publish-tagged-rubygems.result == 'skipped'))
     needs:
       - preflight
       - publisher-inputs
@@ -1662,10 +1709,8 @@ jobs:
       !cancelled() && needs.preflight.result == 'success' &&
       needs.preflight.outputs.publication_attempt == github.run_attempt &&
       needs.publisher-inputs.result == 'success' &&
-      ((needs.preflight.outputs.publish_pypi == 'true' && needs.publish-tagged-pypi.result == 'success') ||
-       (needs.preflight.outputs.publish_pypi == 'false' && needs.publish-tagged-pypi.result == 'skipped')) &&
-      ((needs.preflight.outputs.publish_rubygems == 'true' && needs.publish-tagged-rubygems.result == 'success') ||
-       (needs.preflight.outputs.publish_rubygems == 'false' && needs.publish-tagged-rubygems.result == 'skipped')) &&
+      ((needs.preflight.outputs.mode == 'tag' && needs.publish-tagged-pypi.result == 'success' && needs.publish-tagged-rubygems.result == 'success') ||
+       (needs.preflight.outputs.mode != 'tag' && needs.publish-tagged-pypi.result == 'skipped' && needs.publish-tagged-rubygems.result == 'skipped')) &&
       ((needs.preflight.outputs.mode == 'tag' && !contains(needs.preflight.outputs.version, '-rc.') &&
         needs.publish-setup-action.result == 'success' && needs.publish-editor-extension.result == 'success' &&
         needs.publish-install-manifests.result == 'success') ||
@@ -1684,9 +1729,11 @@ jobs:
       group: npm-datamitsu-unstable-publication
       queue: max
       cancel-in-progress: false
+    environment: npm-release
     permissions:
       actions: read
       contents: read
+      id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -1695,11 +1742,8 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - *stage_approved_distribution
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "26.13.1"
-          package-manager-cache: false
-          registry-url: https://registry.npmjs.org
+      - *setup_release_node
+      - *setup_release_npm
       - name: Promote reconciled npm channel
         env:
           APPROVED_VERSION: ${{ needs.preflight.outputs.version }}
@@ -1709,7 +1753,6 @@ jobs:
           PREPARATION_RUN_NUMBER: ${{ needs.preflight.outputs.order_run_number }}
           PREPARATION_WORKFLOW_ID: ${{ needs.preflight.outputs.order_workflow_id }}
           GH_TOKEN: ${{ github.token }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           LEGACY_BASELINE: ${{ (startsWith(needs.preflight.outputs.version, '0.0.0-preview.') || contains(needs.preflight.outputs.version, '-rc.')) && vars.NPM_NEXT_CUTOVER_BASELINE || startsWith(needs.preflight.outputs.version, '0.0.0-unstable.') && vars.NPM_UNSTABLE_CUTOVER_BASELINE || needs.preflight.outputs.mode == 'tag' && !contains(needs.preflight.outputs.version, '-rc.') && vars.NPM_LATEST_CUTOVER_BASELINE || '' }}
         shell: bash
         run: |
@@ -1725,7 +1768,9 @@ jobs:
             printf '%s\n' "$LEGACY_BASELINE" > "$baseline"
             args+=("$baseline")
           fi
-          python3 .github/scripts/promote-npm-unstable.py "${args[@]}"
+          work=$(mktemp -d "$RUNNER_TEMP/npm-promotion.XXXXXX")
+          cd "$work"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/promote-npm-unstable.py" "${args[@]}"
   report-publication:
     if: ${{ always() && !cancelled() }}
     needs:
@@ -1768,11 +1813,16 @@ jobs:
           required=()
           legs=()
           incomplete=()
+          promotion_withheld=false
+          if [[ "$MODE" == tag && ( "$PYPI" == false || "$RUBYGEMS" == false ) ]]; then
+            promotion_withheld=true
+          fi
           if [[ -n "$MODE" ]]; then
-            required=(preflight verify-parser publisher-inputs promote-npm)
+            required=(preflight verify-parser publisher-inputs)
+            if [[ "$promotion_withheld" == false ]]; then required+=(promote-npm); fi
             if [[ "$REQUIRES_SOURCE_TAG" == true ]]; then required+=(create-prerelease-tag); fi
             legs=('publish-images (ghcr)')
-            if [[ "$OCI_ALIAS_POLICY" == ordered-v1 || "$OCI_ALIAS_POLICY" == ordered-v2 ]] && [[ "$MODE" == unstable || "$TAG" == preview-* || "$MODE" == tag && "$VERSION" == *-rc.* ]]; then
+            if [[ "$promotion_withheld" == false ]] && [[ "$OCI_ALIAS_POLICY" == ordered-v1 || "$OCI_ALIAS_POLICY" == ordered-v2 ]] && [[ "$MODE" == unstable || "$TAG" == preview-* || "$MODE" == tag && "$VERSION" == *-rc.* ]]; then
               legs+=('promote-nonstable (ghcr)' 'promote-nonstable (parser)')
               if [[ "$MODE" == tag ]]; then legs+=('promote-nonstable (dockerhub)'); fi
             fi
@@ -1785,8 +1835,10 @@ jobs:
               if [[ "$VERSION" != *-rc.* ]]; then
                 required+=(publish-setup-action)
                 legs+=('publish-editor-extension (open-vsx)' 'publish-editor-extension (marketplace)'
-                  'publish-install-manifests (homebrew)' 'publish-install-manifests (scoop)' 'publish-install-manifests (winget)'
-                  'promote-stable (github)' 'promote-stable (parser)' 'promote-stable (ghcr)' 'promote-stable (dockerhub)')
+                  'publish-install-manifests (homebrew)' 'publish-install-manifests (scoop)' 'publish-install-manifests (winget)')
+                if [[ "$promotion_withheld" == false ]]; then
+                  legs+=('promote-stable (github)' 'promote-stable (parser)' 'promote-stable (ghcr)' 'promote-stable (dockerhub)')
+                fi
               fi
             fi
           fi
@@ -1825,6 +1877,9 @@ jobs:
           if (( ${#incomplete[@]} )) || jq -e 'any(.[]; .result == "failure")' <<< "$RESULTS" > /dev/null; then
             outcome='Publication did not complete. Some destinations may already have been written.'
             next='Inspect incomplete jobs before recovering from the original preparation index.'
+          elif [[ "$promotion_withheld" == true ]]; then
+            outcome='All selected publication jobs succeeded.'
+            next='Recover from the original preparation index with both publish_pypi and publish_rubygems enabled.'
           elif [[ -z "$MODE" ]]; then
             outcome='No publication was verified by this run.'
             next='Check Preflight for the routing or approval decision.'
@@ -1856,6 +1911,9 @@ jobs:
               printf 'None confirmed in this summary.\n'
             fi
             printf '\n**Next safe action:** %s\n\n' "$next"
+            if [[ "$promotion_withheld" == true ]]; then
+              printf '**Promotion withheld:** Reconcile PyPI and RubyGems.\n\n'
+            fi
             if (( ${#incomplete[@]} )); then
               printf 'Required jobs without verified success:\n\n'
               printf -- '- %s\n' "${incomplete[@]}"

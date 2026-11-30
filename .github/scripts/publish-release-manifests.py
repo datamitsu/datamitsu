@@ -34,7 +34,7 @@ def command(*args, input=None):
     return subprocess.run(args, check=True, input=input, capture_output=True).stdout
 
 
-def gh_api(method, path, payload=None, expected=(200,)):
+def gh_api(method, path, payload=None, expected=(200,), missing_ok=False):
     token = os.environ.get("GH_TOKEN")
     require(token, "GH_TOKEN is required for destination API operations")
     data = (
@@ -60,9 +60,21 @@ def gh_api(method, path, payload=None, expected=(200,)):
             body = response.read()
             return json.loads(body) if body else None
     except urllib.error.HTTPError as error:
-        if error.code in expected:
-            body = error.read()
-            return json.loads(body) if body else None
+        body = error.read()
+        try:
+            body_json = json.loads(body) if body else None
+        except json.JSONDecodeError:
+            body_json = None
+        if (
+            method == "GET"
+            and missing_ok
+            and error.code == 404
+            and isinstance(body_json, dict)
+            and body_json.get("message") == "Not Found"
+            and isinstance(body_json.get("documentation_url"), str)
+            and body_json.get("status", "404") == "404"
+        ):
+            return None
         raise ValueError(
             f"GitHub API {method} {path} failed with HTTP {error.code}"
         ) from error
@@ -114,7 +126,8 @@ def read_current(repository, branch, path):
     response = gh_api(
         "GET",
         f"/repos/{repository}/contents/{encoded}?ref={urllib.parse.quote(branch)}",
-        expected=(200, 404),
+        expected=(200,),
+        missing_ok=True,
     )
     if response is None:
         return None, None
@@ -162,6 +175,14 @@ def atomic_commit(repository, branch, path, content, message, expected_sha):
     )
     _, current_sha = read_current(repository, branch, path)
     require(current_sha == expected_sha, "destination manifest changed during update")
+    current_ref = gh_api(
+        "GET",
+        f"/repos/{repository}/git/ref/heads/{urllib.parse.quote(branch, safe='')}",
+    )
+    require(
+        current_ref.get("object", {}).get("sha") == parent,
+        "destination branch changed during update",
+    )
     result = gh_api(
         "PATCH",
         f"/repos/{repository}/git/refs/heads/{urllib.parse.quote(branch, safe='')}",
@@ -172,6 +193,31 @@ def atomic_commit(repository, branch, path, content, message, expected_sha):
         result["object"]["sha"] == commit["sha"],
         "destination ref did not advance to proposed commit",
     )
+
+
+def repairable_scoop_urls(current, expected, version):
+    try:
+        observed = json.loads(current.decode("utf-8"))
+        canonical = json.loads(expected.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return False
+    if not isinstance(observed, dict) or observed.get("version") != version:
+        return False
+    old_urls = {
+        "64bit": "https://github.com/datamitsu/datamitsu/releases/download/v#{version}/datamitsu_#{version}_windows_amd64.zip",
+        "arm64": "https://github.com/datamitsu/datamitsu/releases/download/v#{version}/datamitsu_#{version}_windows_arm64.zip",
+    }
+    expected_architecture = canonical.get("architecture")
+    normalized = json.loads(json.dumps(observed))
+    architecture = normalized.get("architecture")
+    if not isinstance(architecture, dict) or set(architecture) != set(old_urls):
+        return False
+    for key, legacy_url in old_urls.items():
+        entry = architecture.get(key)
+        if not isinstance(entry, dict) or entry.get("url") != legacy_url:
+            return False
+        entry["url"] = expected_architecture[key]["url"]
+    return normalized == canonical
 
 
 def compare_upgrade(target, current, version):
@@ -220,7 +266,7 @@ def scoop(version, repository, assets):
     for key, suffix in (("64bit", "windows_amd64"), ("arm64", "windows_arm64")):
         filename = f"datamitsu_{version}_{suffix}.zip"
         architecture[key] = {
-            "url": f"https://github.com/{repository}/releases/download/v#{{version}}/datamitsu_#{{version}}_{suffix}.zip",
+            "url": url(repository, version, f"datamitsu_{version}_{suffix}.zip"),
             "bin": ["datamitsu.exe"],
             "hash": digest(assets[filename]),
         }
@@ -275,7 +321,9 @@ def publish_mutable(target, args, assets):
     )
     if current == content:
         return
-    if current is not None:
+    if current is not None and (
+        target != "scoop" or not repairable_scoop_urls(current, content, args.version)
+    ):
         compare_upgrade(target, current, args.version)
     atomic_commit(
         repo,
@@ -287,14 +335,163 @@ def publish_mutable(target, args, assets):
     )
 
 
+def tree_delta(repository, before_sha, after_sha, expected_files, prefix=""):
+    allowed = set(expected_files)
+    changed = set()
+
+    def walk(old_sha, new_sha, path):
+        if old_sha == new_sha:
+            return
+        if path and not any(
+            item == path or item.startswith(path + "/") for item in allowed
+        ):
+            raise ValueError(f"WinGet branch diff has unrelated path: {path}")
+        old_entries = read_tree(old_sha) if old_sha is not None else {}
+        new_entries = read_tree(new_sha) if new_sha is not None else {}
+        for name in old_entries.keys() | new_entries.keys():
+            child_path = f"{path}/{name}" if path else name
+            old = old_entries.get(name)
+            new = new_entries.get(name)
+            if old == new:
+                continue
+            is_expected_file = child_path in allowed
+            contains_allowed = any(
+                item.startswith(child_path + "/") for item in allowed
+            )
+            if is_expected_file:
+                if not (
+                    new is not None
+                    and new["type"] == "blob"
+                    and new["mode"] == "100644"
+                ):
+                    raise ValueError(
+                        f"WinGet branch is missing expected manifest: {child_path}"
+                    )
+                content = expected_files[child_path]
+                expected_sha = hashlib.sha1(
+                    b"blob " + str(len(content)).encode() + b"\0" + content
+                ).hexdigest()
+                require(
+                    new["sha"] == expected_sha, f"WinGet branch differs: {child_path}"
+                )
+                changed.add(child_path)
+            elif contains_allowed:
+                require(
+                    (old is None or old["type"] == "tree")
+                    and (new is None or new["type"] == "tree"),
+                    f"WinGet expected manifest path has a non-directory ancestor: {child_path}",
+                )
+                walk(
+                    old["sha"] if old else None, new["sha"] if new else None, child_path
+                )
+            else:
+                raise ValueError(f"WinGet branch diff has unrelated path: {child_path}")
+
+    def read_tree(tree_sha):
+        response = gh_api("GET", f"/repos/{repository}/git/trees/{tree_sha}")
+        require(
+            response.get("truncated") is False,
+            "truncated WinGet tree; refusing incomplete diff",
+        )
+        entries = response.get("tree")
+        require(isinstance(entries, list), "invalid WinGet tree response")
+        result = {}
+        for entry in entries:
+            require(
+                isinstance(entry, dict)
+                and isinstance(entry.get("path"), str)
+                and isinstance(entry.get("type"), str)
+                and isinstance(entry.get("sha"), str)
+                and isinstance(entry.get("mode"), str)
+                and entry["path"] not in result,
+                "invalid or duplicate path in WinGet tree response",
+            )
+            result[entry["path"]] = {key: entry[key] for key in ("type", "mode", "sha")}
+        return result
+
+    walk(before_sha, after_sha, prefix)
+    require(changed == allowed, "WinGet branch diff has unrelated or missing manifests")
+
+
+def verify_winget_branch(
+    repository, ref, expected_branch, expected_files, upstream_sha
+):
+    head_sha = ref.get("object", {}).get("sha")
+    require(
+        ref.get("ref") == f"refs/heads/{expected_branch}"
+        and isinstance(head_sha, str)
+        and re.fullmatch(r"[0-9a-f]{40}", head_sha) is not None,
+        "invalid WinGet branch ref response",
+    )
+    commit = gh_api("GET", f"/repos/{repository}/git/commits/{head_sha}")
+    parents = commit.get("parents")
+    require(
+        isinstance(parents, list)
+        and len(parents) == 1
+        and isinstance(parents[0].get("sha"), str)
+        and re.fullmatch(r"[0-9a-f]{40}", parents[0]["sha"]) is not None,
+        "WinGet branch must contain exactly one verifiable release commit",
+    )
+    parent_sha = parents[0]["sha"]
+    ancestry = gh_api(
+        "GET", f"/repos/microsoft/winget-pkgs/compare/{parent_sha}...{upstream_sha}"
+    )
+    require(
+        ancestry.get("base_commit", {}).get("sha") == parent_sha
+        and ancestry.get("merge_base_commit", {}).get("sha") == parent_sha
+        and ancestry.get("status") in ("identical", "ahead"),
+        "WinGet release commit parent is not an ancestor of pinned master",
+    )
+    before_tree = (
+        gh_api("GET", f"/repos/microsoft/winget-pkgs/git/commits/{parent_sha}")
+        .get("tree", {})
+        .get("sha")
+    )
+    after_tree = commit.get("tree", {}).get("sha")
+    require(
+        isinstance(before_tree, str) and isinstance(after_tree, str),
+        "invalid WinGet commit tree response",
+    )
+    tree_delta("datamitsu/winget-pkgs", before_tree, after_tree, expected_files)
+    return head_sha
+
+
+def verify_winget_pr(pr, branch, head_sha, base_sha):
+    require(
+        isinstance(pr, dict)
+        and pr.get("state") == "open"
+        and pr.get("base", {}).get("ref") == "master"
+        and pr.get("base", {}).get("sha") == base_sha
+        and pr.get("base", {}).get("repo", {}).get("full_name")
+        == "microsoft/winget-pkgs"
+        and pr.get("head", {}).get("ref") == branch
+        and pr.get("head", {}).get("repo", {}).get("full_name")
+        == "datamitsu/winget-pkgs"
+        and pr.get("head", {}).get("sha") == head_sha,
+        "existing WinGet pull request does not match the verified branch and base",
+    )
+
+
 def publish_winget(args, assets, release_date):
     fork = "datamitsu/winget-pkgs"
     upstream = "microsoft/winget-pkgs"
     branch = f"datamitsu-v{args.version}"
     files = winget_files(args.version, args.source, assets, release_date)
+    # Establish destination visibility before interpreting version/ref 404s.
+    upstream_ref = gh_api("GET", f"/repos/{upstream}/git/ref/heads/master")
+    fork_ref = gh_api("GET", f"/repos/{fork}/git/ref/heads/master")
+    master_sha = upstream_ref.get("object", {}).get("sha")
+    require(
+        isinstance(master_sha, str) and re.fullmatch(r"[0-9a-f]{40}", master_sha),
+        "invalid upstream WinGet master ref",
+    )
+    require(
+        isinstance(fork_ref.get("object", {}).get("sha"), str),
+        "invalid fork WinGet master ref",
+    )
     present_upstream = 0
     for path, expected in files.items():
-        current, _ = read_current(upstream, "master", path)
+        current, _ = read_current(upstream, master_sha, path)
         if current is not None:
             require(
                 current == expected,
@@ -305,21 +502,11 @@ def publish_winget(args, assets, release_date):
         return
     require(present_upstream == 0, "WinGet already has an incomplete version directory")
     ref_path = f"/repos/{fork}/git/ref/heads/{urllib.parse.quote(branch, safe='')}"
-    existing_ref = gh_api("GET", ref_path, expected=(200, 404))
-    if existing_ref is not None:
-        for path, content in files.items():
-            current, _ = read_current(fork, existing_ref["object"]["sha"], path)
-            require(
-                current == content,
-                f"existing WinGet version branch differs or is incomplete: {path}",
-            )
-    else:
-        parent = gh_api("GET", "/repos/microsoft/winget-pkgs/git/ref/heads/master")[
-            "object"
+    existing_ref = gh_api("GET", ref_path, missing_ok=True)
+    if existing_ref is None:
+        parent_tree = gh_api("GET", f"/repos/{upstream}/git/commits/{master_sha}")[
+            "tree"
         ]["sha"]
-        parent_tree = gh_api(
-            "GET", f"/repos/microsoft/winget-pkgs/git/commits/{parent}"
-        )["tree"]["sha"]
         entries = []
         for path, content in files.items():
             blob = gh_api(
@@ -343,7 +530,7 @@ def publish_winget(args, assets, release_date):
             {
                 "message": f"datamitsu.datamitsu: {args.version}",
                 "tree": tree["sha"],
-                "parents": [parent],
+                "parents": [master_sha],
             },
             expected=(201,),
         )
@@ -353,12 +540,41 @@ def publish_winget(args, assets, release_date):
             {"ref": f"refs/heads/{branch}", "sha": commit["sha"]},
             expected=(201,),
         )
+    ref_path = f"/repos/{fork}/git/ref/heads/{urllib.parse.quote(branch, safe='')}"
+    current_ref = gh_api("GET", ref_path)
+    head_sha = verify_winget_branch(fork, current_ref, branch, files, master_sha)
     prs = gh_api(
         "GET", f"/repos/{upstream}/pulls?head=datamitsu:{branch}&base=master&state=open"
     )
+    require(isinstance(prs, list), "invalid WinGet pull request response")
+    require(len(prs) <= 1, "multiple WinGet pull requests claim the release branch")
     if prs:
+        require(
+            gh_api("GET", f"/repos/{upstream}/git/ref/heads/master")
+            .get("object", {})
+            .get("sha")
+            == master_sha,
+            "WinGet master advanced while validating the existing pull request",
+        )
+        latest_ref = gh_api("GET", ref_path)
+        latest_sha = verify_winget_branch(fork, latest_ref, branch, files, master_sha)
+        require(
+            latest_sha == head_sha,
+            "WinGet branch moved while validating the pull request",
+        )
+        verify_winget_pr(prs[0], branch, head_sha, master_sha)
         return
-    gh_api(
+    require(
+        gh_api("GET", f"/repos/{upstream}/git/ref/heads/master")
+        .get("object", {})
+        .get("sha")
+        == master_sha,
+        "WinGet master advanced before pull request creation",
+    )
+    latest_ref = gh_api("GET", ref_path)
+    latest_sha = verify_winget_branch(fork, latest_ref, branch, files, master_sha)
+    require(latest_sha == head_sha, "WinGet branch moved before pull request creation")
+    created_pr = gh_api(
         "POST",
         f"/repos/{upstream}/pulls",
         {
@@ -369,6 +585,7 @@ def publish_winget(args, assets, release_date):
         },
         expected=(201,),
     )
+    verify_winget_pr(created_pr, branch, head_sha, master_sha)
 
 
 def run(args):

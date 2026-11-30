@@ -633,11 +633,51 @@ jobs:
             printf '%s\n' "$message" >&2
             exit 1
           fi
+  verify-release-build-attestation-policy:
+    if: ${{ always() && !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' && github.ref_protected && vars.RELEASE_BUILD_ATTESTATION_ENABLED == 'true' }}
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require existing reviewed environment and scoped tag policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          environment=$(gh api "repos/$GITHUB_REPOSITORY/environments/release-build-attestation") || {
+            echo 'release-build-attestation environment is missing or unreadable; refusing to auto-create an unprotected environment' >&2
+            exit 1
+          }
+          jq -e '
+            .name == "release-build-attestation" and
+            any(.protection_rules[]?; .type == "required_reviewers" and any(.reviewers[]?; (.type == "User" or .type == "Team") and (.reviewer.id | type == "number" and . > 0)))
+          ' <<< "$environment" > /dev/null || {
+            echo 'release-build-attestation must already have at least one valid required reviewer' >&2
+            exit 1
+          }
+          policies=$(gh api "repos/$GITHUB_REPOSITORY/environments/release-build-attestation/deployment-branch-policies") || {
+            echo 'Cannot read release-build-attestation deployment policy; refusing to schedule a signer' >&2
+            exit 1
+          }
+          jq -e '
+            .total_count == 1 and (.branch_policies | length == 1) and
+            .branch_policies[0].type == "tag" and .branch_policies[0].name == "v*"
+          ' <<< "$policies" > /dev/null || {
+            echo 'release-build-attestation must be scoped to the v* release-tag pattern' >&2
+            exit 1
+          }
   attest-tagged-npm:
-    if: ${{ always() && !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' && github.ref_protected && vars.RELEASE_BUILD_ATTESTATION_ENABLED == 'true' && needs.build.result == 'success' && needs.validate-stable.result == 'success' }}
+    if: ${{ always() && !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' && github.ref_protected && vars.RELEASE_BUILD_ATTESTATION_ENABLED == 'true' && needs.verify-release-build-attestation-policy.result == 'success' && needs.build.result == 'success' && needs.validate-stable.result == 'success' }}
+    name: Attest tagged npm package (${{ matrix.package }})
     needs:
+      - verify-release-build-attestation-policy
       - build
       - validate-stable
+    concurrency:
+      group: npm-provenance-${{ github.run_id }}-${{ needs.build.outputs.index_id }}-${{ matrix.package }}
+      queue: max
+      cancel-in-progress: false
     environment: release-build-attestation
     permissions:
       actions: read
@@ -660,6 +700,10 @@ jobs:
           - datamitsu-win32-x64
           - datamitsu
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build.outputs.npm_provenance_input || 'missing-artifact-id' }}
@@ -689,15 +733,39 @@ jobs:
                 resolvedDependencies:[{uri:("git+" + $repo + "@" + $ref),digest:{gitCommit:$commit}}]},
                 runDetails:{builder:{id:"https://github.com/actions/runner/github-hosted"},metadata:{invocationId:$invocation}}}
             ' > "$RUNNER_TEMP/npm-provenance.json"
-      - name: Reserve the first attestation for this package and index
+      - name: Recover prior npm provenance before considering a retry
+        if: ${{ github.run_attempt != 1 }}
+        id: recover
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE: ${{ matrix.package }}
+          APPROVED_VERSION: ${{ needs.validate-stable.outputs.version }}
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref }}
+          PRODUCING_ATTEMPT: ${{ needs.build.outputs.parser_preparation_attempt }}
+          INDEX_ID: ${{ needs.build.outputs.index_id }}
+          INDEX_DIGEST: ${{ needs.build.outputs.index_archive_digest }}
+        shell: bash
+        run: |
+          output="$RUNNER_TEMP/npm-recovery"
+          result=$(python3 .github/scripts/recover-npm-provenance.py \
+            "$RUNNER_TEMP/npm-provenance-input" "$PACKAGE.tgz" "$output" \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PRODUCING_ATTEMPT" "$INDEX_ID" "${APPROVED_VERSION#v}" \
+            --repository "$GITHUB_REPOSITORY" --source-sha "$SOURCE_SHA" --source-ref "$SOURCE_REF" \
+            --index-archive-digest "sha256:${INDEX_DIGEST#sha256:}")
+          jq -er '"action=\(.action)\nclaim_exists=\(.claim_exists // false)\nsigning_attempt=\(.signing_attempt // "")\nupload_bundle=\(.upload_bundle // false)"' <<< "$result" >> "$GITHUB_OUTPUT"
+      - if: ${{ github.run_attempt == 1 || (steps.recover.outputs.action == 'sign' && steps.recover.outputs.claim_exists != 'true') }}
+        name: Reserve the first attestation for this package and index
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-provenance-claim-${{ needs.build.outputs.index_id }}-${{ matrix.package }}
           path: ${{ runner.temp }}/npm-provenance.json
           if-no-files-found: error
           retention-days: 30
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      - if: ${{ github.run_attempt == 1 || steps.recover.outputs.action == 'sign' }}
+        name: Create npm provenance attestation
         id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ steps.subject.outputs.name }}
           subject-digest: ${{ steps.subject.outputs.digest }}
@@ -708,13 +776,68 @@ jobs:
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
           PACKAGE: ${{ matrix.package }}
-        run: cp -- "$BUNDLE" "$RUNNER_TEMP/$PACKAGE.sigstore.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          RECOVERY_ACTION: ${{ steps.recover.outputs.action }}
+        run: |
+          destination="$RUNNER_TEMP/$PACKAGE.sigstore.json"
+          if [[ "$RECOVERY_ACTION" == reuse ]]; then
+            cp -- "$RUNNER_TEMP/npm-recovery/$PACKAGE.sigstore.json" "$destination"
+          else
+            cp -- "$BUNDLE" "$destination"
+          fi
+      - if: ${{ github.run_attempt == 1 || steps.recover.outputs.action == 'sign' || steps.recover.outputs.upload_bundle == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: npm-provenance-${{ needs.build.outputs.index_id }}-${{ github.run_attempt }}-${{ matrix.package }}
+          name: npm-provenance-${{ needs.build.outputs.index_id }}-${{ steps.recover.outputs.signing_attempt || github.run_attempt }}-${{ matrix.package }}
           path: ${{ runner.temp }}/${{ matrix.package }}.sigstore.json
           if-no-files-found: error
           retention-days: 30
+  attest-tagged-archives:
+    if: ${{ always() && !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' && github.ref_protected && vars.RELEASE_BUILD_ATTESTATION_ENABLED == 'true' && needs.verify-release-build-attestation-policy.result == 'success' && needs.build.result == 'success' && needs.validate-stable.result == 'success' }}
+    needs:
+      - verify-release-build-attestation-policy
+      - build
+      - validate-stable
+    environment: release-build-attestation
+    permissions:
+      actions: read
+      attestations: write
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id || 'missing-artifact-id' }}
+          path: ${{ runner.temp }}/archive-provenance-input
+          digest-mismatch: error
+      - name: Recompute exact tagged archive subjects and SLSA preparation link
+        env:
+          VERSION_TAG: ${{ needs.validate-stable.outputs.version }}
+          INDEX_ID: ${{ needs.build.outputs.index_id }}
+          INDEX_DIGEST: ${{ needs.build.outputs.index_archive_digest }}
+          SOURCE_SHA: ${{ github.sha }}
+          PRODUCING_ATTEMPT: ${{ needs.build.outputs.parser_preparation_attempt }}
+          SIGNING_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          [[ "$GITHUB_REF" == "refs/tags/$VERSION_TAG" && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]]
+          python3 .github/scripts/verify-archive-attestation.py prepare \
+            "$RUNNER_TEMP/archive-provenance-input/dist" "${VERSION_TAG#v}" \
+            --repository "$GITHUB_REPOSITORY" --source-tag "$VERSION_TAG" --source-sha "$SOURCE_SHA" \
+            --run-id "$GITHUB_RUN_ID" --producing-attempt "$PRODUCING_ATTEMPT" \
+            --signing-attempt "$SIGNING_ATTEMPT" \
+            --index-id "$INDEX_ID" --index-archive-digest "sha256:${INDEX_DIGEST#sha256:}" \
+            --output-checksums "$RUNNER_TEMP/archive-subjects.txt" \
+            --output-predicate "$RUNNER_TEMP/archive-preparation.json"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/archive-subjects.txt
+          predicate-type: https://slsa.dev/provenance/v1
+          predicate-path: ${{ runner.temp }}/archive-preparation.json
   verify:
     cache-mode: read
     if: |
@@ -885,7 +1008,7 @@ jobs:
           echo "version=${TAG_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
           echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
   report-preparation-failure:
-    if: ${{ !cancelled() && (needs.determine-release-type.result == 'failure' || needs.generate-unstable-version.result == 'failure' || needs.validate-stable.result == 'failure' || needs.build.result == 'failure' || needs.verify.result == 'failure' || needs.attest-tagged-npm.result == 'failure') }}
+    if: ${{ !cancelled() && (needs.determine-release-type.result == 'failure' || needs.generate-unstable-version.result == 'failure' || needs.validate-stable.result == 'failure' || needs.build.result == 'failure' || needs.verify.result == 'failure' || needs.verify-release-build-attestation-policy.result == 'failure' || needs.attest-tagged-npm.result == 'failure' || needs.attest-tagged-archives.result == 'failure') }}
     needs:
       - determine-release-type
       - generate-unstable-version
@@ -893,6 +1016,8 @@ jobs:
       - build
       - verify
       - attest-tagged-npm
+      - attest-tagged-archives
+      - verify-release-build-attestation-policy
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 2
