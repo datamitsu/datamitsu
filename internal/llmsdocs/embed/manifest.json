@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "e1aa6084b538635a98ad9cc6a9c31a2b",
+  "pageSetHash": "d6709e1056fe148b0e406b56d7c01935",
   "pages": [
     {
       "slug": "about",
@@ -105,8 +105,8 @@
       "url": "https://datamitsu.com/docs/getting-started/installation/github-releases.md",
       "title": "GitHub Releases",
       "description": "Download datamitsu binaries, deb/rpm/apk packages, and verification files directly from GitHub Releases",
-      "bytes": 4373,
-      "contentHash": "403cea7b59a98cbe1a38a94f10490e9a"
+      "bytes": 5332,
+      "contentHash": "80a21dec77597dac0344fb7f3d51ea10"
     },
     {
       "slug": "getting-started/installation/homebrew",

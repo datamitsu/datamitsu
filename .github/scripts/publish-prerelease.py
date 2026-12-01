@@ -36,7 +36,7 @@ def tagged_release_notes(tag, version, source_sha, git_run=command):
     require(
         git_run(["git", "rev-parse", "--is-shallow-repository"]).stdout.strip()
         == "false",
-        "tagged release notes require full Git history; rerun with full checkout history",
+        "tagged release notes require full Git history",
     )
     tag_sha = git_run(["git", "rev-parse", f"{tag}^{{commit}}"]).stdout.strip()
     require(
@@ -134,7 +134,7 @@ def release(tag, repository, run=command):
     return matches[0] if matches else None
 
 
-def asset_plan(directory, version, *, unsigned=False):
+def asset_plan(directory, version, *, unsigned=False, preparing_preview=False):
     directory = Path(directory)
     archives = [
         f"datamitsu_{version}_{os_name}_{arch}.tar.gz"
@@ -190,6 +190,20 @@ def asset_plan(directory, version, *, unsigned=False):
             entries == [[assets[name][1], name]],
             f"missing, duplicate, or incorrect checksum for {name}",
         )
+    if version.startswith("0.0.0-preview."):
+        names_to_hash = sorted([*archives, wasm, "parsers-oci.json"])
+        manifest = "".join(
+            f"{assets[name][1]}  {name}\n" for name in names_to_hash
+        ).encode("ascii")
+        path = directory / "checksums.txt"
+        if preparing_preview:
+            path.write_bytes(manifest)
+            assets[path.name] = (path, hashlib.sha256(manifest).hexdigest())
+        else:
+            require(
+                path.read_bytes() == manifest,
+                "preview checksum manifest differs from the release inventory",
+            )
     return assets
 
 
@@ -300,7 +314,7 @@ def publish(
     except Exception as error:
         raise ValueError(
             "could not validate tagged release notes; keep any draft unpublished, "
-            "restore full Git history, then rerun the same tagged publisher"
+            "restore full Git history and inspect the original release bundle; do not rerun or recreate the tag"
         ) from error
     if promote_latest:
         require(
@@ -387,7 +401,7 @@ def publish(
             except Exception as error:
                 raise ValueError(
                     "could not populate empty draft notes; keep the draft unpublished, "
-                    "restore full Git history, then rerun the same tagged publisher"
+                    "inspect the original release bundle and destination state; do not rerun or recreate the tag"
                 ) from error
 
     if record.get("draft") is False:
@@ -514,6 +528,11 @@ def publish(
 
 if __name__ == "__main__":
     try:
+        if len(sys.argv) == 4 and sys.argv[1] == "--prepare-preview-checksums":
+            match = VERSION_RE.fullmatch(sys.argv[3])
+            require(match and match[1] == "preview", "expected manual preview version")
+            asset_plan(sys.argv[2], sys.argv[3], unsigned=True, preparing_preview=True)
+            sys.exit(0)
         if len(sys.argv) == 4 and sys.argv[1] == "--check-only":
             require(
                 VERSION_RE.fullmatch(sys.argv[3])

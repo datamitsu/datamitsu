@@ -28,7 +28,7 @@
     "test:coverage": "go test -coverprofile=coverage.out ./... && go tool cover -func=coverage.out | grep total",
     "test:coverage:all": "bash scripts/coverage-all.sh",
     "test:packaging": "tsx --test packaging/*.test.ts",
-    "test:release": "go test ./test/workflows/"
+    "test:release": "pnpm dm exec task -- test:release"
   },
   "devDependencies": {
     "@shibanet0/datamitsu-config": "catalog:",

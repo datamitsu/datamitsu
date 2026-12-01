@@ -1,0 +1,29 @@
+description: Check the release ref and stage the immutable artifact from this run.
+inputs:
+  artifact-digest:
+    description: SHA-256 of the uploaded ZIP
+    required: true
+  artifact-id:
+    description: GitHub artifact ID from build
+    required: true
+  version:
+    description: Canonical release version
+    required: true
+name: Read release bundle
+runs:
+  steps:
+    - env:
+        ARTIFACT_ID: ${{ inputs.artifact-id }}
+        DIGEST: ${{ inputs.artifact-digest }}
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        [[ "$GITHUB_RUN_ATTEMPT" == 1 ]] || { echo 'Reruns cannot use this bundle. Inspect the original Release run.' >&2; exit 1; }
+        if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+          actual=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF" --jq .sha)
+          [[ "$actual" == "$GITHUB_SHA" ]] || { echo 'Release tag moved'; exit 1; }
+        fi
+        python3 -I .github/scripts/stage-release-payloads.py "$ARTIFACT_ID" "$DIGEST" "$VERSION"
+      shell: bash
+  using: composite

@@ -51,7 +51,9 @@ class ReleaseManifestTests(unittest.TestCase):
             patch.object(PUBLISHER, "gh_api", side_effect=api),
             patch.object(PUBLISHER, "read_current", side_effect=read_current),
         ):
-            PUBLISHER.publish_winget(args, assets, "2026-01-01")
+            self.assertEqual(
+                PUBLISHER.publish_winget(args, assets, "2026-01-01"), "upstream"
+            )
 
         self.assertEqual(len(reads), len(contents))
         self.assertTrue(all(ref == master_sha for _, ref, _ in reads))
@@ -272,6 +274,7 @@ class ReleaseManifestTests(unittest.TestCase):
     def test_existing_winget_pr_must_match_branch_head_and_base(self):
         pr = {
             "state": "open",
+            "number": 123,
             "base": {
                 "ref": "master",
                 "sha": "c" * 40,
@@ -283,7 +286,10 @@ class ReleaseManifestTests(unittest.TestCase):
                 "sha": "b" * 40,
             },
         }
-        PUBLISHER.verify_winget_pr(pr, "datamitsu-v1.2.3", "b" * 40, "c" * 40)
+        self.assertEqual(
+            PUBLISHER.verify_winget_pr(pr, "datamitsu-v1.2.3", "b" * 40, "c" * 40),
+            "https://github.com/microsoft/winget-pkgs/pull/123",
+        )
         pr["head"]["sha"] = "d" * 40
         with self.assertRaisesRegex(ValueError, "does not match"):
             PUBLISHER.verify_winget_pr(pr, "datamitsu-v1.2.3", "b" * 40, "c" * 40)
