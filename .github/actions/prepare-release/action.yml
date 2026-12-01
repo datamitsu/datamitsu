@@ -1,0 +1,529 @@
+# cspell:ignore argjson fsys nocompression pkgver rwxr strenv tvzf
+description: Build, install and check the pinned product without publisher credentials.
+inputs:
+  mode:
+    description: Release route
+    required: true
+  sha:
+    description: Product commit
+    required: true
+  tag:
+    description: Versioned OCI tag or Git tag
+    required: true
+  version:
+    description: Canonical version
+    required: true
+  workflow-id:
+    description: Numeric Release workflow ID
+    required: true
+name: Prepare release
+outputs:
+  artifact-digest:
+    description: Release bundle ZIP digest
+    value: ${{ steps.upload.outputs.artifact-digest }}
+  artifact-id:
+    description: Release bundle ID
+    value: ${{ steps.upload.outputs.artifact-id }}
+runs:
+  steps:
+    - env:
+        PRODUCT_SHA: ${{ inputs.sha }}
+      name: Verify product checkout
+      run: |
+        test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
+      shell: bash
+      working-directory: product
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        package_json_file: product/package.json
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: product/.node-version
+        package-manager-cache: "false"
+    - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        cache: "false"
+        go-version-file: product/go.mod
+    - name: Install product dependencies
+      run: |
+        pnpm install --frozen-lockfile
+      shell: bash
+      working-directory: product
+    - name: Check Go modules are tidy
+      run: |
+        go mod tidy
+        git diff --exit-code -- go.mod go.sum
+      shell: bash
+      working-directory: product
+    - name: Test Go packages
+      run: go test ./...
+      shell: bash
+      working-directory: product
+    - name: Install syft
+      uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+    - name: Install the Rust toolchain parsers/rust-toolchain.toml pins
+      run: rustup toolchain install
+      shell: bash
+      working-directory: product/parsers
+    - name: Test WASM parser modules
+      run: |
+        cargo test
+        cargo test --no-default-features --features format
+      shell: bash
+      working-directory: product/parsers
+    - env:
+        DATAMITSU_PARSERS_VERSION: ${{ (inputs.mode == 'stable' || inputs.mode == 'rc') && inputs.tag || inputs.version }}
+      name: Build WASM parser modules
+      run: |
+        cargo build --release --target wasm32-unknown-unknown
+        echo "wasm size: $(wc -c < target/wasm32-unknown-unknown/release/datamitsu_parsers.wasm) bytes"
+      shell: bash
+      working-directory: product/parsers
+    - env:
+        RELEASE_TAG: ${{ (inputs.mode == 'stable' || inputs.mode == 'rc') && inputs.tag || '' }}
+        UNSTABLE_VERSION: ${{ !(inputs.mode == 'stable' || inputs.mode == 'rc') && inputs.version || '' }}
+      id: release-config
+      name: Prepare native APK version override
+      run: |
+        config="$RUNNER_TEMP/goreleaser-release.yml"
+        number='(0|[1-9][0-9]*)'
+        APK_PRERELEASE=
+        if [[ "$RELEASE_TAG" =~ ^v${number}\.${number}\.${number}$ ]]; then
+          cp .goreleaser.yml "$config"
+        else
+          if [[ "$RELEASE_TAG" =~ -rc\.(${number})$ ]]; then
+            APK_PRERELEASE="rc${BASH_REMATCH[1]}"
+          elif [[ -z "$RELEASE_TAG" && "$UNSTABLE_VERSION" =~ ^0\.0\.0-(preview|unstable)\.([0-9]{12})\.([1-9][0-9]*)\.([1-9][0-9]*)$ ]]; then
+            APK_PRERELEASE="pre${BASH_REMATCH[2]}_pre${BASH_REMATCH[3]}_pre${BASH_REMATCH[4]}"
+          else
+            echo 'Invalid source version for APK packaging' >&2
+            exit 1
+          fi
+          export APK_PRERELEASE
+          yq '(.nfpms[] | select(.id == "datamitsu") | .overrides.apk.prerelease) = strenv(APK_PRERELEASE)' .goreleaser.yml > "$config"
+        fi
+        printf 'path=%s\n' "$config" >> "$GITHUB_OUTPUT"
+        printf 'apk_prerelease=%s\n' "$APK_PRERELEASE" >> "$GITHUB_OUTPUT"
+      shell: bash
+      working-directory: product
+    - env:
+        DATAMITSU_IMAGE_REPO: ${{ inputs.mode == 'unstable' && 'datamitsu/datamitsu-unstable' || 'datamitsu/datamitsu' }}
+        DATAMITSU_IMAGE_TAG: ${{ !(inputs.mode == 'stable' || inputs.mode == 'rc') && inputs.tag || '' }}
+        GITHUB_TOKEN: ${{ github.token }}
+        GORELEASER_CURRENT_TAG: ${{ (inputs.mode == 'stable' || inputs.mode == 'rc') && inputs.tag || inputs.version }}
+      name: Build binaries with GoReleaser
+      uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+      with:
+        args: release ${{ !(inputs.mode == 'stable' || inputs.mode == 'rc') && '--snapshot' || '' }} --skip=sign,publish --clean --config "${{ steps.release-config.outputs.path }}"
+        distribution: goreleaser
+        version: v2.20.0
+        workdir: product
+    - name: Assert WASM is in checksums.txt
+      run: .github/scripts/assert-wasm-checksum.sh
+      shell: bash
+      working-directory: product
+    - name: Stage the WASM parser module into dist/
+      run: .github/scripts/stage-wasm-artifact.sh
+      shell: bash
+      working-directory: product
+    - env:
+        SNAPSHOT: ${{ !(inputs.mode == 'stable' || inputs.mode == 'rc') }}
+      name: Normalize binaries
+      run: .github/scripts/normalize-binaries.sh "$SNAPSHOT"
+      shell: bash
+      working-directory: product
+    - env:
+        APK_PRERELEASE: ${{ steps.release-config.outputs.apk_prerelease }}
+      name: Check archive and native package inventory
+      run: |
+        version=$(jq -er '.version | strings | select(length > 0)' dist/metadata.json)
+        apk_expected=${version%%-*}
+        if [[ -n "$APK_PRERELEASE" ]]; then apk_expected+="_$APK_PRERELEASE"; fi
+        alpine=$(awk '$1 == "FROM" && $2 ~ /^alpine:.*@sha256:/ { print $2 }' docker/Dockerfile.alpine)
+        [[ "$alpine" =~ ^alpine:[a-zA-Z0-9._-]+@sha256:[0-9a-f]{64}$ ]]
+        apk_versions=()
+        (cd dist && sha256sum --check --strict --ignore-missing checksums.txt)
+        check_asset() {
+          local name=${1#dist/} entry
+          test -s "$1"
+          entry=$(awk -v name="$name" '$2 == name { print; found++ } END { if (found != 1) exit 1 }' dist/checksums.txt) || {
+            printf 'Expected exactly one checksum for %s\n' "$name" >&2
+            return 1
+          }
+          (cd dist && printf '%s\n' "$entry" | sha256sum --check --strict)
+        }
+        for arch in amd64 arm64; do
+          for platform in linux darwin freebsd; do
+            archive="dist/datamitsu_${version}_${platform}_${arch}.tar.gz"
+            check_asset "$archive"
+            entry=$(tar -tvzf "$archive" datamitsu)
+            [[ "$entry" == '-rwxr-xr-x '* && "$entry" != *$'\n'* ]] || {
+              printf 'Expected one datamitsu executable with mode 0755 in %s\n' "$archive" >&2
+              exit 1
+            }
+            tar -xOzf "$archive" datamitsu | cmp - "dist/binaries/datamitsu-${platform}_${arch}"
+          done
+          archive="dist/datamitsu_${version}_windows_${arch}.zip"
+          check_asset "$archive"
+          unzip -tq "$archive"
+          [[ $(unzip -Z1 "$archive" | grep -xc 'datamitsu.exe') == 1 ]]
+          unzip -p "$archive" datamitsu.exe | cmp - "dist/binaries/datamitsu-windows_${arch}.exe"
+          for format in deb rpm apk; do
+            check_asset "dist/datamitsu_${version}_linux_${arch}.${format}"
+          done
+          member=usr/local/bin/datamitsu
+          deb="dist/datamitsu_${version}_linux_${arch}.deb"
+          apk="dist/datamitsu_${version}_linux_${arch}.apk"
+          rpm="dist/datamitsu_${version}_linux_${arch}.rpm"
+          deb_entry=$(dpkg-deb --fsys-tarfile "$deb" | tar -tvf - "./$member")
+          apk_entry=$(tar --ignore-zeros -tvzf "$apk" "$member")
+          pkgver=$(tar --ignore-zeros -xOzf "$apk" .PKGINFO | awk -F ' = ' '$1 == "pkgver" { print $2 }')
+          revision='(-r[0-9]+)?'
+          [[ "$pkgver" =~ ^"$apk_expected"${revision}$ ]] || {
+            printf 'Unexpected APK version in %s: %s (expected %s)\n' "$apk" "$pkgver" "$apk_expected" >&2
+            exit 1
+          }
+          apk_versions+=("$pkgver")
+          rpm_entry=$(rpm2archive --nocompression "$rpm" | tar -tvf - "./$member")
+          for entry in "$deb_entry" "$apk_entry" "$rpm_entry"; do
+            [[ "$entry" == '-rwxr-xr-x '* && "$entry" != *$'\n'* ]] || {
+              printf 'Expected one executable with mode 0755 for Linux %s\n' "$arch" >&2
+              exit 1
+            }
+          done
+          dpkg-deb --fsys-tarfile "$deb" | tar -xOf - "./$member" | cmp - "dist/binaries/datamitsu-linux_${arch}"
+          tar --ignore-zeros -xOzf "$apk" "$member" | cmp - "dist/binaries/datamitsu-linux_${arch}"
+          rpm2archive --nocompression "$rpm" | tar -xOf - "./$member" | cmp - "dist/binaries/datamitsu-linux_${arch}"
+        done
+        docker run --rm --network=none --entrypoint apk "$alpine" version --check -- "${apk_versions[@]}"
+      shell: bash
+      working-directory: product
+    - env:
+        RELEASE_TAG: ${{ inputs.tag }}
+      if: inputs.mode == 'stable' || inputs.mode == 'rc'
+      name: Build unsigned VS Code extension
+      run: |
+        version=$(jq -er '.version | strings | select(length > 0)' dist/metadata.json)
+        output="dist/datamitsu-$version.vsix"
+        bash .github/scripts/build-vsix.sh dist/checksums.txt "$output" "$version"
+        test -s "$output"
+        unzip -tq "$output"
+      shell: bash
+      working-directory: product
+    - env:
+        VERSION_TAG: ${{ (inputs.mode == 'stable' || inputs.mode == 'rc') && inputs.tag || '' }}
+      if: inputs.mode == 'stable'
+      name: Prepare setup action distribution files
+      run: |
+        export VERSION="${VERSION_TAG#v}"
+        pnpm --filter @datamitsu/setup-action codegen
+        pnpm --filter @datamitsu/setup-action build
+        node packaging/action/scripts/prepare.ts dist/setup-action "$VERSION"
+        (cd dist/setup-action && sha256sum -- action.yml dist/index.mjs README.md > SHA256SUMS)
+      shell: bash
+      working-directory: product
+    - name: Install uv for wheel preparation
+      uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      with:
+        enable-cache: false
+    - name: Set up Ruby for gem preparation
+      uses: ruby/setup-ruby@be3c7df29b3349ec6bcfc6b4792f1cf9f5237d18 # v1.343.0
+      with:
+        ruby-version: "3.3"
+    - env:
+        UNSTABLE_VERSION: ${{ !(inputs.mode == 'stable' || inputs.mode == 'rc') && inputs.version || '' }}
+        VERSION_TAG: ${{ (inputs.mode == 'stable' || inputs.mode == 'rc') && inputs.tag || '' }}
+      name: Prepare Python wheels and Ruby gem
+      run: |
+        python_version=${VERSION_TAG#v}
+        ruby_version=$python_version
+        if [[ -z "$VERSION_TAG" ]]; then
+          if ! [[ "$UNSTABLE_VERSION" =~ ^0\.0\.0-(preview|unstable)\.([0-9]{12})\.([1-9][0-9]*)\.([1-9][0-9]*)$ ]]; then
+            echo 'Invalid diagnostic package version' >&2
+            exit 1
+          fi
+          python_version="0.0.0.dev${BASH_REMATCH[2]}+${BASH_REMATCH[3]}.${BASH_REMATCH[4]}"
+          # RubyGems filters even an explicitly installed 0.0.0.preview below its default >= 0 requirement.
+          ruby_version="0.0.0.1.${UNSTABLE_VERSION#0.0.0-}"
+        fi
+        constraints="$RUNNER_TEMP/python-build-constraints.txt"
+        (cd packaging/python && uv export --locked --only-dev --no-emit-project --format requirements-txt --output-file "$constraints")
+        # Wheel tags and Mach-O target validation belong to this workflow, not an older product branch.
+        cp "$GITHUB_WORKSPACE/packaging/python/hatch_build.py" packaging/python/hatch_build.py
+        VERSION="$python_version" node packaging/pack.ts prepare-python
+        UV_BUILD_CONSTRAINT="$constraints" UV_REQUIRE_HASHES=true VERSION="$python_version" node packaging/pack.ts build-python
+        VERSION="$ruby_version" node packaging/pack.ts prepare-ruby
+        mkdir -p dist/python dist/ruby
+        cp packaging/python/dist/*.whl dist/python/
+        wheel_version=$python_version
+        if [[ "$python_version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-rc\.([0-9]+)$ ]]; then
+          wheel_version="${BASH_REMATCH[1]}rc${BASH_REMATCH[2]}"
+        fi
+        for target in manylinux2014_{x86_64,aarch64} macosx_13_0_{x86_64,arm64} win_{amd64,arm64}; do
+          wheels=("dist/python/datamitsu-${wheel_version}-py3-none-$target.whl")
+          if [[ ${#wheels[@]} != 1 || ! -s "${wheels[0]}" ]]; then
+            echo "Expected one wheel for $target" >&2
+            exit 1
+          fi
+          unzip -tq "${wheels[0]}"
+          metadata=$(unzip -p "${wheels[0]}" "datamitsu-${wheel_version}.dist-info/METADATA")
+          if [[ $(printf '%s\n' "$metadata" | grep '^Version: ') != "Version: $wheel_version" ]]; then
+            printf 'Incorrect wheel metadata version in %s\n' "${wheels[0]}" >&2
+            exit 1
+          fi
+          extension=
+          case "$target" in
+            manylinux*) platform=linux ;;
+            macosx*) platform=darwin ;;
+            win_*) platform=windows; extension=.exe ;;
+          esac
+          case "$target" in
+            *_x86_64|*_amd64) goarch=amd64; python_arch=x86_64 ;;
+            *_aarch64|*_arm64) goarch=arm64; python_arch=arm64 ;;
+          esac
+          member="datamitsu/bin/datamitsu-${platform}-${python_arch}/datamitsu$extension"
+          [[ $(unzip -Z1 "${wheels[0]}" | grep -Fxc "$member") == 1 ]]
+          unzip -p "${wheels[0]}" "$member" | cmp - "dist/binaries/datamitsu-${platform}_${goarch}$extension"
+        done
+        wheels=(dist/python/*.whl)
+        [[ ${#wheels[@]} == 6 ]] || { echo 'Unexpected wheel inventory' >&2; exit 1; }
+        (cd packaging/ruby && gem build datamitsu.gemspec --output ../../dist/ruby/datamitsu.gem)
+        ruby "$GITHUB_WORKSPACE/.github/scripts/check-release-gem.rb" dist/ruby/datamitsu.gem "$ruby_version"
+        python3 -I "$GITHUB_WORKSPACE/.github/scripts/stage-release-payloads.py" --check-gem-layout dist
+        (cd dist/python && sha256sum -- *.whl > SHA256SUMS)
+        (cd dist/ruby && sha256sum -- datamitsu.gem > SHA256SUMS)
+      shell: bash
+      working-directory: product
+    - env:
+        VERSION: ${{ inputs.version }}
+      name: Install native wheel and gem
+      run: |
+        set -euo pipefail
+        smoke=$(mktemp -d)
+        python3 -m venv "$smoke/python"
+        "$smoke/python/bin/pip" install --no-index --no-deps dist/python/*-manylinux2014_x86_64.whl
+        GEM_HOME="$smoke/gems" GEM_PATH="$smoke/gems" gem install --local --no-document --bindir "$smoke/bin" dist/ruby/datamitsu.gem
+        cd "$smoke"
+        [[ "$(python/bin/datamitsu version)" == "datamitsu version $VERSION" ]]
+        [[ "$(GEM_HOME="$smoke/gems" GEM_PATH="$smoke/gems" bin/datamitsu version)" == "datamitsu version $VERSION" ]]
+      shell: bash
+      working-directory: product
+    - name: Build programmable API
+      run: |
+        cd programmable-api/js
+        pnpm build
+        cd ../..
+        mkdir -p packaging/npm/datamitsu/lib
+        cp -r programmable-api/js/dist/* packaging/npm/datamitsu/lib/
+        echo "✓ Copied programmable API to lib/"
+        ls -lh packaging/npm/datamitsu/lib/
+      shell: bash
+      working-directory: product
+    - env:
+        VERSION: ${{ inputs.version }}
+      name: Prepare npm packages
+      run: pnpm pack:prepare
+      shell: bash
+      working-directory: product
+    - env:
+        IS_STABLE: ${{ (inputs.mode == 'stable' || inputs.mode == 'rc') }}
+        PARSER_VERSION: ${{ !(inputs.mode == 'stable' || inputs.mode == 'rc') && inputs.version || '' }}
+        PREPARATION_ATTEMPT: ${{ github.run_attempt }}
+        PREPARATION_RUN_NUMBER: ${{ github.run_number }}
+        PREPARATION_SHA: ${{ inputs.sha }}
+        PREPARATION_WORKFLOW_ID: ${{ inputs.workflow-id }}
+        UNSTABLE_TAG: ${{ !(inputs.mode == 'stable' || inputs.mode == 'rc') && inputs.tag || '' }}
+        VERSION: ${{ (inputs.mode == 'stable' || inputs.mode == 'rc') && inputs.tag || '' }}
+      id: prepare-parser
+      name: Prepare OCI manifest and launcher pin offline
+      run: |
+        [[ "$PREPARATION_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+        node "$GITHUB_WORKSPACE/.github/scripts/push-parsers-oci.mjs" prepare
+        cp dist/parsers-oci.json packaging/npm/datamitsu/parsers-oci.json
+        echo "attempt=$PREPARATION_ATTEMPT" >> "$GITHUB_OUTPUT"
+      shell: bash
+      working-directory: product
+    - env:
+        MANUAL_IMAGE_TAG: ${{ !(inputs.mode == 'stable' || inputs.mode == 'rc') && inputs.tag || '' }}
+        MODE: ${{ inputs.mode }}
+      name: Pack and smoke-test npm release archives
+      run: |
+        out="$PWD/dist/npm"
+        mkdir "$out"
+        for package in packaging/npm/datamitsu-{darwin,freebsd,linux,win32}-{arm64,x64} packaging/npm/datamitsu; do
+          destination="$out/${package##*/}"
+          mkdir "$destination"
+          if [[ "$package" == packaging/npm/datamitsu ]]; then
+            # The launcher needs the root catalog; generated binary packages must
+            # be packed standalone so the root ignore rules do not drop their binaries.
+            pnpm --workspace-packages "$package" --filter "./$package" --fail-if-no-match \
+              pack --pack-destination "$destination"
+          else
+            (cd "$package" && pnpm pack --ignore-workspace --pack-destination "$destination")
+          fi
+          archives=("$destination"/*.tgz)
+          [[ ${#archives[@]} == 1 && -f "${archives[0]}" ]]
+          mv "${archives[0]}" "$destination.tgz"
+          rmdir "$destination"
+          tar -tzf "$destination.tgz" > /dev/null
+        done
+        tar -xOzf "$out/datamitsu.tgz" package/parsers-oci.json | cmp - dist/parsers-oci.json
+        platform=$(node -p 'process.platform + "-" + process.arch')
+        smoke=$(mktemp -d)
+        trap 'rm -rf "$smoke"' EXIT
+        expected=$(jq -er '.version' dist/metadata.json)
+        dependencies=$(jq -n --arg version "$expected" '$ARGS.positional | map({key: ("@datamitsu/datamitsu-" + .), value: $version}) | from_entries' --args darwin-{arm64,x64} freebsd-{arm64,x64} linux-{arm64,x64} win32-{arm64,x64})
+        tar -xOzf "$out/datamitsu.tgz" package/package.json | jq -e --arg version "$expected" --argjson dependencies "$dependencies" '
+          .name == "@datamitsu/datamitsu" and .version == $version and .optionalDependencies == $dependencies
+          and .bin.datamitsu == "bin/index.js" and .bin.dm == "bin/index.js"
+          and (.dependencies.tinyexec | type == "string" and length > 0)
+        '
+        for archive in "$out"/datamitsu-*.tgz; do
+          name=${archive##*/}
+          target=${name#datamitsu-}
+          target=${target%.tgz}
+          os=${target%-*}
+          cpu=${target##*-}
+          tar -xOzf "$archive" package/package.json | jq -e --arg name "@datamitsu/${name%.tgz}" --arg version "$expected" --arg os "$os" --arg cpu "$cpu" '
+            .name == $name and .version == $version and .os == [$os] and .cpu == [$cpu]
+          '
+          goos=$os
+          goarch=$cpu
+          extension=
+          if [[ "$os" == win32 ]]; then goos=windows; extension=.exe; fi
+          if [[ "$cpu" == x64 ]]; then goarch=amd64; fi
+          tar -xOzf "$archive" "package/datamitsu$extension" | cmp - "dist/binaries/datamitsu-${goos}_${goarch}$extension"
+          if [[ -z "$extension" ]]; then
+            entry=$(tar -tvzf "$archive" package/datamitsu)
+            if [[ "$entry" != '-rwxr-xr-x '* || "$entry" == *$'\n'* ]]; then
+              printf 'Expected one datamitsu executable with mode 0755 in %s\n' "$archive" >&2
+              exit 1
+            fi
+          fi
+        done
+        tinyexec="$PWD/programmable-api/js/node_modules/tinyexec"
+        (cd "$tinyexec" && pnpm pack --ignore-scripts --pack-destination "$smoke")
+        printf '{"private":true}\n' > "$smoke/package.json"
+        (cd "$smoke" && npm install --offline --ignore-scripts --omit=optional --no-audit --no-fund \
+          ./tinyexec-*.tgz "$out/datamitsu-$platform.tgz" "$out/datamitsu.tgz")
+        (cd "$smoke" && node --input-type=module -e '
+          import { version } from "@datamitsu/datamitsu";
+          const result = await version();
+          if (result.success !== true || result.version !== process.argv[1]) {
+            throw new Error(`Installed JS API returned ${JSON.stringify(result)}`);
+          }' "$expected")
+        actual=$("$smoke/node_modules/.bin/datamitsu" version)
+        if [[ "$actual" != "datamitsu version $expected" ]]; then
+          printf 'Expected datamitsu version %s, got %s\n' "$expected" "$actual" >&2
+          exit 1
+        fi
+        cat > "$smoke/minimum.config.js" <<'EOF'
+        globalThis.getBeforeConfigs = () => [];
+        globalThis.getConfig = () => ({ version: "1.0.0", apps: {}, runtimes: {}, managedConfigs: {}, tools: {} });
+        EOF
+        minimum=0.0.1
+        if [[ "$MODE" == verify || "$GITHUB_EVENT_NAME" == push ]]; then
+          minimum=$expected
+        fi
+        jq -nr --arg minimum "$minimum" '"globalThis.getMinVersion = () => \($minimum | @json);"' >> "$smoke/minimum.config.js"
+        (cd "$smoke" && DATAMITSU_OFFLINE=1 DATAMITSU_NO_OCI=1 DATAMITSU_CACHE_DIR="$smoke/cache" \
+          ./node_modules/.bin/datamitsu --no-auto-config --config "$smoke/minimum.config.js" config show > /dev/null)
+        image_repo=datamitsu/datamitsu
+        image_tag=${MANUAL_IMAGE_TAG:-$expected}
+        if [[ "$MODE" == unstable ]]; then image_repo+=-unstable; fi
+        (cd "$smoke" && DATAMITSU_OFFLINE=1 DATAMITSU_NO_OCI=1 DATAMITSU_CACHE_DIR="$smoke/cache" DATAMITSU_OCI_REGISTRY=ghcr.io \
+          ./node_modules/.bin/datamitsu --no-auto-config --config "$smoke/minimum.config.js" \
+          devtools dockerfile --offline --output "$smoke/Dockerfile")
+        grep -F "FROM ghcr.io/$image_repo:$image_tag " "$smoke/Dockerfile"
+        (cd "$out" && sha256sum -- *.tgz > SHA256SUMS)
+      shell: bash
+      working-directory: product
+    - name: Prepare Docker binaries
+      run: |
+        mkdir -p dist/datamitsu-linux-amd64
+        mkdir -p dist/datamitsu-linux-arm64
+
+        cp dist/binaries/datamitsu-linux_amd64 dist/datamitsu-linux-amd64/datamitsu
+        cp dist/binaries/datamitsu-linux_arm64 dist/datamitsu-linux-arm64/datamitsu
+
+        chmod +x dist/datamitsu-linux-*/datamitsu
+        ls -lh dist/datamitsu-linux-*/
+      shell: bash
+      working-directory: product
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      with:
+        cache-image: false
+        platforms: linux/amd64,linux/arm64
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      with:
+        cache-binary: false
+    - name: Build OCI layout (Debian)
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: product
+        file: product/docker/Dockerfile
+        labels: |
+          org.opencontainers.image.revision=${{ inputs.sha }}
+          org.opencontainers.image.version=${{ inputs.version }}
+          com.datamitsu.preparation-run=${{ github.run_id }}
+          com.datamitsu.preparation-run-number=${{ github.run_number }}
+          com.datamitsu.preparation-workflow-id=${{ inputs.workflow-id }}
+          com.datamitsu.preparation-attempt=${{ github.run_attempt }}
+        load: false
+        outputs: type=oci,dest=product/dist/datamitsu-debian.oci.tar
+        platforms: linux/amd64,linux/arm64
+        push: false
+    - name: Build OCI layout (Alpine)
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: product
+        file: product/docker/Dockerfile.alpine
+        labels: |
+          org.opencontainers.image.revision=${{ inputs.sha }}
+          org.opencontainers.image.version=${{ inputs.version }}
+          com.datamitsu.preparation-run=${{ github.run_id }}
+          com.datamitsu.preparation-run-number=${{ github.run_number }}
+          com.datamitsu.preparation-workflow-id=${{ inputs.workflow-id }}
+          com.datamitsu.preparation-attempt=${{ github.run_attempt }}
+        load: false
+        outputs: type=oci,dest=product/dist/datamitsu-alpine.oci.tar
+        platforms: linux/amd64,linux/arm64
+        push: false
+    - env:
+        VERSION: ${{ inputs.version }}
+      name: Run the CLI from both prepared images
+      run: |
+        set -euo pipefail
+        for base in debian alpine; do
+          skopeo --override-os linux --override-arch amd64 copy "oci-archive:dist/datamitsu-$base.oci.tar" "docker-daemon:datamitsu-smoke:$base"
+          [[ "$(docker run --network=none --rm "datamitsu-smoke:$base" version)" == "datamitsu version $VERSION" ]]
+        done
+      shell: bash
+      working-directory: product
+    - env:
+        MODE: ${{ inputs.mode }}
+        VERSION: ${{ inputs.version }}
+      name: Stage the distribution only
+      run: |
+        set -euo pipefail
+        bundle="$RUNNER_TEMP/release-bundle/dist"
+        mkdir -p "$bundle"
+        cp -r dist/binaries dist/npm dist/python dist/ruby "$bundle/"
+        if [[ -d dist/setup-action ]]; then cp -r dist/setup-action "$bundle/"; fi
+        find dist -maxdepth 1 -type f \( -name 'datamitsu*' -o -name 'checksums.txt' -o -name 'parsers-oci*.json' \) -exec cp -- {} "$bundle/" \;
+        if [[ "$MODE" == verify || "$MODE" == prerelease ]]; then
+          python3 -I "$GITHUB_WORKSPACE/.github/scripts/publish-prerelease.py" --prepare-preview-checksums "$bundle" "$VERSION"
+        fi
+      shell: bash
+      working-directory: product
+    - id: upload
+      name: Upload release bundle
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        if-no-files-found: error
+        name: release-bundle-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/release-bundle/
+        retention-days: 14
+  using: composite

@@ -135,7 +135,7 @@ def current_alias_order(repository, digest, suffix):
     return order
 
 
-def metadata(source):
+def metadata(source, *, expected_labels=None):
     result = {}
     for arch in sorted(ARCHES):
         raw = run(
@@ -149,6 +149,12 @@ def metadata(source):
             source,
         )
         labels = json.loads(raw).get("config", {}).get("Labels", {})
+        if expected_labels is not None:
+            for key, expected in expected_labels.items():
+                require(
+                    labels.get(key) == expected,
+                    f"linux/{arch}: wrong {key} for planned release",
+                )
         version = labels.get("org.opencontainers.image.version")
         require(
             isinstance(version, str), f"missing image version label for linux/{arch}"
@@ -347,6 +353,7 @@ def main():
     parser.add_argument("dist", type=Path)
     parser.add_argument("release_tag")
     parser.add_argument("--check-only", action="store_true")
+    parser.add_argument("--new-only", action="store_true")
     parser.add_argument(
         "--alias-policy", choices=("legacy", "ordered-v1", "ordered-v2")
     )
@@ -421,6 +428,15 @@ def main():
     with tempfile.TemporaryDirectory() as stage:
         plans = []
         candidate_orders = set()
+        expected_labels = None
+        if args.alias_policy == "ordered-v2":
+            expected_labels = {
+                "org.opencontainers.image.revision": os.environ["PREPARATION_SHA"],
+                PREPARATION_RUN: os.environ["GITHUB_RUN_ID"],
+                PREPARATION_RUN_NUMBER: os.environ["PREPARATION_RUN_NUMBER"],
+                PREPARATION_WORKFLOW_ID: os.environ["PREPARATION_WORKFLOW_ID"],
+                PREPARATION_ATTEMPT: os.environ["GITHUB_RUN_ATTEMPT"],
+            }
         for index, (path, tag) in enumerate(sources):
             source = f"oci-archive:{path}"
             if args.alias_policy == "legacy":
@@ -437,7 +453,11 @@ def main():
                 candidate_orders.add(candidate_order)
             expected = index_digest(source)
             local = f"oci:{Path(stage) / str(index)}:checked"
-            actual_version = metadata_version(source)
+            actual_version = (
+                metadata(source, expected_labels=expected_labels)[0]
+                if expected_labels
+                else metadata_version(source)
+            )
             require(
                 actual_version == version,
                 f"{tag} image version metadata {actual_version} does not match release version {version}",
@@ -456,6 +476,11 @@ def main():
                 or all(digest == expected for digest in existing),
                 f"cannot recover missing image {tag}",
             )
+            if args.new_only:
+                require(
+                    all(digest is None for digest in existing),
+                    f"immutable tag {tag} already exists; inspect the original publication",
+                )
             plans.append((tag, source, local, expected, existing))
         if args.promote_nonstable or args.alias_policy in {"ordered-v1", "ordered-v2"}:
             require(

@@ -39,12 +39,13 @@ const UNSTABLE_REPO = "datamitsu/datamitsu-parsers-unstable";
  * Minimal OCI registry v2 push client: bearer handshake, blob upload, manifest PUT.
  */
 export class Registry {
-  constructor(registry, repo, token) {
+  constructor(registry, repo, token, username = "x-access-token") {
     this.origin = `https://${registry}`;
     this.base = `${this.origin}/v2/${repo}`;
     this.repo = repo;
     this.token = undefined;
     this.password = token;
+    this.username = username;
   }
 
   async authenticate(challenge) {
@@ -70,7 +71,7 @@ export class Registry {
 
     const headers = {};
     if (this.password) {
-      headers.Authorization = `Basic ${Buffer.from(`x-access-token:${this.password}`).toString("base64")}`;
+      headers.Authorization = `Basic ${Buffer.from(`${this.username}:${this.password}`).toString("base64")}`;
     }
     const response = await fetch(url, { headers, redirect: "error" });
     if (!response.ok) {
@@ -361,7 +362,13 @@ async function main() {
   const promote = process.argv[2] === "promote-stable";
   const promoteNonstable = process.argv[2] === "promote-nonstable";
   const check = process.argv[2] === "check-prepared";
-  if (process.argv[2] !== "publish" && !promote && !promoteNonstable && !check) {
+  if (
+    process.argv[2] !== "publish" &&
+    process.argv[2] !== "publish-new" &&
+    !promote &&
+    !promoteNonstable &&
+    !check
+  ) {
     throw new Error(
       "expected prepare, check-prepared, publish, promote-stable, or promote-nonstable",
     );
@@ -380,10 +387,11 @@ async function main() {
     throw new Error("prepared parser manifest or pin does not match the checked inputs");
   }
   if (check) return;
-  const token = process.env.GITHUB_TOKEN;
-  if (!token) throw new Error("GITHUB_TOKEN is required to push to the registry");
+  const token = process.env.GHCR_TOKEN;
+  if (!token || !process.env.GHCR_USERNAME)
+    throw new Error("Dedicated GHCR publisher credentials required");
   const { digest, ref: reference, sha256: pin, tag } = record;
-  const registry = new Registry(REGISTRY, repo, token);
+  const registry = new Registry(REGISTRY, repo, token, process.env.GHCR_USERNAME);
   if (promoteNonstable) {
     await promoteNonstableChannel(registry, prepared, record);
     return;
@@ -430,6 +438,8 @@ async function main() {
     return;
   }
   const existing = await registry.getManifest(tag, { allowMissing: true });
+  if (existing !== null && process.argv[2] === "publish-new")
+    throw new Error("Parser tag already exists; inspect the original publication");
   if (existing === null) {
     await registry.putBlob(EMPTY_CONFIG_BODY);
     await registry.putBlob(module);
@@ -588,7 +598,7 @@ function prepare() {
 }
 
 async function resolveActionsRunMetadata(runId) {
-  const token = process.env.GITHUB_TOKEN;
+  const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
   const repository = process.env.GITHUB_REPOSITORY;
   if (!token || !repository || !/^[^/]+\/[^/]+$/.test(repository)) {
     throw new Error("cannot resolve legacy parser workflow/run metadata");

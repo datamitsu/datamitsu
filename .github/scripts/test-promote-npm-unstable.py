@@ -19,6 +19,55 @@ class Response(io.BytesIO):
     pass
 
 
+def attempt_response(
+    url, *, promotion="success", run_conclusion="failure", job_attempt=None
+):
+    path, _, suffix = url.full_url.split("/actions/runs/")[1].partition("/attempts/")
+    run_id = int(path)
+    number, _, jobs = suffix.partition("/jobs?")
+    attempt = int(number)
+    sha = "a" * 40
+    if jobs:
+        names = {"npm": "success", "delivered": "success", "promote-npm": promotion}
+        return Response(
+            json.dumps(
+                {
+                    "total_count": len(names),
+                    "jobs": [
+                        {
+                            "name": name,
+                            "run_id": run_id,
+                            "run_attempt": job_attempt or attempt,
+                            "head_sha": sha,
+                            "status": "completed",
+                            "conclusion": result,
+                        }
+                        for name, result in names.items()
+                    ],
+                }
+            ).encode()
+        )
+    repo = {"full_name": "datamitsu/datamitsu"}
+    return Response(
+        json.dumps(
+            {
+                "id": run_id,
+                "workflow_id": 17,
+                "run_number": 120 if run_id == 12345678901 else 119,
+                "run_attempt": attempt,
+                "path": PROMOTE.PREPARATION_WORKFLOW_PATH,
+                "status": "completed",
+                "conclusion": run_conclusion,
+                "head_sha": sha,
+                "head_branch": "main",
+                "event": "workflow_dispatch",
+                "repository": repo,
+                "head_repository": repo,
+            }
+        ).encode()
+    )
+
+
 class PromotionTest(unittest.TestCase):
     def test_cutover_requires_exact_baseline_and_never_rolls_back(self):
         for scenario in (
@@ -86,19 +135,7 @@ class PromotionTest(unittest.TestCase):
 
             def fetch(url, timeout):
                 if hasattr(url, "full_url"):
-                    run_id = int(url.full_url.rsplit("/", 1)[1])
-                    run_number = 120 if run_id == 12345678901 else 119
-                    data = {
-                        "id": run_id,
-                        "run_number": run_number,
-                        "workflow_id": 17,
-                        "path": PROMOTE.PREPARATION_WORKFLOW_PATH,
-                        "repository": {"full_name": "datamitsu/datamitsu"},
-                        "head_repository": {"full_name": "datamitsu/datamitsu"},
-                        "status": "completed",
-                        "conclusion": "success",
-                    }
-                    return Response(json.dumps(data).encode())
+                    return attempt_response(url)
                 package, version = url.rsplit("/", 2)[-2:]
                 if version == "dist-tags":
                     return Response(
@@ -181,34 +218,89 @@ class PromotionTest(unittest.TestCase):
         ):
             PROMOTE.candidate_order()
 
-    def test_legacy_resolution_rejects_failed_or_ambiguous_api_records(self):
-        version = "0.0.0-preview.202611251830.12345678901.1"
-        with (
-            mock.patch.dict(
-                "os.environ",
-                {"GITHUB_REPOSITORY": "datamitsu/datamitsu", "GITHUB_TOKEN": "token"},
-            ),
-            mock.patch.object(PROMOTE, "CHECK") as check,
+    def test_exact_attempt_endpoints_may_omit_only_original_attempt(self):
+        version = "0.0.0-unstable.202611251830.12345678901"
+        cases = ((1, None, True), (1, 2, False), (2, None, False))
+        with mock.patch.dict(
+            "os.environ",
+            {"GITHUB_REPOSITORY": "datamitsu/datamitsu", "GH_TOKEN": "test"},
         ):
-            for conclusion in ("failure", "success"):
-                record = {
-                    "id": 12345678901,
-                    "path": PROMOTE.PREPARATION_WORKFLOW_PATH,
-                    "repository": {"full_name": "datamitsu/datamitsu"},
-                    "head_repository": {"full_name": "datamitsu/datamitsu"},
-                    "conclusion": conclusion,
-                    "workflow_id": 7,
-                    "run_number": 20,
-                }
-                if conclusion == "success":
-                    record["run_number"] = None
-                opener = mock.MagicMock()
-                opener.open.return_value.__enter__.return_value = io.BytesIO(
-                    __import__("json").dumps(record).encode()
-                )
-                check.build_opener.return_value = opener
-                with self.assertRaises(ValueError):
-                    PROMOTE.resolve_run_order(version)
+            for attempt, reported, accepted in cases:
+                for resource in ("run", "job"):
+                    with self.subTest(
+                        attempt=attempt, reported=reported, resource=resource
+                    ):
+
+                        def fetch(
+                            url,
+                            timeout,
+                            resource=resource,
+                            reported=reported,
+                            attempt=attempt,
+                        ):
+                            self.assertIn(f"/attempts/{attempt}", url.full_url)
+                            record = json.load(attempt_response(url))
+                            if (resource == "job") == ("jobs" in record):
+                                item = (
+                                    record["jobs"][0] if resource == "job" else record
+                                )
+                                if reported is None:
+                                    del item["run_attempt"]
+                                else:
+                                    item["run_attempt"] = reported
+                            return Response(json.dumps(record).encode())
+
+                        if accepted:
+                            self.assertEqual(
+                                PROMOTE.resolve_run_order(
+                                    f"{version}.{attempt}", fetch
+                                ),
+                                (17, 120, attempt),
+                            )
+                        else:
+                            with self.assertRaises(ValueError):
+                                PROMOTE.resolve_run_order(f"{version}.{attempt}", fetch)
+
+    def test_order_uses_original_npm_job_not_overall_conclusion(self):
+        version = "0.0.0-unstable.202611251830.12345678901.1"
+        with mock.patch.dict(
+            "os.environ",
+            {"GITHUB_REPOSITORY": "datamitsu/datamitsu", "GH_TOKEN": "test"},
+        ):
+
+            def fetch(url, timeout):
+                return attempt_response(url)
+
+            self.assertEqual(PROMOTE.resolve_run_order(version, fetch), (17, 120, 1))
+            for result, attempt, uniform in (
+                ("failure", 1, False),
+                ("cancelled", 1, False),
+                ("skipped", 1, True),
+                ("success", 2, True),
+            ):
+                with (
+                    self.subTest(result=result, attempt=attempt, uniform=uniform),
+                    self.assertRaisesRegex(ValueError, "unconfirmed"),
+                ):
+                    PROMOTE.resolve_run_order(
+                        version,
+                        lambda url, timeout, r=result, a=attempt: attempt_response(
+                            url, promotion=r, job_attempt=a
+                        ),
+                        reconciled=uniform,
+                    )
+            for result in ("failure", "cancelled"):
+                with self.subTest(result=result, uniform=True):
+                    self.assertEqual(
+                        PROMOTE.resolve_run_order(
+                            version,
+                            lambda url, timeout, r=result: attempt_response(
+                                url, promotion=r, run_conclusion=r
+                            ),
+                            reconciled=True,
+                        ),
+                        (17, 120, 1),
+                    )
 
 
 if __name__ == "__main__":

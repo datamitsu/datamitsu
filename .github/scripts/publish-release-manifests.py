@@ -470,6 +470,9 @@ def verify_winget_pr(pr, branch, head_sha, base_sha):
         and pr.get("head", {}).get("sha") == head_sha,
         "existing WinGet pull request does not match the verified branch and base",
     )
+    number = pr.get("number")
+    require(type(number) is int and number > 0, "WinGet PR has no valid number")
+    return f"https://github.com/microsoft/winget-pkgs/pull/{number}"
 
 
 def publish_winget(args, assets, release_date):
@@ -499,7 +502,7 @@ def publish_winget(args, assets, release_date):
             )
             present_upstream += 1
     if present_upstream == len(files):
-        return
+        return "upstream"
     require(present_upstream == 0, "WinGet already has an incomplete version directory")
     ref_path = f"/repos/{fork}/git/ref/heads/{urllib.parse.quote(branch, safe='')}"
     existing_ref = gh_api("GET", ref_path, missing_ok=True)
@@ -562,8 +565,7 @@ def publish_winget(args, assets, release_date):
             latest_sha == head_sha,
             "WinGet branch moved while validating the pull request",
         )
-        verify_winget_pr(prs[0], branch, head_sha, master_sha)
-        return
+        return verify_winget_pr(prs[0], branch, head_sha, master_sha)
     require(
         gh_api("GET", f"/repos/{upstream}/git/ref/heads/master")
         .get("object", {})
@@ -585,7 +587,7 @@ def publish_winget(args, assets, release_date):
         },
         expected=(201,),
     )
-    verify_winget_pr(created_pr, branch, head_sha, master_sha)
+    return verify_winget_pr(created_pr, branch, head_sha, master_sha)
 
 
 def run(args):
@@ -614,7 +616,7 @@ def run(args):
             re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", release_date) is not None,
             "release has no valid publication date",
         )
-        publish_winget(args, assets, release_date)
+        return publish_winget(args, assets, release_date)
     else:
         publish_mutable(args.target, args, assets)
 
@@ -632,7 +634,12 @@ def main():
         "source_sha", help="full source commit SHA represented by the staged release"
     )
     args = parser.parse_args()
-    run(args)
+    receipt = run(args)
+    if receipt is not None:
+        print(f"WinGet manifest: {receipt}")
+        if output := os.environ.get("GITHUB_OUTPUT"):
+            with open(output, "a") as stream:
+                print(f"winget_receipt={receipt}", file=stream)
 
 
 if __name__ == "__main__":

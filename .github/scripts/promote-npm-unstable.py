@@ -9,6 +9,7 @@ from urllib.parse import quote
 from urllib.request import Request
 
 REGISTRY = "https://registry.npmjs.org"
+CUTOVER = "0.0.0-unstable.20261123.1b818be"
 LEGACY = re.compile(r"0\.0\.0-unstable\.[0-9]{8}\.[0-9a-f]{7,40}")
 SCRIPT_DIR = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location(
@@ -75,7 +76,7 @@ def _canonical_repo(value):
 PREPARATION_WORKFLOW_PATH = ".github/workflows/release.yml"
 
 
-def resolve_run_order(version, fetch=None):
+def resolve_run_order(version, fetch=None, *, reconciled=False):
     identity = preparation_identity(version)
     if identity is None:
         raise ValueError(f"cannot resolve legacy run identity from {version!r}")
@@ -86,39 +87,75 @@ def resolve_run_order(version, fetch=None):
         raise ValueError("legacy run resolution requires GitHub repository and token")
     if fetch is None:
         fetch = CHECK.build_opener(CHECK.RejectRedirect()).open
-    url = f"https://api.github.com/repos/{quote(repository, safe='/')}/actions/runs/{run_id}"
-    request = Request(
-        url,
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/vnd.github+json",
-        },
-    )
-    try:
+    base = f"https://api.github.com/repos/{quote(repository, safe='/')}/actions/runs/{run_id}/attempts/{attempt}"
+
+    def get(suffix):
+        request = Request(
+            base + suffix,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+            },
+        )
         with fetch(request, timeout=30) as response:
-            data = json.load(response)
-    except Exception as exc:
-        raise ValueError(f"cannot resolve legacy workflow run {run_id}") from exc
+            return json.load(response)
+
+    # These two endpoints already select an attempt. Only the original attempt
+    # may omit its number; explicit conflicting metadata must never be accepted.
+    def matches_attempt(record):
+        if "run_attempt" not in record:
+            return attempt == 1
+        return type(record["run_attempt"]) is int and record["run_attempt"] == attempt
+
+    data = get("")
     if not isinstance(data, dict):
-        raise TypeError("invalid legacy workflow run response")
-    head_repo, repo_data = data.get("head_repository"), data.get("repository")
+        raise TypeError("invalid workflow attempt response")
+    sha = data.get("head_sha", "")
     if (
-        not isinstance(data, dict)
-        or type(data.get("id")) is not int
-        or data["id"] != run_id
+        data.get("id") != run_id
+        or not matches_attempt(data)
         or data.get("path") != PREPARATION_WORKFLOW_PATH
-        or not isinstance(repo_data, dict)
-        or _canonical_repo(repo_data.get("full_name")) != _canonical_repo(repository)
-        or not isinstance(head_repo, dict)
-        or _canonical_repo(head_repo.get("full_name")) != _canonical_repo(repository)
+        or data.get("event") != "workflow_dispatch"
+        or data.get("head_branch") != "main"
+        or any(
+            _canonical_repo((data.get(key) or {}).get("full_name"))
+            != _canonical_repo(repository)
+            for key in ("repository", "head_repository")
+        )
+        or not re.fullmatch("[0-9a-f]{40}", sha)
         or data.get("status") != "completed"
-        or data.get("conclusion") != "success"
         or type(data.get("workflow_id")) is not int
         or data["workflow_id"] < 1
         or type(data.get("run_number")) is not int
         or data["run_number"] < 1
     ):
-        raise ValueError(f"legacy workflow run {run_id} is untrusted or ambiguous")
+        raise ValueError(
+            f"workflow attempt {run_id}/{attempt} is untrusted or ambiguous"
+        )
+    page = get("/jobs?per_page=100")
+    jobs = page["jobs"]
+    if not isinstance(jobs, list) or len(jobs) != page["total_count"]:
+        raise ValueError("incomplete release job inventory")
+    for name in ("npm", "delivered", "promote-npm"):
+        matches = [job for job in jobs if job["name"] == name]
+        if len(matches) != 1:
+            raise ValueError(f"missing or ambiguous {name} job")
+        job = matches[0]
+        # A failed or cancelled tag move can be completed manually. Accept it only
+        # after all nine registry pointers agree and immutable delivery is confirmed.
+        allowed = (
+            {"success", "failure", "cancelled"}
+            if name == "promote-npm" and reconciled
+            else {"success"}
+        )
+        if (
+            job.get("run_id") != run_id
+            or not matches_attempt(job)
+            or job.get("head_sha") != sha
+            or job.get("status") != "completed"
+            or job.get("conclusion") not in allowed
+        ):
+            raise ValueError(f"unconfirmed {name} for {run_id}/{attempt}")
     return data["workflow_id"], data["run_number"], attempt
 
 
@@ -127,6 +164,17 @@ def candidate_order():
     run_number = _positive_env("PREPARATION_RUN_NUMBER")
     attempt = _positive_env("PREPARATION_ATTEMPT")
     return workflow, run_number, attempt
+
+
+def retained_rc(pointers):
+    values = set(pointers.values())
+    if not any(parsed and parsed[1] for parsed in map(_stable_version, values)):
+        return None
+    if len(values) != 1:
+        raise ValueError(
+            "split next pointers: a manual preview cannot replace a partial RC"
+        )
+    return next(iter(values))
 
 
 def promote_tagged(
@@ -164,13 +212,10 @@ def promote_tagged(
     for name in names:
         latest, next_version = stable_tag(name, fetch)
         current = next_version if is_rc else latest
-        other = latest if is_rc else next_version
-        if other is not None and not (not is_rc and preview_order(other) is not None):
-            other_parsed = _stable_version(other)
-            if other_parsed is None or other_parsed[1] == is_rc:
-                raise ValueError(
-                    f"unrecognized npm channel pointer for {name}: {other!r}"
-                )
+        if is_rc and (
+            not (parsed_latest := _stable_version(latest)) or parsed_latest[1]
+        ):
+            raise ValueError(f"unknown stable latest for {name}: {latest!r}")
         if current is None:
             if baseline is None or baseline.get(name) is not None:
                 raise ValueError(
@@ -239,6 +284,10 @@ def unstable_tag(name, fetch, channel="unstable"):
 
 
 def promote(directory, version, fetch=None, run=subprocess.run, *, baseline=None):
+    if baseline is None and version.startswith("0.0.0-unstable."):
+        baseline = {
+            f"@datamitsu/{Path(name).stem}": CUTOVER for name in CHECK.archive_names()
+        }
     if LEGACY.fullmatch(version) or not re.fullmatch(
         r"0\.0\.0-(?:unstable\.(?:[1-9][0-9]{11}\.)?|preview\.[1-9][0-9]{11}\.)[1-9][0-9]*\.[1-9][0-9]*",
         version,
@@ -275,9 +324,14 @@ def promote(directory, version, fetch=None, run=subprocess.run, *, baseline=None
         )
     target_order = candidate_order()
     states = {}
-    retained = False
-    for name in names:
-        current = unstable_tag(name, fetch, channel)
+    pointers = {name: unstable_tag(name, fetch, channel) for name in names}
+    uniform = len(set(pointers.values())) == 1
+    if preview and (rc := retained_rc(pointers)):
+        if any(unstable_tag(name, fetch, channel) != rc for name in names):
+            raise ValueError("next changed during RC retention")
+        return {"version": version, "channel": channel, "promoted": [], "retained": rc}
+    orders = {}
+    for name, current in pointers.items():
         if current is None:
             if preview and (baseline is None or baseline[name] is not None):
                 raise ValueError(
@@ -287,13 +341,8 @@ def promote(directory, version, fetch=None, run=subprocess.run, *, baseline=None
                 raise ValueError(f"pinned unstable tag disappeared for {name}")
             states[name] = None
             continue
-        if preview:
-            tagged = _stable_version(current)
-            if tagged and tagged[1]:
-                retained = True
-                continue
-            if preview_order(current) is None:
-                raise ValueError(f"unrecognized next pointer for {name}: {current!r}")
+        if preview and preview_order(current) is None:
+            raise ValueError(f"unrecognized next pointer for {name}: {current!r}")
         if LEGACY.fullmatch(current):
             if baseline is None or baseline[name] != current:
                 raise ValueError(
@@ -301,7 +350,9 @@ def promote(directory, version, fetch=None, run=subprocess.run, *, baseline=None
                 )
             states[name] = current
             continue
-        existing_order = resolve_run_order(current, fetch)
+        if current not in orders:
+            orders[current] = resolve_run_order(current, fetch, reconciled=uniform)
+        existing_order = orders[current]
         if existing_order[0] != target_order[0]:
             raise ValueError(
                 f"refusing to compare unstable runs from different workflows for {name}"
@@ -313,13 +364,6 @@ def promote(directory, version, fetch=None, run=subprocess.run, *, baseline=None
         if existing_order == target_order and current != version:
             raise ValueError(f"conflicting unstable version for {name}: {current}")
         states[name] = current
-    if retained:
-        return {
-            "version": version,
-            "channel": channel,
-            "promoted": [],
-            "retained": "rc",
-        }
     # The complete scan precedes all writes. Equal target is retry-safe for split promotions.
     for name, current in states.items():
         if current != version:

@@ -55,6 +55,9 @@ class PublishTests(unittest.TestCase):
                 if name.endswith((".tar.gz", ".zip", ".wasm"))
             )
         )
+        PUBLISH.asset_plan(
+            self.directory, self.version, unsigned=True, preparing_preview=True
+        )
         self.assets = PUBLISH.inventory(self.directory, self.version)
         self.real_tagged_notes = PUBLISH.tagged_release_notes
         self.tagged_notes = patch.object(
@@ -314,13 +317,27 @@ class PublishTests(unittest.TestCase):
             all(call[:2] == ["gh", "api"] and "-X" not in call for call in self.calls)
         )
 
-    def test_preflight_rejects_missing_windows_archive(self):
-        names = [
-            name for name in self.assets if name.endswith((".tar.gz", ".zip", ".wasm"))
+    def test_preview_manifest_excludes_unpublished_rows(self):
+        path = self.directory / "checksums.txt"
+        with path.open("a") as out:
+            print("f" * 64 + "  unused.deb", file=out)
+        with self.assertRaisesRegex(ValueError, "manifest differs"):
+            PUBLISH.inventory(self.directory, self.version, unsigned=True)
+        cli = [
+            sys.executable,
+            str(SCRIPT),
+            "--prepare-preview-checksums",
+            str(self.directory),
+            self.version,
         ]
-        (self.directory / "checksums.txt").write_text(
-            "".join(f"{self.assets[name]}  {name}\n" for name in names)
+        subprocess.run(cli, check=True)
+        released = PUBLISH.inventory(self.directory, self.version)
+        checked = {line.split()[1] for line in path.read_text().splitlines()}
+        self.assertEqual(
+            checked, released.keys() - {"checksums.txt", "checksums.txt.sigstore.json"}
         )
+
+    def test_preflight_rejects_missing_windows_archive(self):
         (self.directory / "checksums.txt.sigstore.json").unlink()
         PUBLISH.inventory(self.directory, self.version, unsigned=True)
         (self.directory / f"datamitsu_{self.version}_windows_arm64.zip").unlink()
