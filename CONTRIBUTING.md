@@ -26,9 +26,11 @@ For parser changes, use the Rust toolchain pinned in [parsers/rust-toolchain.tom
 
 ## Recover a partial npm publication
 
-For `preview` or `unstable`, do not rerun a failed Release. A new dispatch uses a new version and refuses to publish over split tags. A package maintainer can finish the **original npm version** without changing CI permissions:
+Do not rerun a failed `unstable` release. Start a **new dispatch** on `main`. For each npm package, admission accepts the exact legacy cutover version or requires an older run of the same workflow. If tags differ, it checks the version and SHA-512 of each non-cutover package against that run's original build bundle. It does not publish missing archives from the old version or move their tags. Missing, expired or conflicting evidence blocks publication. `preview` still requires consistent tags.
 
 After submitting an archive, the publisher retries **public reads**, never the upload. It waits up to one hour per package (five hours total across the publisher) for exact version metadata, a downloadable tarball matching the prepared bytes, and the intended channel. It verifies platform packages before publishing the wrapper. A timeout means _unconfirmed_, not _rejected_. A `404` in the checks below is not permission to resend an archive already submitted: wait for npm processing and CDN propagation, or obtain confirmation from npm that the submission was rejected. Do not repair a tag while propagation is pending.
+
+If the original version itself must be completed rather than superseded, use the following maintainer procedure. When the run logged different `previous` versions, use the entry for that package, not the wrapper's version.
 
 1. Stop other writers, including queued releases, and keep them paused through verification. From the failed canonical `release.yml` run on `main`, record its ID, workflow SHA, attempt `1`, and the `previous`, `target` and `channel` logged by **Recheck npm channel order before publishing**. `previous: null` means the first `preview`. Confirm that `build` and `admit` succeeded. Use the artifact ID and SHA-256 from the original **Upload release bundle** step, not an artifact selected by name alone. Fix the cause of the failed upload before proceeding.
 2. From a trusted release-control checkout, stage that bundle and inspect npm in read-only mode. Set `RUN_ID`, `WORKFLOW_SHA`, `ARTIFACT_ID`, `DIGEST` and `VERSION` from step 1 (`VERSION` is `target`). The checkout must have read access to GitHub Actions. Keep the extracted directory for reconciliation:
