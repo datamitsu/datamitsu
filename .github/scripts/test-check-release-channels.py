@@ -235,6 +235,9 @@ class ChannelTest(unittest.TestCase):
                     unquote(url.split("/-/package/")[1].removesuffix("/dist-tags"))
                 ]
                 result = {channel: current} if current else {}
+            elif url.endswith(".tgz"):
+                pkg = url.split("/-/")[0].rsplit("/", 1)[1]
+                return io.BytesIO((directory / f"{pkg}.tgz").read_bytes())
             else:
                 pkg, target = unquote(url.split(".org/")[1]).rsplit("/", 1)
                 if (pkg, target) not in versions:
@@ -242,7 +245,10 @@ class ChannelTest(unittest.TestCase):
                 result = {
                     "name": pkg,
                     "version": target,
-                    "dist": {"integrity": versions[pkg, target]},
+                    "dist": {
+                        "integrity": versions[pkg, target],
+                        "tarball": f"https://registry.npmjs.org/{pkg}/-/{pkg.split('/')[-1]}-{target}.tgz",
+                    },
                 }
             return io.BytesIO(json.dumps(result).encode())
 
@@ -271,7 +277,10 @@ class ChannelTest(unittest.TestCase):
             "PREPARATION_ATTEMPT": "1",
         }
         self.assertEqual(CHECK(mode, version, fetch), previous)
-        with self.assertRaises(subprocess.CalledProcessError):
+        with (
+            patch.dict(npm["upload_missing"].__globals__, PACKAGE_WAIT=1),
+            self.assertRaisesRegex(TimeoutError, "publication is unconfirmed"),
+        ):
             npm["upload_missing"](directory, version, fetch, fail_second)
         self.assertEqual(set(versions), {(npm["package_for"](names[0]), version)})
         with patch.dict("os.environ", env), patch("subprocess.run", side_effect=stage):

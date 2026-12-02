@@ -7,12 +7,16 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
+from http.client import IncompleteRead
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, build_opener
 
 REGISTRY = "https://registry.npmjs.org"
+PACKAGE_WAIT = 60 * 60
+JOB_BUDGET = 5 * 60 * 60
 NUMBER = r"(?:0|[1-9][0-9]*)"
 TAGGED_VERSION = re.compile(rf"{NUMBER}\.{NUMBER}\.{NUMBER}(?:-rc\.({NUMBER}))?")
 MANUAL_VERSION = re.compile(
@@ -73,7 +77,7 @@ def package_for(filename):
     return f"@datamitsu/{Path(filename).stem}"
 
 
-def is_present(filename, version, integrity, fetch):
+def exact_dist(filename, version, integrity, fetch):
     package = package_for(filename)
     try:
         response = fetch(
@@ -82,7 +86,8 @@ def is_present(filename, version, integrity, fetch):
         )
     except HTTPError as error:
         if error.code == 404:
-            return False
+            error.close()
+            return None
         raise
     with response:
         metadata = json.load(response)
@@ -90,16 +95,19 @@ def is_present(filename, version, integrity, fetch):
         raise ValueError(
             f"registry did not return exact coordinate {package}@{version}"
         )
-    if metadata.get("dist", {}).get("integrity") != integrity:
+    dist = metadata.get("dist", {})
+    if dist.get("integrity") != integrity:
         raise ValueError(f"published {package}@{version} differs from prepared bytes")
-    return True
+    return dist
 
 
 def reconcile_inventory(archives, version, fetch):
     result = {"present": [], "missing": []}
     for name, digest in archives.items():
         result[
-            "present" if is_present(name, version, digest, fetch) else "missing"
+            "present"
+            if exact_dist(name, version, digest, fetch) is not None
+            else "missing"
         ].append(name)
     return result
 
@@ -112,10 +120,92 @@ def reconcile(directory, version, fetch=None):
     )
 
 
-def confirm_channel(filename, version, channel, fetch):
-    package = package_for(filename)
-    if read_dist_tags(package, fetch).get(channel) != version:
-        raise ValueError(f"npm {channel} tag for {package} does not point to {version}")
+def wait_read(label, probe, fetch, deadline):
+    delay = 5
+    while time.monotonic() < deadline:
+        pause = delay
+        try:
+
+            def bounded_fetch(url, timeout):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("confirmation deadline reached")
+                return fetch(url, timeout=min(timeout, remaining))
+
+            result = probe(bounded_fetch)
+            if result and time.monotonic() < deadline:
+                return result
+            reason = "not yet visible"
+        except HTTPError as error:
+            if error.code not in {404, 408, 429, 500, 502, 503, 504}:
+                error.close()
+                raise
+            reason = f"HTTP {error.code}"
+            retry_after = error.headers.get("Retry-After", "")
+            if retry_after.isascii() and retry_after.isdecimal():
+                pause = max(pause, int(retry_after))
+            error.close()
+        except (ConnectionError, TimeoutError, IncompleteRead) as error:
+            reason = type(error).__name__
+        except URLError as error:
+            if not isinstance(error.reason, (ConnectionError, TimeoutError)):
+                raise
+            reason = type(error.reason).__name__
+        pause = min(pause, max(0, deadline - time.monotonic()))
+        print(
+            f"Waiting for {label}: {reason}; next read in {pause:.0f}s",
+            file=sys.stderr,
+            flush=True,
+        )
+        time.sleep(pause)
+        delay = min(delay * 2, 60)
+    raise TimeoutError(
+        f"Timed out confirming {label}; publication is unconfirmed. Preserve the bundle; do not republish."
+    )
+
+
+def wait_visible(archive, version, channel, integrity, fetch, deadline):
+    package = package_for(archive.name)
+    coordinate = f"{package}@{version}"
+    dist = wait_read(
+        coordinate,
+        lambda get: exact_dist(archive.name, version, integrity, get),
+        fetch,
+        deadline,
+    )
+    url = f"{REGISTRY}/{package}/-/{archive.stem}-{version}.tgz"
+    if dist.get("tarball") != url:
+        raise ValueError(f"unexpected npm tarball URL for {coordinate}")
+    with archive.open("rb") as file:
+        expected = hashlib.file_digest(file, "sha256").digest()
+    size = archive.stat().st_size
+
+    def download(get):
+        digest = hashlib.sha256()
+        count = 0
+        with get(url, timeout=30) as response:
+            while block := response.read(min(1024 * 1024, size - count + 1)):
+                count += len(block)
+                if count > size:
+                    raise ValueError(
+                        f"CDN tarball exceeds prepared size for {coordinate}"
+                    )
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("tarball confirmation deadline reached")
+                digest.update(block)
+        if count != size or digest.digest() != expected:
+            raise ValueError(
+                f"CDN tarball differs from prepared bytes for {coordinate}"
+            )
+        return True
+
+    wait_read(f"CDN tarball {coordinate}", download, fetch, deadline)
+    wait_read(
+        f"{coordinate} on {channel}",
+        lambda get: read_dist_tags(package, get).get(channel) == version,
+        fetch,
+        deadline,
+    )
 
 
 def upload_missing(
@@ -125,15 +215,32 @@ def upload_missing(
     directory = Path(directory)
     fetch = fetch or build_opener(RejectRedirect()).open
     archives = archive_inventory(directory)
+    job_deadline = time.monotonic() + JOB_BUDGET
     before = reconcile_inventory(archives, version, fetch)
+
+    def confirm(filename):
+        wait_visible(
+            directory / filename,
+            version,
+            channel,
+            archives[filename],
+            fetch,
+            min(job_deadline, time.monotonic() + PACKAGE_WAIT),
+        )
+
     for filename in before["present"]:
-        confirm_channel(filename, version, channel, fetch)
+        confirm(filename)
     with tempfile.TemporaryDirectory() as cwd:
         for filename in before["missing"]:
+            if time.monotonic() >= job_deadline:
+                raise TimeoutError(
+                    f"npm publication budget exhausted before submitting {filename}"
+                )
             command = [
                 "npm",
                 "publish",
                 str((directory / filename).resolve()),
+                "--fetch-retries=0",
                 "--registry",
                 REGISTRY,
                 "--tag",
@@ -147,20 +254,29 @@ def upload_missing(
                 if provenance and channel in {"latest", "next"}
                 else "--provenance=false"
             )
+            print(
+                f"Submitting {package_for(filename)}@{version} once",
+                file=sys.stderr,
+                flush=True,
+            )
             try:
                 run(command, cwd=cwd, check=True)
-            except subprocess.CalledProcessError:
+            except subprocess.CalledProcessError as error:
                 # The registry can accept a publish before the client loses its response.
-                if not is_present(filename, version, archives[filename], fetch):
-                    raise
-            else:
-                if not is_present(filename, version, archives[filename], fetch):
-                    raise ValueError(
-                        f"npm has not confirmed published archive {filename}"
-                    )
-            confirm_channel(filename, version, channel, fetch)
+                print(
+                    f"npm publish exited {error.returncode}; checking the registry without resubmitting",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            confirm(filename)
     for filename in archives:
-        confirm_channel(filename, version, channel, fetch)
+        package = package_for(filename)
+        wait_read(
+            f"final {package}@{version} on {channel}",
+            lambda get, pkg=package: read_dist_tags(pkg, get).get(channel) == version,
+            fetch,
+            min(job_deadline, time.monotonic() + PACKAGE_WAIT),
+        )
     return {
         "channel": channel,
         "reused": before["present"],
