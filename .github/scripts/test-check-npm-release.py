@@ -3,10 +3,12 @@ import hashlib
 import io
 import json
 import runpy
+import subprocess
 import tempfile
 import unittest
 from email.message import Message
 from pathlib import Path
+from unittest.mock import patch
 from urllib.error import HTTPError
 
 PUBLISH = runpy.run_path(str(Path(__file__).with_name("check-npm-release.py")))
@@ -15,6 +17,18 @@ PUBLISH = runpy.run_path(str(Path(__file__).with_name("check-npm-release.py")))
 class NpmPublishTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
+        self.seconds = 0
+
+        class FakeTime:
+            def monotonic(inner):
+                return self.seconds
+
+            def sleep(inner, delay):
+                self.seconds += delay
+
+        self.enterContext(
+            patch.dict(PUBLISH["upload_missing"].__globals__, time=FakeTime())
+        )
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
         for filename in PUBLISH["archive_names"]():
@@ -28,6 +42,9 @@ class NpmPublishTests(unittest.TestCase):
         def fetch(url, **_kwargs):
             from urllib.parse import unquote
 
+            if "/-/" in url and url.endswith(".tgz"):
+                stem = url.split("/-/", 1)[0].rsplit("/", 1)[1]
+                return io.BytesIO((self.directory / f"{stem}.tgz").read_bytes())
             if "/-/package/" in url:
                 package = unquote(
                     url.split("/-/package/", 1)[1].rsplit("/dist-tags", 1)[0]
@@ -49,7 +66,10 @@ class NpmPublishTests(unittest.TestCase):
                     {
                         "name": package,
                         "version": version,
-                        "dist": {"integrity": integrity},
+                        "dist": {
+                            "integrity": integrity,
+                            "tarball": f"https://registry.npmjs.org/{package}/-/{Path(filename).stem}-{version}.tgz",
+                        },
                     }
                 ).encode()
             )
@@ -99,6 +119,7 @@ class NpmPublishTests(unittest.TestCase):
         for argv in commands:
             self.assertEqual(argv[argv.index("--tag") + 1], "preview")
             self.assertIn("--provenance=false", argv)
+            self.assertIn("--fetch-retries=0", argv)
 
     def test_unconfirmed_platform_stops_before_launcher(self):
         published, commands, tags = set(), [], {}
@@ -112,7 +133,10 @@ class NpmPublishTests(unittest.TestCase):
             published.add(filename)
             tags[f"@datamitsu/{Path(filename).stem}"] = {"preview": self.version}
 
-        with self.assertRaisesRegex(ValueError, "not confirmed"):
+        with (
+            patch.dict(PUBLISH["upload_missing"].__globals__, PACKAGE_WAIT=6),
+            self.assertRaisesRegex(TimeoutError, "publication is unconfirmed"),
+        ):
             PUBLISH["upload_missing"](self.directory, self.version, fetch, run)
         self.assertEqual(len(commands), 1)
 
@@ -124,7 +148,10 @@ class NpmPublishTests(unittest.TestCase):
             commands.append(Path(argv[2]).name)
             published.add(commands[-1])
 
-        with self.assertRaisesRegex(ValueError, "does not point to"):
+        with (
+            patch.dict(PUBLISH["upload_missing"].__globals__, PACKAGE_WAIT=6),
+            self.assertRaisesRegex(TimeoutError, "on preview"),
+        ):
             PUBLISH["upload_missing"](self.directory, self.version, fetch, run)
         self.assertEqual(commands, [PUBLISH["archive_names"]()[0]])
 
@@ -138,11 +165,78 @@ class NpmPublishTests(unittest.TestCase):
         }
         fetch, _ = self.fetcher(published, tags)
         commands = []
-        with self.assertRaisesRegex(ValueError, "does not point to"):
+        with (
+            patch.dict(PUBLISH["upload_missing"].__globals__, PACKAGE_WAIT=6),
+            self.assertRaisesRegex(TimeoutError, "on preview"),
+        ):
             PUBLISH["upload_missing"](
                 self.directory, self.version, fetch, lambda *a, **k: commands.append(a)
             )
         self.assertEqual(commands, [])
+
+    def test_accepted_upload_waits_for_metadata_cdn_and_channel_without_republishing(
+        self,
+    ):
+        names = PUBLISH["archive_names"]()
+        published, tags, submitted = set(), {}, []
+        normal_fetch, _ = self.fetcher(published, tags)
+        first = Path(names[0]).stem
+
+        def delayed(url, **kwargs):
+            if first in url and submitted:
+                if url.endswith(".tgz") and self.seconds < 1800:
+                    raise HTTPError(url, 503, "processing", Message(), None)
+                if url.endswith("/dist-tags") and self.seconds < 1860:
+                    return io.BytesIO(b'{"preview":"old"}')
+                if self.seconds < 1200:
+                    raise HTTPError(url, 404, "pending", Message(), None)
+            return normal_fetch(url, **kwargs)
+
+        def submit(cmd, **_kwargs):
+            filename = Path(cmd[2]).name
+            if submitted:
+                self.assertGreaterEqual(self.seconds, 1860)
+            submitted.append(filename)
+            published.add(filename)
+            tags[PUBLISH["package_for"](filename)] = {"preview": self.version}
+            if filename == names[0]:
+                raise subprocess.CalledProcessError(1, cmd)
+
+        result = PUBLISH["upload_missing"](
+            self.directory, self.version, delayed, submit
+        )
+        self.assertEqual(submitted, names)
+        self.assertEqual(result["verified"], names)
+
+    def test_conflicting_cdn_bytes_or_forbidden_read_stops_immediately(self):
+        for fault in ("wrong bytes", "forbidden"):
+            with self.subTest(fault=fault):
+                published, tags, submitted = set(), {}, []
+                normal_fetch, _ = self.fetcher(published, tags)
+
+                def fetch(url, fault=fault, normal_fetch=normal_fetch, **kwargs):
+                    if url.endswith(".tgz"):
+                        if fault == "forbidden":
+                            raise HTTPError(url, 403, "forbidden", Message(), None)
+                        return io.BytesIO(b"invalid")
+                    return normal_fetch(url, **kwargs)
+
+                def submit(
+                    cmd, submitted=submitted, published=published, tags=tags, **_kwargs
+                ):
+                    filename = Path(cmd[2]).name
+                    submitted.append(filename)
+                    published.add(filename)
+                    tags[PUBLISH["package_for"](filename)] = {"preview": self.version}
+
+                with self.assertRaises(
+                    HTTPError if fault == "forbidden" else ValueError
+                ):
+                    PUBLISH["upload_missing"](
+                        self.directory, self.version, fetch, submit
+                    )
+                self.assertEqual(self.seconds, 0)
+                self.assertEqual(submitted, [PUBLISH["archive_names"]()[0]])
 
     def test_ambiguous_dist_tag_response_fails_closed(self):
         with self.assertRaises(ValueError):
