@@ -2,6 +2,7 @@ import gzip
 import hashlib
 import io
 import json
+import os
 import runpy
 import subprocess
 import sys
@@ -9,7 +10,7 @@ import tempfile
 import unittest
 from email.message import Message
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 SCRIPT = Path(__file__).with_name("publish-prepared-vsix.py")
@@ -74,6 +75,48 @@ class ExtensionTests(unittest.TestCase):
                     else:
                         with self.assertRaises(ValueError):
                             VSIX["fetch"](url, expected=digest)
+
+    def test_open_vsx_upload_requires_github_oidc_without_pat_fallback(self):
+        publish = VSIX["publish"]
+        path = Path("datamitsu-1.2.3.vsix").resolve()
+        context = {
+            "OVSX_PAT": "unused-fixture",
+            "OVSX_REGISTRY_URL": "https://example.invalid",
+            "ACTIONS_ID_TOKEN_REQUEST_URL": "https://example.invalid/fixture",
+        }
+        upload = Mock()
+        digest = hashlib.sha256(b"fixture").hexdigest()
+        current = Mock(side_effect=[None, None, b"fixture"])
+        with (
+            patch.dict(os.environ, context, clear=True),
+            patch.dict(
+                publish.__globals__,
+                inspect=lambda *_: digest,
+                current_bytes=current,
+            ),
+            patch("shutil.which", return_value="ovsx"),
+        ):
+            with self.assertRaisesRegex(ValueError, "requires GitHub Actions OIDC"):
+                publish("open-vsx", path, "1.2.3", run=upload)
+            upload.assert_not_called()
+            os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"] = "runtime-fixture"
+            publish("open-vsx", path, "1.2.3", run=upload)
+        args, env = upload.call_args.args
+        self.assertEqual(
+            args,
+            [
+                "ovsx",
+                "--registryUrl",
+                "https://open-vsx.org",
+                "publish",
+                "--trusted-publishing",
+                str(path),
+            ],
+        )
+        self.assertNotIn("OVSX_PAT", env)
+        self.assertNotIn("OVSX_REGISTRY_URL", env)
+        self.assertEqual(env["ACTIONS_ID_TOKEN_REQUEST_TOKEN"], "runtime-fixture")
+        current.assert_called_with("open-vsx", "1.2.3", digest)
 
     def test_check_tagged_extension_before_publication(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -136,12 +136,12 @@ def check_environments(api, mode, rulesets):
         "unstable": (),
         "prerelease": (),
     }
-    for name in ("release", *tag_only[mode]):
+    for name in ("release", "npm", *tag_only[mode]):
         rules = _environment(api, name)
-        if name == "release":
+        if name in {"release", "npm"}:
             require(
                 rules == {("branch", "main"), ("tag", "v*.*.*")},
-                "release must admit exactly Branch main and Tag v*.*.*",
+                f"{name} must admit exactly Branch main and Tag v*.*.*",
             )
         else:
             require(

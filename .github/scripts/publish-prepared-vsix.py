@@ -298,7 +298,24 @@ def publish(registry, path, version, run=run):
             executable,
             "ovsx must be installed by trusted lockfile-backed setup and available on PATH",
         )
-        run([executable, "publish", str(Path(path).resolve())], env)
+        # ovsx gives an ambient PAT precedence even when trusted publishing is required.
+        env = {key: value for key, value in env.items() if not key.startswith("OVSX_")}
+        require(
+            env.get("ACTIONS_ID_TOKEN_REQUEST_URL")
+            and env.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN"),
+            "Open VSX publication requires GitHub Actions OIDC (id-token: write)",
+        )
+        run(
+            [
+                executable,
+                "--registryUrl",
+                OPEN_VSX_ORIGIN,
+                "publish",
+                "--trusted-publishing",
+                str(Path(path).resolve()),
+            ],
+            env,
+        )
     else:
         executable = shutil.which("vsce")
         require(

@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "d6709e1056fe148b0e406b56d7c01935",
+  "pageSetHash": "c724c553e33579855ec0a0bce7c12800",
   "pages": [
     {
       "slug": "about",
@@ -134,8 +134,8 @@
       "url": "https://datamitsu.com/docs/getting-started/installation/npm.md",
       "title": "npm",
       "description": "Install datamitsu via npm",
-      "bytes": 166,
-      "contentHash": "aaacfe77d696de4eb7c138e88618f28e"
+      "bytes": 465,
+      "contentHash": "d09ff9f65bd980d4685f053926242e26"
     },
     {
       "slug": "getting-started/installation/pypi",

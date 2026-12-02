@@ -6,6 +6,76 @@ from unittest.mock import Mock, patch
 A = runpy.run_path(str(Path(__file__).with_name("admit-release.py")))
 
 
+class NpmEnvironmentTests(unittest.TestCase):
+    def rule(self, pattern):
+        return {
+            "conditions": {"ref_name": {"include": [pattern], "exclude": []}},
+            "rules": [
+                {"type": key}
+                for key in ("creation", "deletion", "non_fast_forward", "update")
+            ],
+        }
+
+    def api(self, environments):
+        api = Mock()
+
+        def get(path):
+            name, *suffix = path.removeprefix("environments/").split("/")
+            if name not in environments:
+                return {}
+            if suffix:
+                policies = environments[name]
+                return {
+                    "branch_policies": [
+                        {"type": kind, "name": value} for kind, value in policies
+                    ],
+                    "total_count": len(policies),
+                }
+            return {
+                "name": name,
+                "deployment_branch_policy": {
+                    "custom_branch_policies": True,
+                    "protected_branches": False,
+                },
+            }
+
+        api.get.side_effect = get
+        return api
+
+    def test_unstable_requires_npm_and_release_on_main_and_stable_tags(self):
+        policy = [("branch", "main"), ("tag", "v*.*.*")]
+        A["check_environments"](
+            self.api({"npm": policy, "release": policy}),
+            "unstable",
+            [self.rule("refs/tags/v*.*.*")],
+        )
+
+    def test_unstable_refuses_missing_npm_environment(self):
+        policy = [("branch", "main"), ("tag", "v*.*.*")]
+        with self.assertRaisesRegex(ValueError, "environment npm is missing"):
+            A["check_environments"](
+                self.api({"release": policy}),
+                "unstable",
+                [self.rule("refs/tags/v*.*.*")],
+            )
+
+    def test_unstable_refuses_npm_branch_or_tag_expansion(self):
+        release = [("branch", "main"), ("tag", "v*.*.*")]
+        for npm in (
+            [("branch", "*"), ("tag", "v*.*.*")],
+            [("branch", "main"), ("tag", "*")],
+        ):
+            with (
+                self.subTest(npm=npm),
+                self.assertRaisesRegex(ValueError, "npm must admit exactly"),
+            ):
+                A["check_environments"](
+                    self.api({"release": release, "npm": npm}),
+                    "unstable",
+                    [self.rule("refs/tags/v*.*.*")],
+                )
+
+
 class ProtectedDeployments(unittest.TestCase):
     def rule(self, pattern):
         return {
