@@ -24,6 +24,25 @@ For CLI changes, see [the CLI test guide](test/cli/README.md) for running the go
 
 For parser changes, use the Rust toolchain pinned in [parsers/rust-toolchain.toml](parsers/rust-toolchain.toml). The [parser fixture guide](internal/parsermanager/testdata/README.md) explains how to rebuild the fixture and parser catalog.
 
+## Recover a partial npm publication
+
+For `preview` or `unstable`, do not rerun a failed Release. A new dispatch uses a new version and refuses to publish over split tags. A package maintainer can finish the **original npm version** without changing CI permissions:
+
+1. Stop other writers, including queued releases, and keep them paused through verification. From the failed canonical `release.yml` run on `main`, record its ID, workflow SHA, attempt `1`, and the `previous`, `target` and `channel` logged by **Recheck npm channel order before publishing**. `previous: null` means the first `preview`. Confirm that `build` and `admit` succeeded. Use the artifact ID and SHA-256 from the original **Upload release bundle** step, not an artifact selected by name alone. Fix the cause of the failed upload before proceeding.
+2. From a trusted release-control checkout, stage that bundle and inspect npm in read-only mode. Set `RUN_ID`, `WORKFLOW_SHA`, `ARTIFACT_ID`, `DIGEST` and `VERSION` from step 1 (`VERSION` is `target`). The checkout must have read access to GitHub Actions. Keep the extracted directory for reconciliation:
+
+   ```bash
+   export RUNNER_TEMP="$(mktemp -d)"
+   GITHUB_REPOSITORY=datamitsu/datamitsu GITHUB_RUN_ID="$RUN_ID" GITHUB_RUN_ATTEMPT=1 GITHUB_SHA="$WORKFLOW_SHA" \
+     pnpm dm runtime run uv-python314 -- -I .github/scripts/stage-release-payloads.py "$ARTIFACT_ID" "$DIGEST" "$VERSION"
+   TARBALLS="$RUNNER_TEMP/release-payload/dist/npm"
+   pnpm dm runtime run uv-python314 -- -I .github/scripts/check-npm-release.py "$TARBALLS" "$VERSION"
+   ```
+
+3. Before any write, check the selected channel on all nine packages with `npm view "$PKG" dist-tags --json --registry=https://registry.npmjs.org`. Inspect `@datamitsu/datamitsu` and its `-darwin`, `-freebsd`, `-linux` and `-win32` variants for `-arm64` and `-x64`. Each pointer must still equal the recorded `previous` or `target`. Stop on an unexpected or newer pointer, a digest mismatch, an unavailable bundle, or an uncertain registry response. Never infer the previous version from a majority vote.
+4. With authorized **interactive npm maintainer credentials**, process the eight platform packages first, the wrapper last. For a `missing` archive, use `npm publish "$TARBALLS/$FILE" --access public --ignore-scripts --tag "$CHANNEL" --registry=https://registry.npmjs.org`, where `CHANNEL` is the recorded `preview` or `unstable`. Do not rebuild or unpublish. If an archive is `present`, its SHA-512 already matches: leave it alone if its tag is correct. Only if its tag still equals the recorded previous value (or confirmed initial absence), use `npm dist-tag add "$PKG@$VERSION" "$CHANNEL" --registry=https://registry.npmjs.org` as the maintainer. Re-read each pointer and exact version after writing; if a response is lost, repeat the read-only checks, not the write. Do not grant the CI publisher `Allow npm dist-tag`.
+5. Before touching the wrapper, confirm all eight platform versions and tags; finally repeat the checks for all nine. Require `missing: []` and every selected channel equal to `target`. While the original artifact is still available (retention: 14 days), allow a **fresh dispatch** on `main`. For a manually completed npm job, admission verifies the original build bundle and all nine registry digests before applying the normal workflow ordering check. The original run remains failed; this procedure does not repair other destinations.
+
 ## Pull requests
 
 Branch from `main`. Keep each pull request focused, describe the behavior change and list the checks you ran. Use signed Conventional Commits and leave the Git hooks enabled.

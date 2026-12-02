@@ -5,7 +5,7 @@ import os
 import sys
 
 COMMON = {"npm", "images", "parser"}
-TAGGED = COMMON | {"github-release", "pypi", "rubygems"}
+TAGGED = COMMON | {"images-dockerhub", "github-release", "pypi", "rubygems"}
 ALL = TAGGED | {"setup-action", "install-manifests", "editor"}
 ROUTES = {
     "verify": set(),

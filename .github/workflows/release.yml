@@ -124,9 +124,14 @@ jobs:
       - admit
       - parser
       - images
-    if: needs.plan.outputs.mode != 'verify'
+      - images-dockerhub
+    if: |
+      !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.admit.result == 'success' &&
+      needs.parser.result == 'success' && needs.images.result == 'success' &&
+      ((contains(fromJSON('["stable","rc"]'), needs.plan.outputs.mode) && needs.images-dockerhub.result == 'success') ||
+      (contains(fromJSON('["unstable","prerelease"]'), needs.plan.outputs.mode) && needs.images-dockerhub.result == 'skipped'))
     runs-on: ubuntu-latest
-    environment: release
+    environment: npm
     permissions:
       contents: read
       actions: read
@@ -134,9 +139,17 @@ jobs:
     steps:
       - *checkout-control
       - *release-payload
-      - &trusted-npm
-        uses: ./.github/actions/release-npm
-      - name: Publish the verified tarballs (no channel move)
+      - uses: ./.github/actions/release-npm
+      - name: Recheck npm channel order before publishing
+        env:
+          MODE: ${{ needs.plan.outputs.mode }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          PREPARATION_RUN_NUMBER: ${{ github.run_number }}
+          PREPARATION_WORKFLOW_ID: ${{ needs.plan.outputs.workflow_id }}
+          PREPARATION_ATTEMPT: ${{ github.run_attempt }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/check-release-channels.py "$MODE" "$VERSION"
+      - name: Publish platform tarballs, then the wrapper, to the final npm channel
         shell: bash
         run: |
           args=(--upload-missing)
@@ -145,29 +158,32 @@ jobs:
         env:
           VERSION: ${{ needs.plan.outputs.version }}
   images:
-    needs:
+    needs: &image-prerequisites
       - plan
       - build
       - admit
     if: needs.plan.outputs.mode != 'verify'
     runs-on: ubuntu-latest
-    environment: ${{ matrix.registry == 'dockerhub' && 'dockerhub' || 'release' }}
+    environment: release
+    env: {REGISTRY: ghcr}
     permissions:
       contents: read
       actions: read
       id-token: write
+      packages: write
     steps:
       - *checkout-control
       - *release-payload
-      - &image-login
+      - &image-login-ghcr
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          registry: ${{ matrix.registry == 'ghcr' && 'ghcr.io' || 'docker.io' }}
-          username: ${{ matrix.registry == 'ghcr' && secrets.GHCR_USERNAME || secrets.DOCKERHUB_USERNAME }}
-          password: ${{ matrix.registry == 'ghcr' && secrets.GHCR_TOKEN || secrets.DOCKERHUB_TOKEN }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
       - &cosign
         uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
-      - name: Publish and sign versioned OCI indexes
+      - &publish-images
+        name: Publish and sign versioned OCI indexes
         shell: bash
         run: |
           out="$RUNNER_TEMP/subjects"
@@ -179,11 +195,27 @@ jobs:
           done < "$out"
         env:
           TAG: ${{ needs.plan.outputs.tag }}
-          REGISTRY: ${{ matrix.registry }}
-    strategy:
-      fail-fast: false
-      matrix:
-        registry: ${{ fromJSON((needs.plan.outputs.mode == 'stable' || needs.plan.outputs.mode == 'rc') && '["ghcr","dockerhub"]' || '["ghcr"]') }}
+  images-dockerhub:
+    needs: *image-prerequisites
+    if: needs.plan.outputs.mode == 'stable' || needs.plan.outputs.mode == 'rc'
+    runs-on: ubuntu-latest
+    environment: dockerhub
+    env: {REGISTRY: dockerhub}
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - *checkout-control
+      - *release-payload
+      - &image-login-dockerhub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - *cosign
+      - *publish-images
   parser:
     needs:
       - plan
@@ -196,6 +228,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
+      packages: write
     steps:
       - *checkout-control
       - *release-payload
@@ -203,8 +236,8 @@ jobs:
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
-          username: ${{ secrets.GHCR_USERNAME }}
-          password: ${{ secrets.GHCR_TOKEN }}
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
       - *cosign
       - name: Publish and sign versioned WASM module
         shell: bash
@@ -229,8 +262,8 @@ jobs:
           VERSION: ${{ needs.plan.outputs.tag }}
           PARSER_VERSION: ${{ needs.plan.outputs.version }}
           UNSTABLE_TAG: ${{ needs.plan.outputs.tag }}
-          GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
-          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
   github-release:
     needs:
       - plan
@@ -238,7 +271,12 @@ jobs:
       - admit
       - parser
       - images
-    if: needs.plan.outputs.mode == 'prerelease' || needs.plan.outputs.mode == 'stable' || needs.plan.outputs.mode == 'rc'
+      - images-dockerhub
+    if: |
+      !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.admit.result == 'success' &&
+      needs.parser.result == 'success' && needs.images.result == 'success' &&
+      ((contains(fromJSON('["stable","rc"]'), needs.plan.outputs.mode) && needs.images-dockerhub.result == 'success') ||
+      (needs.plan.outputs.mode == 'prerelease' && needs.images-dockerhub.result == 'skipped'))
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -476,7 +514,6 @@ jobs:
         env:
           STORE: ${{ matrix.store }}
           VERSION: ${{ needs.plan.outputs.version }}
-          OVSX_PAT: ${{ matrix.store == 'open-vsx' && secrets.OVSX_PAT || '' }}
         run: |
           pnpm --filter './editors/vscode' exec python3 "$GITHUB_WORKSPACE/.github/scripts/publish-prepared-vsix.py" \
             "$STORE" "$RUNNER_TEMP/release-payload/dist/datamitsu-$VERSION.vsix" "$VERSION"
@@ -561,6 +598,7 @@ jobs:
       - admit
       - npm
       - images
+      - images-dockerhub
       - parser
       - github-release
       - pypi
@@ -607,22 +645,25 @@ jobs:
           TAG: ${{ needs.plan.outputs.source_tag }}
           SHA: ${{ needs.plan.outputs.sha }}
   promote-images:
-    needs:
+    needs: &image-promotion-prerequisites
       - plan
       - build
       - admit
       - delivered
     if: "!cancelled() && needs.delivered.result == 'success' && (needs.plan.outputs.mode != 'verify')"
     runs-on: ubuntu-latest
-    environment: ${{ matrix.registry == 'dockerhub' && 'dockerhub' || 'release' }}
+    environment: release
+    env: {REGISTRY: ghcr}
     permissions:
       contents: read
       actions: read
+      packages: write
     steps:
       - *checkout-control
       - *release-payload
-      - *image-login
-      - name: Promote published image digests
+      - *image-login-ghcr
+      - &promote-images
+        name: Promote published image digests
         shell: bash
         run: |
           op=--promote-nonstable
@@ -631,12 +672,19 @@ jobs:
         env:
           TAG: ${{ needs.plan.outputs.tag }}
           MODE: ${{ needs.plan.outputs.mode }}
-          REGISTRY: ${{ matrix.registry }}
           GH_TOKEN: ${{ github.token }}
-    strategy:
-      fail-fast: false
-      matrix:
-        registry: ${{ fromJSON((needs.plan.outputs.mode == 'stable' || needs.plan.outputs.mode == 'rc') && '["ghcr","dockerhub"]' || '["ghcr"]') }}
+  promote-images-dockerhub:
+    needs: *image-promotion-prerequisites
+    if: "!cancelled() && needs.delivered.result == 'success' && (needs.plan.outputs.mode == 'stable' || needs.plan.outputs.mode == 'rc')"
+    runs-on: ubuntu-latest
+    environment: dockerhub
+    env: {REGISTRY: dockerhub}
+    permissions: {contents: read, actions: read}
+    steps:
+      - *checkout-control
+      - *release-payload
+      - *image-login-dockerhub
+      - *promote-images
   promote-parser:
     needs:
       - plan
@@ -649,6 +697,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      packages: write
     steps:
       - *checkout-control
       - *release-payload
@@ -669,39 +718,8 @@ jobs:
           PARSER_VERSION: ${{ needs.plan.outputs.version }}
           UNSTABLE_TAG: ${{ needs.plan.outputs.tag }}
           MODE: ${{ needs.plan.outputs.mode }}
-          GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
-          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
-          GH_TOKEN: ${{ github.token }}
-  promote-npm:
-    needs:
-      - plan
-      - build
-      - admit
-      - delivered
-    if: "!cancelled() && needs.delivered.result == 'success' && (needs.plan.outputs.mode != 'verify')"
-    runs-on: ubuntu-latest
-    environment: release
-    permissions:
-      contents: read
-      actions: read
-      id-token: write
-    steps:
-      - *checkout-control
-      - *release-payload
-      - *trusted-npm
-      - name: Promote all confirmed npm packages
-        shell: bash
-        run: |
-          cd "$RUNNER_TEMP"
-          python3 -I "$GITHUB_WORKSPACE/.github/scripts/check-release-channels.py" "$MODE" "$VERSION"
-          result=$(python3 -I "$GITHUB_WORKSPACE/.github/scripts/promote-npm-unstable.py" "$RUNNER_TEMP/release-payload/dist/npm" "$VERSION")
-          printf 'Npm promotion: %s\n' "$result" >> "$GITHUB_STEP_SUMMARY"
-        env:
-          MODE: ${{ needs.plan.outputs.mode }}
-          PREPARATION_RUN_NUMBER: ${{ github.run_number }}
-          PREPARATION_WORKFLOW_ID: ${{ needs.plan.outputs.workflow_id }}
-          PREPARATION_ATTEMPT: ${{ github.run_attempt }}
-          VERSION: ${{ needs.plan.outputs.version }}
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
   summary:
     if: always()
@@ -711,6 +729,7 @@ jobs:
       - admit
       - npm
       - images
+      - images-dockerhub
       - parser
       - github-release
       - pypi
@@ -721,8 +740,8 @@ jobs:
       - delivered
       - promote-github
       - promote-images
+      - promote-images-dockerhub
       - promote-parser
-      - promote-npm
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -749,11 +768,18 @@ jobs:
               winget='No verified upstream manifest or pull request.'
             fi
           fi
-          if [[ "$MODE" == verify && "$DELIVERED" == success ]]; then
+          promotions_ok=$(jq -r --arg mode "$MODE" '
+            . as $jobs | ["promote-github", "promote-images", "promote-images-dockerhub", "promote-parser"] as $expected |
+            (keys | map(select(startswith("promote-")))) == ($expected | sort) and
+            all($expected[]; . as $name | $jobs[$name].result ==
+              (if $mode == "verify" or ($name == "promote-github" and $mode != "stable") or
+                  ($name == "promote-images-dockerhub" and $mode != "stable" and $mode != "rc")
+               then "skipped" else "success" end))' <<< "$RESULTS")
+          if [[ "$MODE" == verify && "$DELIVERED" == success && "$promotions_ok" == true ]]; then
             echo '**Actual outcome:** Verified locally on the runner; not published.'
             echo '**What to install:** None. Download the run artifact for inspection.'
             echo '**Next safe action:** Choose a publication mode only if delivery is intended.'
-          elif [[ "$MODE" != verify && "$DELIVERED" == success && ( "$MODE" != stable || "$winget" != 'No verified upstream manifest or pull request.' ) ]] && jq -e --arg mode "$MODE" 'to_entries|map(select(.key|startswith("promote-")))|all(.[]; .value.result == (if .key == "promote-github" and $mode != "stable" then "skipped" else "success" end))' <<< "$RESULTS" >/dev/null; then
+          elif [[ "$MODE" != verify && "$DELIVERED" == success && "$promotions_ok" == true && ( "$MODE" != stable || "$winget" != 'No verified upstream manifest or pull request.' ) ]]; then
             echo '**Actual outcome:** Required workflow steps completed. See destination results for registry checks and channel decisions.'
             printf '**What to install:** npm install @datamitsu/datamitsu@%s\n' "$VERSION"
             printf '**Next safe action:** %s\n' "$next"

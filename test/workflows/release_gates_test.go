@@ -178,7 +178,7 @@ esac`)
 }
 
 func resultMap(mode string) map[string]map[string]string {
-	all := []string{"npm", "images", "parser", "github-release", "pypi", "rubygems", "setup-action", "install-manifests", "editor"}
+	all := []string{"npm", "images", "images-dockerhub", "parser", "github-release", "pypi", "rubygems", "setup-action", "install-manifests", "editor"}
 	results := make(map[string]map[string]string, len(all)+3)
 	for _, name := range all {
 		results[name] = map[string]string{"result": "skipped"}
@@ -188,7 +188,7 @@ func resultMap(mode string) map[string]map[string]string {
 	selected := map[string][]string{
 		"verify": {}, "unstable": {"npm", "images", "parser"},
 		"prerelease": {"npm", "images", "parser", "github-release"},
-		"rc":         {"npm", "images", "parser", "github-release", "pypi", "rubygems"},
+		"rc":         {"npm", "images", "images-dockerhub", "parser", "github-release", "pypi", "rubygems"},
 		"stable":     all,
 	}[mode]
 	for _, name := range selected {
@@ -218,6 +218,10 @@ func TestReleaseResultFailsClosedForMissingFailedExtraAndUnexpectedVerifyWriter(
 		{"extra writer", "unstable", "setup-action", "success"},
 		{"unexpected verify writer", "verify", "images", "success"},
 		{"admission unexpectedly skipped", "unstable", "admit", "skipped"},
+		{"failed Docker Hub RC", "rc", "images-dockerhub", "failure"},
+		{"skipped Docker Hub stable", "stable", "images-dockerhub", "skipped"},
+		{"missing Docker Hub result", "rc", "images-dockerhub", "missing"},
+		{"unexpected Docker Hub preview", "prerelease", "images-dockerhub", "success"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			results := resultMap(tc.mode)

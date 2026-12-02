@@ -1,5 +1,5 @@
 # cspell:ignore USERCONFIG GLOBALCONFIG
-description: Use a pinned npm CLI and empty user/global configs for publish and dist-tag.
+description: Use a pinned npm CLI and empty user/global configs for trusted publishing.
 name: Set up npm for OIDC
 runs:
   steps:
