@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.client import IncompleteRead
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
 REGISTRY = "https://registry.npmjs.org"
@@ -22,6 +22,7 @@ WRAPPER_ARCHIVE = "datamitsu.tgz"
 PACKAGE_WAIT = 60 * 60
 JOB_BUDGET = 5 * 60 * 60
 PROVENANCE_VERIFY_LOCK = threading.Lock()
+NPM_OUTPUT_LOCK = threading.Lock()
 NUMBER = r"(?:0|[1-9][0-9]*)"
 TAGGED_VERSION = re.compile(rf"{NUMBER}\.{NUMBER}\.{NUMBER}(?:-rc\.({NUMBER}))?")
 MANUAL_VERSION = re.compile(
@@ -387,6 +388,9 @@ def _validate_provenance_request(mode, context, npm_cli_root):
             "split npm provenance requires workflow_dispatch with a distinct product SHA"
         )
     if mode == "split":
+        for key in ("repositoryId", "repositoryOwnerId"):
+            if not re.fullmatch(r"[1-9][0-9]*", context.get(key, "")):
+                raise ValueError(f"invalid provenance {key}")
         inputs = context.get("workflowInputs")
         if not isinstance(inputs, dict) or set(inputs) != {"mode", "product_ref"}:
             raise ValueError(
@@ -403,6 +407,50 @@ def _validate_provenance_request(mode, context, npm_cli_root):
             )
     if not npm_cli_root:
         raise ValueError("npm publication requires the pinned npm distribution root")
+
+
+def _npm_output_text(value):
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value if isinstance(value, str) else ""
+
+
+def _definitive_npm_rejection(stdout, package, registry):
+    try:
+        payload = json.loads(_npm_output_text(stdout))
+    except (json.JSONDecodeError, TypeError):
+        return None
+    error = payload.get("error") if isinstance(payload, dict) else None
+    if (
+        not isinstance(error, dict)
+        or error.get("code") != "E422"
+        or not isinstance(error.get("summary"), str)
+    ):
+        return None
+    summary = error["summary"].splitlines()
+    if not summary:
+        return None
+    summary = summary[0]
+    match = re.fullmatch(
+        r"422 Unprocessable Entity - PUT (\S+)(?: - [^\r\n]*)?",
+        summary,
+    )
+    if match is None:
+        return None
+    try:
+        target = urlsplit(match.group(1))
+        expected = urlsplit(registry)
+    except ValueError:
+        return None
+    if (
+        target.scheme != expected.scheme
+        or target.netloc.lower() != expected.netloc.lower()
+        or target.query
+        or target.fragment
+        or unquote(target.path) != f"/{package}"
+    ):
+        return None
+    return summary
 
 
 def upload_missing(
@@ -479,6 +527,7 @@ def upload_missing(
                 "--access",
                 "public",
                 "--ignore-scripts",
+                "--json",
             ]
             if provenance_mode == "automatic":
                 command.append("--provenance")
@@ -499,10 +548,33 @@ def upload_missing(
                     }
                 )
                 try:
-                    run(command, cwd=cwd, check=True, env=publish_env)
+                    run(
+                        command,
+                        cwd=cwd,
+                        check=True,
+                        env=publish_env,
+                        stdout=subprocess.PIPE,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                    )
                 except subprocess.CalledProcessError as error:
+                    stdout = _npm_output_text(error.stdout)
+                    summary = _definitive_npm_rejection(
+                        stdout, package_for(filename), REGISTRY
+                    )
+                    if summary is not None:
+                        message = (
+                            f"npm publish rejected {package_for(filename)}@{version} "
+                            f"with E422: {summary}"
+                        )
+                        with NPM_OUTPUT_LOCK:
+                            print(message, file=sys.stderr, flush=True)
+                        raise ValueError(message) from error
                     print(
-                        f"npm publish exited {error.returncode}; checking the registry without resubmitting",
+                        f"npm publish exited {error.returncode} for "
+                        f"{package_for(filename)}@{version}; checking the registry "
+                        "without resubmitting",
                         file=sys.stderr,
                         flush=True,
                     )
@@ -617,6 +689,8 @@ def _parser():
     parser.add_argument("--run-attempt")
     parser.add_argument("--runner-environment")
     parser.add_argument("--server-url", default="https://github.com")
+    parser.add_argument("--repository-id")
+    parser.add_argument("--repository-owner-id")
     parser.add_argument("--npm-cli-root", type=Path)
     return parser
 
@@ -634,6 +708,8 @@ if __name__ == "__main__":
             )
             context = {
                 "repository": "datamitsu/datamitsu",
+                "repositoryId": args.repository_id,
+                "repositoryOwnerId": args.repository_owner_id,
                 "serverUrl": args.server_url,
                 "productRef": args.product_ref,
                 "productSha": args.product_sha,

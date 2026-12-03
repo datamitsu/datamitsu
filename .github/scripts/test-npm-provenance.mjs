@@ -17,6 +17,8 @@ const context = {
   productRef: "refs/heads/feature/product",
   productSha: "b".repeat(40),
   repository: "datamitsu/datamitsu",
+  repositoryId: "1208393154",
+  repositoryOwnerId: "249633469",
   runAttempt: "1",
   runId: "12345",
   runnerEnvironment: "github-hosted",
@@ -64,14 +66,19 @@ test("split SLSA provenance binds supported inputs and both full source commits"
       repository: `https://github.com/${context.repository}`,
     },
   });
+  assert.deepEqual(definition.internalParameters.github, {
+    event_name: context.eventName,
+    repository_id: context.repositoryId,
+    repository_owner_id: context.repositoryOwnerId,
+  });
   assert.deepEqual(definition.resolvedDependencies, [
-    {
-      digest: { gitCommit: context.productSha },
-      uri: `git+https://github.com/${context.repository}@${context.productRef}`,
-    },
     {
       digest: { gitCommit: context.workflowSha },
       uri: `git+https://github.com/${context.repository}@${context.controlRef}`,
+    },
+    {
+      digest: { gitCommit: context.productSha },
+      uri: `git+https://github.com/${context.repository}@${context.productRef}`,
     },
   ]);
   assert.equal(
@@ -81,7 +88,43 @@ test("split SLSA provenance binds supported inputs and both full source commits"
   assert.equal(validateStatement(statement, expected()), true);
 });
 
-test("automatic provenance is only valid when product and workflow SHAs match", () => {
+test("split statement matches the incident sources and native npm GitHub fields", () => {
+  const incidentContext = {
+    ...context,
+    productRef: "refs/heads/feat/config-stringify-options",
+    productSha: "08330009d7d497d44a0b22ec6c14bfce99deaa45",
+    runId: "47167539046",
+    workflowInputs: { mode: "unstable", product_ref: "feat/config-stringify-options" },
+    workflowSha: "528d1949aa366ccff46d7965eed28d86def0f571",
+  };
+  const statement = createSplitStatement({ ...packageInfo, context: incidentContext });
+  const definition = statement.predicate.buildDefinition;
+  assert.deepEqual(definition.internalParameters.github, {
+    event_name: "workflow_dispatch",
+    repository_id: "1208393154",
+    repository_owner_id: "249633469",
+  });
+  assert.deepEqual(definition.resolvedDependencies, [
+    {
+      digest: { gitCommit: incidentContext.workflowSha },
+      uri: "git+https://github.com/datamitsu/datamitsu@refs/heads/main",
+    },
+    {
+      digest: { gitCommit: incidentContext.productSha },
+      uri: "git+https://github.com/datamitsu/datamitsu@refs/heads/feat/config-stringify-options",
+    },
+  ]);
+  assert.equal(
+    validateStatement(statement, {
+      ...packageInfo,
+      context: incidentContext,
+      mode: "split",
+    }),
+    true,
+  );
+});
+
+test("automatic provenance matches npm CLI's native GitHub workflow statement shape", () => {
   const automaticContext = {
     ...context,
     mode: "automatic",
@@ -89,6 +132,7 @@ test("automatic provenance is only valid when product and workflow SHAs match", 
     productSha: context.workflowSha,
     workflowInputs: { mode: "unstable", product_ref: "main" },
   };
+  // Mirrors the workflow/v1 statement emitted by pinned npm CLI 12.2.3.
   const statement = {
     _type: "https://in-toto.io/Statement/v1",
     predicate: {
@@ -102,7 +146,13 @@ test("automatic provenance is only valid when product and workflow SHAs match", 
             repository: `${automaticContext.serverUrl}/${automaticContext.repository}`,
           },
         },
-        internalParameters: { github: { event_name: automaticContext.eventName } },
+        internalParameters: {
+          github: {
+            event_name: automaticContext.eventName,
+            repository_id: automaticContext.repositoryId,
+            repository_owner_id: automaticContext.repositoryOwnerId,
+          },
+        },
         resolvedDependencies: [
           {
             digest: { gitCommit: automaticContext.workflowSha },
@@ -125,6 +175,22 @@ test("automatic provenance is only valid when product and workflow SHAs match", 
       },
     ],
   };
+  assert.deepEqual(statement.predicate.buildDefinition.internalParameters.github, {
+    event_name: automaticContext.eventName,
+    repository_id: automaticContext.repositoryId,
+    repository_owner_id: automaticContext.repositoryOwnerId,
+  });
+  const historicStatement = structuredClone(statement);
+  delete historicStatement.predicate.buildDefinition.internalParameters.github.repository_id;
+  delete historicStatement.predicate.buildDefinition.internalParameters.github.repository_owner_id;
+  assert.equal(
+    validateStatement(historicStatement, {
+      ...packageInfo,
+      context: automaticContext,
+      mode: "automatic",
+    }),
+    true,
+  );
   assert.equal(
     validateStatement(statement, {
       ...packageInfo,
@@ -223,35 +289,44 @@ test("rejects changed or ambiguous source dependencies", () => {
   const valid = statementFor();
 
   const wrongProductRef = structuredClone(valid);
-  wrongProductRef.predicate.buildDefinition.resolvedDependencies[0].uri = `git+https://github.com/${context.repository}@refs/heads/other`;
+  wrongProductRef.predicate.buildDefinition.resolvedDependencies[1].uri = `git+https://github.com/${context.repository}@refs/heads/other`;
   assert.throws(() => validateStatement(wrongProductRef, expected()), /resolved product commit/);
 
   const wrongProductSha = structuredClone(valid);
-  wrongProductSha.predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = "d".repeat(
+  wrongProductSha.predicate.buildDefinition.resolvedDependencies[1].digest.gitCommit = "d".repeat(
     40,
   );
   assert.throws(() => validateStatement(wrongProductSha, expected()), /resolved product commit/);
 
   const wrongControlSha = structuredClone(valid);
-  wrongControlSha.predicate.buildDefinition.resolvedDependencies[1].digest.gitCommit = "d".repeat(
+  wrongControlSha.predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = "d".repeat(
     40,
   );
   assert.throws(
     () => validateStatement(wrongControlSha, expected()),
     /trusted workflow source SHA/,
   );
+  const swappedDependencies = structuredClone(valid);
+  swappedDependencies.predicate.buildDefinition.resolvedDependencies.reverse();
+  assert.throws(
+    () => validateStatement(swappedDependencies, expected()),
+    /workflow source before the product source/,
+  );
 
   const extraDependency = structuredClone(valid);
   extraDependency.predicate.buildDefinition.resolvedDependencies.push(
     structuredClone(extraDependency.predicate.buildDefinition.resolvedDependencies[0]),
   );
-  assert.throws(() => validateStatement(extraDependency, expected()), /only product and control/);
+  assert.throws(
+    () => validateStatement(extraDependency, expected()),
+    /workflow source before the product source/,
+  );
 
   const unknownDependencyField = structuredClone(valid);
   unknownDependencyField.predicate.buildDefinition.resolvedDependencies[0].name = "ambiguous";
   assert.throws(
     () => validateStatement(unknownDependencyField, expected()),
-    /only product and control/,
+    /workflow source before the product source/,
   );
 });
 
@@ -264,6 +339,28 @@ test("rejects wrong trusted workflow identity and event", () => {
   const wrongEvent = structuredClone(valid);
   wrongEvent.predicate.buildDefinition.internalParameters.github.event_name = "pull_request";
   assert.throws(() => validateStatement(wrongEvent, expected()), /event/);
+  const wrongRepositoryId = structuredClone(valid);
+  wrongRepositoryId.predicate.buildDefinition.internalParameters.github.repository_id = "1";
+  assert.throws(
+    () => validateStatement(wrongRepositoryId, expected()),
+    /repository IDs do not match/,
+  );
+
+  const missingOwnerId = structuredClone(valid);
+  delete missingOwnerId.predicate.buildDefinition.internalParameters.github.repository_owner_id;
+  assert.throws(() => validateStatement(missingOwnerId, expected()), /GitHub context fields/);
+  const missingRepositoryId = structuredClone(valid);
+  delete missingRepositoryId.predicate.buildDefinition.internalParameters.github.repository_id;
+  assert.throws(() => validateStatement(missingRepositoryId, expected()), /GitHub context fields/);
+
+  const wrongOwnerId = structuredClone(valid);
+  wrongOwnerId.predicate.buildDefinition.internalParameters.github.repository_owner_id = "1";
+  assert.throws(() => validateStatement(wrongOwnerId, expected()), /repository IDs do not match/);
+
+  assert.throws(
+    () => statementFor({ context: { repositoryOwnerId: "0" } }),
+    /invalid GitHub repository owner ID/,
+  );
 
   assert.throws(
     () => statementFor({ context: { workflowSha: "not-a-sha" } }),

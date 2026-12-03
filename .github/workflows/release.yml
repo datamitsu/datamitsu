@@ -155,6 +155,8 @@ jobs:
         env:
           CONTROL_REF: ${{ github.ref }}
           CONTROL_SHA: ${{ github.workflow_sha }}
+          GITHUB_REPOSITORY_ID: ${{ github.repository_id }}
+          GITHUB_REPOSITORY_OWNER_ID: ${{ github.repository_owner_id }}
           EVENT_NAME: ${{ github.event_name }}
           WORKFLOW_INPUT_MODE: ${{ github.event.inputs.mode }}
           WORKFLOW_INPUT_PRODUCT_REF: ${{ github.event.inputs.product_ref }}
@@ -178,6 +180,7 @@ jobs:
             --product-ref "$PRODUCT_REF" --product-sha "$PRODUCT_SHA" \
             --control-ref "$CONTROL_REF" --workflow-ref "$WORKFLOW_REF" --workflow-sha "$CONTROL_SHA" \
             --event-name "$EVENT_NAME" --run-id "$RUN_ID" \
+            --repository-id "$GITHUB_REPOSITORY_ID" --repository-owner-id "$GITHUB_REPOSITORY_OWNER_ID" \
             --workflow-input-mode "$WORKFLOW_INPUT_MODE" \
             --workflow-input-product-ref "$WORKFLOW_INPUT_PRODUCT_REF" --run-attempt "$RUN_ATTEMPT" \
             --runner-environment "$RUNNER_ENVIRONMENT" --server-url "$SERVER_URL" \

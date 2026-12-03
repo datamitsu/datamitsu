@@ -29,6 +29,15 @@ For parser changes, use the Rust toolchain pinned in [parsers/rust-toolchain.tom
 Do not rerun a failed `unstable` release. Start a **new dispatch** on `main`. For each npm package, admission accepts the exact legacy cutover version or requires an older run of the same workflow. If tags differ, it checks the version and SHA-512 of each non-cutover package against that run's original build bundle. It does not publish missing archives from the old version or move their tags. Missing, expired or conflicting evidence blocks publication. `preview` still requires consistent tags.
 
 The publisher confirms the entire nine-archive inventory before writing. It publishes the eight platform archives concurrently, each in its own pinned npm process and temporary working directory for a fresh trusted-publishing OIDC exchange. It waits for every platform publication and its exact-version bytes, downloadable tarball and channel reads to settle; any failure names the affected archive(s) and prevents wrapper publication. Only after all eight are confirmed does it publish the wrapper. After submission, the publisher retries **public reads**, never the upload. It waits up to one hour per package (five hours total across the publisher) for exact version metadata, a downloadable tarball matching the prepared bytes, and the intended channel. A timeout means _unconfirmed_, not _rejected_. A `404` in the checks below is not permission to resend an archive already submitted: wait for npm processing and CDN propagation, or obtain confirmation from npm that the submission was rejected. Do not repair a tag while propagation is pending.
+
+The publisher invokes npm with `--json` and captures stdout for rejection
+classification; npm stderr remains streamed. An `error.code` of `E422` plus a
+first summary line confirming `422 Unprocessable Entity - PUT` to the exact
+package at the selected registry is definitive. The publisher logs it
+immediately, skips read-back for that package, waits for the other platform
+workers to settle, and never publishes the wrapper. Other nonzero outcomes stay
+ambiguous and use the existing read-only reconciliation without resubmitting.
+
 Every package published for a new release must have public SLSA v1 provenance. When the resolved
 product SHA matches the trusted workflow SHA, the pinned npm CLI generates provenance directly;
 this keeps the same-SHA and tagged release paths on npm's native provenance. When a dispatch selects
@@ -37,6 +46,8 @@ workflow/v1 build type](https://github.com/slsa-framework/github-actions-buildty
 Its external parameters contain only `workflow` and `inputs`; `inputs` records the raw `mode` and
 `product_ref` from `github.event.inputs`. The product and control commits remain separate resolved
 dependencies, each bound to its full ref and SHA. Unknown external or input fields are rejected.
+The `internalParameters.github` object carries the numeric `repository_id` and `repository_owner_id` from the trusted GitHub context, matching npm CLI 12.2.3's native workflow provenance. Split dependencies place the control workflow source first and the selected product source second, as expected by the registry verifier.
+The split verifier requires both IDs. Automatic same-SHA verification continues to accept previously valid native statements that predate these optional internal parameters.
 Registry read-back verifies the signed subject, tarball SHA-512, source, workflow and run for all
 nine packages before the wrapper is accepted. Previously published versions remain immutable and
 are not republished to add provenance.
