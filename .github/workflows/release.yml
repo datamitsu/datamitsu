@@ -33,6 +33,7 @@ jobs:
     outputs:
       mode: ${{ steps.route.outputs.mode }}
       sha: ${{ steps.route.outputs.sha }}
+      source_ref: ${{ steps.route.outputs.source_ref }}
       version: ${{ steps.route.outputs.version }}
       tag: ${{ steps.route.outputs.tag }}
       source_tag: ${{ steps.route.outputs.source_tag }}
@@ -151,12 +152,32 @@ jobs:
         run: python3 -I .github/scripts/check-release-channels.py "$MODE" "$VERSION"
       - name: Publish platform tarballs, then the wrapper, to the final npm channel
         shell: bash
-        run: |
-          args=(--upload-missing)
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then args+=(--trusted-tag-workflow); fi
-          python3 -I .github/scripts/check-npm-release.py "$RUNNER_TEMP/release-payload/dist/npm" "$VERSION" "${args[@]}"
         env:
+          CONTROL_REF: ${{ github.ref }}
+          CONTROL_SHA: ${{ github.workflow_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          PRODUCT_REF: ${{ needs.plan.outputs.source_ref }}
+          PRODUCT_SHA: ${{ needs.plan.outputs.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          SERVER_URL: ${{ github.server_url }}
           VERSION: ${{ needs.plan.outputs.version }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: |
+          npm_dist="$RUNNER_TEMP/release-payload/dist/npm"
+          args=(--upload-missing)
+          if [[ "$PRODUCT_SHA" == "$CONTROL_SHA" ]]; then
+            args+=(--automatic-provenance)
+          else
+            args+=(--split-provenance)
+          fi
+          python3 -I .github/scripts/check-npm-release.py "$npm_dist" "$VERSION" "${args[@]}" \
+            --product-ref "$PRODUCT_REF" --product-sha "$PRODUCT_SHA" \
+            --control-ref "$CONTROL_REF" --workflow-ref "$WORKFLOW_REF" --workflow-sha "$CONTROL_SHA" \
+            --event-name "$EVENT_NAME" --run-id "$RUN_ID" --run-attempt "$RUN_ATTEMPT" \
+            --runner-environment "$RUNNER_ENVIRONMENT" --server-url "$SERVER_URL" \
+            --npm-cli-root "$NPM_RELEASE_CLI_ROOT"
   images:
     needs: &image-prerequisites
       - plan

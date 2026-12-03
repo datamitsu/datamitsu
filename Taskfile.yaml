@@ -243,6 +243,6 @@ tasks:
   test:release:publishers:
     cmds:
       - for script in .github/scripts/test*.py; do python3 "$script" || exit 1; done
-      - node --test .github/scripts/test-push-parsers-oci.mjs
+      - node --test .github/scripts/test-push-parsers-oci.mjs .github/scripts/test-npm-provenance.mjs
     desc: Test publisher and package contracts without repeating the Go suite
 version: "3"
