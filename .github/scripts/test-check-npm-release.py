@@ -5,6 +5,7 @@ import json
 import runpy
 import subprocess
 import tempfile
+import threading
 import unittest
 from email.message import Message
 from pathlib import Path
@@ -111,10 +112,9 @@ class NpmPublishTests(unittest.TestCase):
             tags[f"@datamitsu/{Path(filename).stem}"] = {"preview": self.version}
 
         result = PUBLISH["upload_missing"](self.directory, self.version, fetch, run)
-        self.assertEqual(
-            [Path(argv[2]).name for argv in commands], PUBLISH["archive_names"]()
-        )
-        self.assertEqual(Path(commands[-1][2]).name, "datamitsu.tgz")
+        submitted = [Path(argv[2]).name for argv in commands]
+        self.assertEqual(set(submitted[:-1]), set(PUBLISH["archive_names"]()[:-1]))
+        self.assertEqual(submitted[-1], "datamitsu.tgz")
         self.assertEqual(result["verified"], PUBLISH["archive_names"]())
         for argv in commands:
             self.assertEqual(argv[argv.index("--tag") + 1], "preview")
@@ -135,10 +135,11 @@ class NpmPublishTests(unittest.TestCase):
 
         with (
             patch.dict(PUBLISH["upload_missing"].__globals__, PACKAGE_WAIT=6),
-            self.assertRaisesRegex(TimeoutError, "publication is unconfirmed"),
+            self.assertRaises((TimeoutError, ValueError)) as caught,
         ):
             PUBLISH["upload_missing"](self.directory, self.version, fetch, run)
-        self.assertEqual(len(commands), 1)
+        self.assertIn("datamitsu-darwin-arm64.tgz", str(caught.exception))
+        self.assertNotIn("datamitsu.tgz", [Path(argv[2]).name for argv in commands])
 
     def test_platform_bytes_without_final_tag_stop_before_wrapper(self):
         published, commands = set(), []
@@ -150,10 +151,11 @@ class NpmPublishTests(unittest.TestCase):
 
         with (
             patch.dict(PUBLISH["upload_missing"].__globals__, PACKAGE_WAIT=6),
-            self.assertRaisesRegex(TimeoutError, "on preview"),
+            self.assertRaisesRegex(ValueError, "on preview"),
         ):
             PUBLISH["upload_missing"](self.directory, self.version, fetch, run)
-        self.assertEqual(commands, [PUBLISH["archive_names"]()[0]])
+        self.assertNotIn("datamitsu.tgz", commands)
+        self.assertEqual(set(commands), set(PUBLISH["archive_names"]()[:-1]))
 
     def test_existing_wrong_tag_fails_without_publish(self):
         published = set(PUBLISH["archive_names"]())
@@ -194,8 +196,6 @@ class NpmPublishTests(unittest.TestCase):
 
         def submit(cmd, **_kwargs):
             filename = Path(cmd[2]).name
-            if submitted:
-                self.assertGreaterEqual(self.seconds, 1860)
             submitted.append(filename)
             published.add(filename)
             tags[PUBLISH["package_for"](filename)] = {"preview": self.version}
@@ -205,7 +205,8 @@ class NpmPublishTests(unittest.TestCase):
         result = PUBLISH["upload_missing"](
             self.directory, self.version, delayed, submit
         )
-        self.assertEqual(submitted, names)
+        self.assertEqual(set(submitted[:-1]), set(names[:-1]))
+        self.assertEqual(submitted[-1], "datamitsu.tgz")
         self.assertEqual(result["verified"], names)
 
     def test_conflicting_cdn_bytes_or_forbidden_read_stops_immediately(self):
@@ -229,14 +230,48 @@ class NpmPublishTests(unittest.TestCase):
                     published.add(filename)
                     tags[PUBLISH["package_for"](filename)] = {"preview": self.version}
 
-                with self.assertRaises(
-                    HTTPError if fault == "forbidden" else ValueError
-                ):
+                with self.assertRaises(ValueError):
                     PUBLISH["upload_missing"](
                         self.directory, self.version, fetch, submit
                     )
                 self.assertEqual(self.seconds, 0)
-                self.assertEqual(submitted, [PUBLISH["archive_names"]()[0]])
+                self.assertNotIn("datamitsu.tgz", submitted)
+                self.assertEqual(set(submitted), set(PUBLISH["archive_names"]()[:-1]))
+
+    def test_platform_publications_overlap_and_wrapper_waits_for_all(self):
+        names = PUBLISH["archive_names"]()
+        published, tags, submitted = set(), {}, []
+        fetch, _ = self.fetcher(published, tags)
+        barrier = threading.Barrier(8)
+        lock = threading.Lock()
+        platform_confirmed = set()
+
+        def run(argv, **_kwargs):
+            filename = Path(argv[2]).name
+            if filename == "datamitsu.tgz":
+                self.assertEqual(platform_confirmed, set(names[:-1]))
+            with lock:
+                submitted.append(filename)
+            if filename != "datamitsu.tgz":
+                barrier.wait(timeout=5)
+            published.add(filename)
+            tags[PUBLISH["package_for"](filename)] = {"preview": self.version}
+
+        original_wait_visible = PUBLISH["upload_missing"].__globals__["wait_visible"]
+
+        def wait_visible(archive, *args, **kwargs):
+            original_wait_visible(archive, *args, **kwargs)
+            if archive.name != "datamitsu.tgz":
+                with lock:
+                    platform_confirmed.add(archive.name)
+
+        with patch.dict(
+            PUBLISH["upload_missing"].__globals__, wait_visible=wait_visible
+        ):
+            result = PUBLISH["upload_missing"](self.directory, self.version, fetch, run)
+        self.assertEqual(set(submitted[:-1]), set(names[:-1]))
+        self.assertEqual(submitted[-1], "datamitsu.tgz")
+        self.assertEqual(result["verified"], names)
 
     def test_ambiguous_dist_tag_response_fails_closed(self):
         with self.assertRaises(ValueError):

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.client import IncompleteRead
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -15,6 +16,7 @@ from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, build_opener
 
 REGISTRY = "https://registry.npmjs.org"
+WRAPPER_ARCHIVE = "datamitsu.tgz"
 PACKAGE_WAIT = 60 * 60
 JOB_BUDGET = 5 * 60 * 60
 NUMBER = r"(?:0|[1-9][0-9]*)"
@@ -58,7 +60,7 @@ def archive_names():
         f"datamitsu-{platform}-{arch}.tgz"
         for platform in ("darwin", "freebsd", "linux", "win32")
         for arch in ("arm64", "x64")
-    ] + ["datamitsu.tgz"]
+    ] + [WRAPPER_ARCHIVE]
 
 
 def archive_inventory(directory):
@@ -213,52 +215,55 @@ def upload_missing(
 ):
     channel = channel_for_version(version)
     directory = Path(directory)
+    supplied_fetch = fetch
     fetch = fetch or build_opener(RejectRedirect()).open
     archives = archive_inventory(directory)
     job_deadline = time.monotonic() + JOB_BUDGET
     before = reconcile_inventory(archives, version, fetch)
+    platform_archives = {
+        name: digest for name, digest in archives.items() if name != WRAPPER_ARCHIVE
+    }
 
-    def confirm(filename):
+    def confirm(filename, package_fetch):
         wait_visible(
             directory / filename,
             version,
             channel,
             archives[filename],
-            fetch,
+            package_fetch,
             min(job_deadline, time.monotonic() + PACKAGE_WAIT),
         )
 
     for filename in before["present"]:
-        confirm(filename)
-    with tempfile.TemporaryDirectory() as cwd:
-        for filename in before["missing"]:
-            if time.monotonic() >= job_deadline:
-                raise TimeoutError(
-                    f"npm publication budget exhausted before submitting {filename}"
-                )
-            command = [
-                "npm",
-                "publish",
-                str((directory / filename).resolve()),
-                "--fetch-retries=0",
-                "--registry",
-                REGISTRY,
-                "--tag",
-                channel,
-                "--access",
-                "public",
-                "--ignore-scripts",
-            ]
-            command.append(
-                "--provenance"
-                if provenance and channel in {"latest", "next"}
-                else "--provenance=false"
+        confirm(filename, fetch)
+
+    def publish(filename, package_fetch):
+        if time.monotonic() >= job_deadline:
+            raise TimeoutError(
+                f"npm publication budget exhausted before submitting {filename}"
             )
-            print(
-                f"Submitting {package_for(filename)}@{version} once",
-                file=sys.stderr,
-                flush=True,
-            )
+        command = [
+            "npm",
+            "publish",
+            str((directory / filename).resolve()),
+            "--fetch-retries=0",
+            "--registry",
+            REGISTRY,
+            "--tag",
+            channel,
+            "--access",
+            "public",
+            "--ignore-scripts",
+            "--provenance"
+            if provenance and channel in {"latest", "next"}
+            else "--provenance=false",
+        ]
+        print(
+            f"Submitting {package_for(filename)}@{version} once",
+            file=sys.stderr,
+            flush=True,
+        )
+        with tempfile.TemporaryDirectory() as cwd:
             try:
                 run(command, cwd=cwd, check=True)
             except subprocess.CalledProcessError as error:
@@ -268,7 +273,47 @@ def upload_missing(
                     file=sys.stderr,
                     flush=True,
                 )
-            confirm(filename)
+        confirm(filename, package_fetch)
+
+    failures = []
+    platform_missing = [name for name in before["missing"] if name in platform_archives]
+    with ThreadPoolExecutor(max_workers=len(platform_archives)) as executor:
+        futures = {
+            executor.submit(
+                publish,
+                filename,
+                supplied_fetch or build_opener(RejectRedirect()).open,
+            ): filename
+            for filename in platform_missing
+        }
+        for future in as_completed(futures):
+            filename = futures[future]
+            try:
+                future.result()
+            except (
+                OSError,
+                ValueError,
+                TypeError,
+                AttributeError,
+                subprocess.SubprocessError,
+            ) as error:
+                error.add_note(f"npm package archive: {filename}")
+                failures.append((filename, error))
+    if failures:
+        if len(failures) == 1:
+            filename, error = failures[0]
+            raise ValueError(f"npm package {filename} failed: {error}") from error
+        raise ValueError(
+            "platform npm publication failed: "
+            + "; ".join(f"{name}: {error}" for name, error in sorted(failures))
+        ) from failures[0][1]
+
+    wrapper = WRAPPER_ARCHIVE
+    if wrapper in before["missing"]:
+        publish(
+            wrapper,
+            supplied_fetch or build_opener(RejectRedirect()).open,
+        )
     for filename in archives:
         package = package_for(filename)
         wait_read(
