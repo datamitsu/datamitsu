@@ -281,7 +281,29 @@ class ChannelTest(unittest.TestCase):
             patch.dict(npm["upload_missing"].__globals__, PACKAGE_WAIT=1),
             self.assertRaisesRegex(ValueError, "publication is unconfirmed"),
         ):
-            npm["upload_missing"](directory, version, fetch, publish_only_first)
+            npm["upload_missing"](
+                directory,
+                version,
+                fetch,
+                publish_only_first,
+                provenance_mode="automatic",
+                provenance_context={
+                    "repository": "datamitsu/datamitsu",
+                    "serverUrl": "https://github.com",
+                    "productRef": "refs/heads/main",
+                    "productSha": "a" * 40,
+                    "controlRef": "refs/heads/main",
+                    "workflowRef": "datamitsu/datamitsu/.github/workflows/release.yml@refs/heads/main",
+                    "workflowSha": "a" * 40,
+                    "workflowPath": ".github/workflows/release.yml",
+                    "eventName": "workflow_dispatch",
+                    "runId": "12345678901",
+                    "runAttempt": "1",
+                    "runnerEnvironment": "github-hosted",
+                },
+                npm_cli_root=directory,
+                provenance_checker=lambda *_args: True,
+            )
         self.assertEqual(set(versions), {(npm["package_for"](names[0]), version)})
         with (
             patch.dict("os.environ", env),

@@ -21,6 +21,7 @@ def plan(env):
     sha = env["GITHUB_SHA"]
     ref = env["GITHUB_REF"]
     product = env.get("PRODUCT_REF", "")
+    source_ref = ref
     if (
         repo != "datamitsu/datamitsu"
         or env["DEFAULT_BRANCH"] != "main"
@@ -48,6 +49,7 @@ def plan(env):
             )
             if not re.fullmatch("[0-9a-f]{40}", sha):
                 raise ValueError("Cannot resolve product branch")
+            source_ref = branch
         kind = "unstable" if mode == "unstable" else "preview"
         stamp = datetime.now(UTC).strftime("%Y%m%d%H%M")
         run = env["GITHUB_RUN_ID"]
@@ -88,6 +90,7 @@ def plan(env):
     return {
         "mode": mode,
         "sha": sha,
+        "source_ref": source_ref,
         "version": version,
         "tag": tag,
         "source_tag": source_tag,

@@ -29,8 +29,19 @@ For parser changes, use the Rust toolchain pinned in [parsers/rust-toolchain.tom
 Do not rerun a failed `unstable` release. Start a **new dispatch** on `main`. For each npm package, admission accepts the exact legacy cutover version or requires an older run of the same workflow. If tags differ, it checks the version and SHA-512 of each non-cutover package against that run's original build bundle. It does not publish missing archives from the old version or move their tags. Missing, expired or conflicting evidence blocks publication. `preview` still requires consistent tags.
 
 The publisher confirms the entire nine-archive inventory before writing. It publishes the eight platform archives concurrently, each in its own pinned npm process and temporary working directory for a fresh trusted-publishing OIDC exchange. It waits for every platform publication and its exact-version bytes, downloadable tarball and channel reads to settle; any failure names the affected archive(s) and prevents wrapper publication. Only after all eight are confirmed does it publish the wrapper. After submission, the publisher retries **public reads**, never the upload. It waits up to one hour per package (five hours total across the publisher) for exact version metadata, a downloadable tarball matching the prepared bytes, and the intended channel. A timeout means _unconfirmed_, not _rejected_. A `404` in the checks below is not permission to resend an archive already submitted: wait for npm processing and CDN propagation, or obtain confirmation from npm that the submission was rejected. Do not repair a tag while propagation is pending.
+Every package published for a new release must have public SLSA v1 provenance. When the resolved
+product SHA matches the trusted workflow SHA, the pinned npm CLI generates provenance directly;
+this keeps the same-SHA and tagged release paths on npm's native provenance. When a dispatch selects
+a different product SHA, the protected publisher signs a bundle using the [canonical GitHub Actions
+workflow/v1 build type](https://github.com/slsa-framework/github-actions-buildtypes/blob/main/workflow/v1/README.md).
+Its external parameters contain only `workflow` and `inputs`; `inputs` records the raw `mode` and
+`product_ref` from `github.event.inputs`. The product and control commits remain separate resolved
+dependencies, each bound to its full ref and SHA. Unknown external or input fields are rejected.
+Registry read-back verifies the signed subject, tarball SHA-512, source, workflow and run for all
+nine packages before the wrapper is accepted. Previously published versions remain immutable and
+are not republished to add provenance.
 
-If the original version itself must be completed rather than superseded, use the following maintainer procedure. When the run logged different `previous` versions, use the entry for that package, not the wrapper's version.
+For a legacy version already published before this provenance requirement, use the following maintainer procedure only to reconcile that exact version. It cannot add provenance to an existing npm version and must not be used to create or backfill new releases. When the run logged different `previous` versions, use the entry for that package, not the wrapper's version.
 
 1. Stop other writers, including queued releases, and keep them paused through verification. From the failed canonical `release.yml` run on `main`, record its ID, workflow SHA, attempt `1`, and the `previous`, `target` and `channel` logged by **Recheck npm channel order before publishing**. `previous: null` means the first `preview`. Confirm that `build` and `admit` succeeded. Use the artifact ID and SHA-256 from the original **Upload release bundle** step, not an artifact selected by name alone. Fix the cause of the failed upload before proceeding.
 2. From a trusted release-control checkout, stage that bundle and inspect npm in read-only mode. Set `RUN_ID`, `WORKFLOW_SHA`, `ARTIFACT_ID`, `DIGEST` and `VERSION` from step 1 (`VERSION` is `target`). The checkout must have read access to GitHub Actions. Keep the extracted directory for reconciliation:

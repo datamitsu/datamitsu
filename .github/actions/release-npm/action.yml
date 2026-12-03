@@ -39,6 +39,6 @@ runs:
         (cd "$check_dir" && NPM_CONFIG_USERCONFIG="$userconfig" NPM_CONFIG_GLOBALCONFIG="$globalconfig" \
           "$npm_dir/bin/npm" config get globalconfig | grep -Fx "$globalconfig")
         printf '%s\n' "$npm_dir/bin" >> "$GITHUB_PATH"
-        printf 'NPM_CONFIG_USERCONFIG=%s\nNPM_CONFIG_GLOBALCONFIG=%s\n' "$userconfig" "$globalconfig" >> "$GITHUB_ENV"
+        printf 'NPM_CONFIG_USERCONFIG=%s\nNPM_CONFIG_GLOBALCONFIG=%s\nNPM_RELEASE_CLI_ROOT=%s/package\n' "$userconfig" "$globalconfig" "$npm_dir" >> "$GITHUB_ENV"
       shell: bash
   using: composite
