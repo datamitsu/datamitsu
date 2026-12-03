@@ -2,11 +2,14 @@ import base64
 import hashlib
 import io
 import json
+import os
 import runpy
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
+from contextlib import redirect_stderr
 from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
@@ -80,6 +83,8 @@ class NpmPublishTests(unittest.TestCase):
     def automatic_provenance_context(self):
         return {
             "repository": "datamitsu/datamitsu",
+            "repositoryId": "1208393154",
+            "repositoryOwnerId": "249633469",
             "serverUrl": "https://github.com",
             "productRef": "refs/heads/main",
             "productSha": "a" * 40,
@@ -167,6 +172,45 @@ class NpmPublishTests(unittest.TestCase):
         ):
             with self.subTest(version=version), self.assertRaises(ValueError):
                 PUBLISH["channel_for_version"](version)
+
+    def test_definitive_npm_rejection_requires_structured_exact_422_target(self):
+        registry = "http://127.0.0.1:38473"
+        package = "@offline-contract/e422-json"
+        url = f"{registry}/@offline-contract%2fe422-json"
+        first_line = f"422 Unprocessable Entity - PUT {url} - Unprocessable Entity"
+        summary = first_line + chr(10) + "repository IDs did not match the test claim"
+        payload = {"error": {"code": "E422", "summary": summary, "detail": ""}}
+        classify = PUBLISH["_definitive_npm_rejection"]
+        self.assertEqual(classify(json.dumps(payload), package, registry), first_line)
+
+        invalid = (
+            ("E403", summary),
+            (
+                "E422",
+                summary.replace("422 Unprocessable Entity", "403 Forbidden"),
+            ),
+            ("E422", summary.replace("PUT", "GET")),
+            ("E422", summary.replace("e422-json", "other-package")),
+            (
+                "E422",
+                summary.replace(registry, "https://registry.npmjs.org"),
+            ),
+        )
+        for code, bad_summary in invalid:
+            with self.subTest(code=code, summary=bad_summary):
+                error = {"error": {"code": code, "summary": bad_summary}}
+                self.assertIsNone(classify(json.dumps(error), package, registry))
+        self.assertIsNone(
+            classify(
+                f"npm error code E422{chr(10)}npm error {summary}", package, registry
+            )
+        )
+        self.assertIsNone(
+            classify(json.dumps(payload), "@offline-contract/other", registry)
+        )
+        self.assertIsNone(
+            classify(json.dumps(payload), package, "http://127.0.0.1:38474")
+        )
 
     def test_existing_channel_advances_with_the_wrapper_last(self):
         published, commands, tags = set(), [], {}
@@ -267,16 +311,28 @@ class NpmPublishTests(unittest.TestCase):
 
         def submit(cmd, **_kwargs):
             filename = Path(cmd[2]).name
+            self.assertIn("--json", cmd)
             submitted.append(filename)
             published.add(filename)
             tags[PUBLISH["package_for"](filename)] = {"preview": self.version}
             if filename == names[0]:
-                raise subprocess.CalledProcessError(1, cmd)
+                package = PUBLISH["package_for"](filename)
+                url = f"{PUBLISH['REGISTRY']}/{package.replace('/', '%2f')}"
+                summary = f"503 Service Unavailable - PUT {url} - temporary outage"
+                raise subprocess.CalledProcessError(
+                    1,
+                    cmd,
+                    output=json.dumps(
+                        {"error": {"code": "E503", "summary": summary, "detail": ""}}
+                    ),
+                )
 
         result = self.publish_missing(self.directory, self.version, delayed, submit)
         self.assertEqual(set(submitted[:-1]), set(names[:-1]))
         self.assertEqual(submitted[-1], "datamitsu.tgz")
         self.assertEqual(result["verified"], names)
+        self.assertEqual(len(submitted), len(names))
+        self.assertEqual(len(set(submitted)), len(names))
 
     def test_conflicting_cdn_bytes_or_forbidden_read_stops_immediately(self):
         for fault in ("wrong bytes", "forbidden"):
@@ -308,6 +364,8 @@ class NpmPublishTests(unittest.TestCase):
     def split_provenance_context(self):
         return {
             "repository": "datamitsu/datamitsu",
+            "repositoryId": "1208393154",
+            "repositoryOwnerId": "249633469",
             "serverUrl": "https://github.com",
             "productRef": "refs/heads/feature/product",
             "productSha": "b" * 40,
@@ -348,6 +406,23 @@ class NpmPublishTests(unittest.TestCase):
                 PUBLISH["_validate_provenance_request"](
                     "split", {**context, "workflowInputs": inputs}, self.directory
                 )
+
+    def test_split_provenance_requires_valid_repository_ids(self):
+        context = self.split_provenance_context()
+        for key, value in (("repositoryId", ""), ("repositoryOwnerId", "not-numeric")):
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(ValueError, f"invalid provenance {key}"),
+            ):
+                PUBLISH["_validate_provenance_request"](
+                    "split", {**context, key: value}, self.directory
+                )
+        automatic_context = self.automatic_provenance_context()
+        automatic_context.pop("repositoryId")
+        automatic_context.pop("repositoryOwnerId")
+        PUBLISH["_validate_provenance_request"](
+            "automatic", automatic_context, self.directory
+        )
 
     def test_split_provenance_is_prepared_and_verified_before_any_publish(self):
         names = PUBLISH["archive_names"]()
@@ -485,6 +560,166 @@ class NpmPublishTests(unittest.TestCase):
         self.assertEqual(set(submitted[:-1]), set(names[:-1]))
         self.assertEqual(submitted[-1], "datamitsu.tgz")
         self.assertEqual(result["verified"], names)
+
+    @unittest.skipIf(os.name == "nt", "uses a POSIX npm stub executable")
+    def test_subprocess_422_logs_while_peer_read_back_settles_without_retry_or_wrapper(
+        self,
+    ):
+        names = PUBLISH["archive_names"]()
+        slow_name, failed_name = names[0], names[1]
+        failed_package = PUBLISH["package_for"](failed_name)
+        registry = PUBLISH["REGISTRY"]
+        marker_dir = self.directory / "publish-markers"
+        marker_dir.mkdir()
+        stub_bin = self.directory / "stub-bin"
+        stub_bin.mkdir()
+        stub = stub_bin / "npm"
+        stub_source = (
+            f"#!{sys.executable}\n"
+            + """import json
+import os
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+if "--json" not in args:
+    raise SystemExit(90)
+if "--registry" not in args or args[args.index("--registry") + 1] != os.environ["NPM_TEST_REGISTRY"]:
+    raise SystemExit(91)
+filename = Path(args[1]).name
+marker = Path(os.environ["NPM_TEST_MARKER_DIR"])
+with (marker / ("calls-" + filename)).open("a", encoding="utf-8") as stream:
+    stream.write("1")
+if filename == os.environ["NPM_TEST_REJECT_FILE"]:
+    package = os.environ["NPM_TEST_REJECT_PACKAGE"]
+    registry = os.environ["NPM_TEST_REGISTRY"]
+    package_path = package.replace("/", "%2f")
+    summary = (
+        "422 Unprocessable Entity - PUT "
+        + registry
+        + "/"
+        + package_path
+        + " - Unprocessable Entity"
+        + chr(10)
+        + os.environ["NPM_TEST_DIAGNOSTIC"]
+    )
+    print(json.dumps({"error": {"code": "E422", "summary": summary, "detail": ""}}))
+    raise SystemExit(1)
+(marker / ("published-" + filename)).write_text("accepted", encoding="utf-8")
+print(json.dumps({"name": filename}))
+"""
+        )
+        stub.write_text(stub_source, encoding="utf-8")
+        stub.chmod(0o755)
+
+        published, tags = set(), {}
+        normal_fetch, _ = self.fetcher(published, tags)
+
+        def fetch(url, **kwargs):
+            for marker in marker_dir.glob("published-*"):
+                filename = marker.name[len("published-") :]
+                published.add(filename)
+                tags[PUBLISH["package_for"](filename)] = {"preview": self.version}
+            return normal_fetch(url, **kwargs)
+
+        original_wait_visible = PUBLISH["upload_missing"].__globals__["wait_visible"]
+        slow_read_back_started = threading.Event()
+        release_slow_read_back = threading.Event()
+        rejected_logged = threading.Event()
+        expected_diagnostic = (
+            f"npm publish rejected {failed_package}@{self.version} with E422:"
+        )
+        visible_calls, verified = [], set()
+        lock = threading.Lock()
+        outcome = {}
+
+        class DiagnosticCapture(io.StringIO):
+            def write(self, text):
+                if expected_diagnostic in text:
+                    rejected_logged.set()
+                return super().write(text)
+
+        def wait_visible(archive, *args, **kwargs):
+            with lock:
+                visible_calls.append(archive.name)
+            original_wait_visible(archive, *args, **kwargs)
+            if archive.name == slow_name:
+                slow_read_back_started.set()
+                if not release_slow_read_back.wait(timeout=5):
+                    raise TimeoutError("slow platform read-back was not released")
+
+        def verify(filename, *_args):
+            with lock:
+                verified.add(filename)
+            return True
+
+        def upload():
+            try:
+                self.publish_missing(
+                    self.directory, self.version, fetch, provenance_checker=verify
+                )
+            except ValueError as error:
+                outcome["error"] = error
+
+        environment = {
+            "PATH": os.pathsep.join((str(stub_bin), os.environ.get("PATH", ""))),
+            "NPM_TEST_MARKER_DIR": str(marker_dir),
+            "NPM_TEST_REJECT_FILE": failed_name,
+            "NPM_TEST_REJECT_PACKAGE": failed_package,
+            "NPM_TEST_REGISTRY": registry,
+            "NPM_TEST_DIAGNOSTIC": "repository IDs did not match the test claim",
+        }
+        stderr_capture = DiagnosticCapture()
+        with (
+            patch.dict(os.environ, environment),
+            patch.dict(
+                PUBLISH["upload_missing"].__globals__,
+                {"PACKAGE_WAIT": 6, "wait_visible": wait_visible},
+            ),
+            redirect_stderr(stderr_capture),
+        ):
+            worker = threading.Thread(target=upload)
+            worker.start()
+            try:
+                self.assertTrue(
+                    slow_read_back_started.wait(timeout=5),
+                    f"outcome={outcome!r}; stderr={stderr_capture.getvalue()}",
+                )
+                self.assertTrue(rejected_logged.wait(timeout=5))
+                self.assertTrue(worker.is_alive())
+                with lock:
+                    self.assertNotIn(failed_name, visible_calls)
+                    self.assertNotIn("datamitsu.tgz", visible_calls)
+                release_slow_read_back.set()
+                worker.join(timeout=5)
+            finally:
+                release_slow_read_back.set()
+                worker.join(timeout=5)
+
+        error = outcome.get("error")
+        self.assertFalse(worker.is_alive())
+        self.assertIsInstance(error, ValueError)
+        self.assertIn(f"{failed_package}@{self.version}", str(error))
+        self.assertIn("E422", str(error))
+        self.assertIn(
+            f"422 Unprocessable Entity - PUT {registry}/{failed_package.replace('/', '%2f')}",
+            str(error),
+        )
+        self.assertIn(expected_diagnostic, stderr_capture.getvalue())
+        expected_confirmed = set(names[:-1]) - {failed_name}
+        self.assertEqual(set(visible_calls), expected_confirmed)
+        self.assertEqual(verified, expected_confirmed)
+        calls = {
+            path.name[len("calls-") :]: path.read_text(encoding="utf-8")
+            for path in marker_dir.glob("calls-*")
+        }
+        self.assertEqual(set(calls), set(names[:-1]))
+        self.assertEqual(set(calls.values()), {"1"})
+        published_files = {
+            path.name[len("published-") :] for path in marker_dir.glob("published-*")
+        }
+        self.assertEqual(published_files, expected_confirmed)
+        self.assertLess(self.seconds, 6)
 
     def test_ambiguous_dist_tag_response_fails_closed(self):
         with self.assertRaises(ValueError):
