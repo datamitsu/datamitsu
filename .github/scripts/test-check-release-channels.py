@@ -83,7 +83,7 @@ def attempt_response(
 
 
 class ChannelTest(unittest.TestCase):
-    def test_cutover_requires_all_nine_confirmed_pointers(self):
+    def test_only_exact_legacy_cutover_is_accepted_per_package(self):
         for last in (BASE, None, "0.0.0-unstable.20261122.aaaaaaa"):
             with self.subTest(last=last):
                 urls = []
@@ -98,7 +98,7 @@ class ChannelTest(unittest.TestCase):
                 if last == BASE:
                     CHECK("unstable", NEXT, fetch)
                 else:
-                    with self.assertRaisesRegex(ValueError, "split unstable"):
+                    with self.assertRaisesRegex(ValueError, "unknown unstable pointer"):
                         CHECK("unstable", NEXT, fetch)
                 self.assertEqual(len(set(urls)), 9)
 
@@ -283,9 +283,44 @@ class ChannelTest(unittest.TestCase):
         ):
             npm["upload_missing"](directory, version, fetch, fail_second)
         self.assertEqual(set(versions), {(npm["package_for"](names[0]), version)})
-        with patch.dict("os.environ", env), patch("subprocess.run", side_effect=stage):
-            with self.assertRaisesRegex(ValueError, "split"):
-                CHECK(mode, fresh, fetch)
+        with (
+            patch.dict("os.environ", env),
+            patch("subprocess.run", side_effect=stage) as staged,
+        ):
+            if channel == "unstable":
+                # Only this platform reached npm; no archive at this version exists for the other eight.
+                first = (npm["package_for"](names[0]), version)
+                self.assertEqual(CHECK(mode, fresh, fetch), tags)
+                self.assertEqual(staged.call_count, 1)
+                saved = versions.pop(first)
+                with self.assertRaisesRegex(ValueError, "incomplete npm recovery"):
+                    CHECK(mode, fresh, fetch)
+                versions[first] = "sha512-wrong"
+                with self.assertRaisesRegex(ValueError, "differs from prepared bytes"):
+                    CHECK(mode, fresh, fetch)
+                versions[first] = saved
+                for workflow, number in ((17, 119), (17, 120), (18, 121)):
+                    with (
+                        self.subTest(workflow=workflow, number=number),
+                        patch.dict(
+                            "os.environ",
+                            PREPARATION_WORKFLOW_ID=str(workflow),
+                            PREPARATION_RUN_NUMBER=str(number),
+                        ),
+                        self.assertRaisesRegex(ValueError, "cannot advance unstable"),
+                    ):
+                        CHECK(mode, fresh, fetch)
+                # Two packages from the same run share its bundle, but each must match its own digest.
+                publish(names[1], version)
+                staged.reset_mock()
+                self.assertEqual(CHECK(mode, fresh, fetch), tags)
+                self.assertEqual(staged.call_count, 1)
+                versions[npm["package_for"](names[1]), version] = saved
+                with self.assertRaisesRegex(ValueError, "differs from prepared bytes"):
+                    CHECK(mode, fresh, fetch)
+            else:
+                with self.assertRaisesRegex(ValueError, "split preview"):
+                    CHECK(mode, fresh, fetch)
             for name in names[1:]:
                 publish(name, version)
             wrapper = (npm["package_for"](names[-1]), version)

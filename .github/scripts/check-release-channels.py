@@ -55,9 +55,9 @@ def _canonical_repo(value):
 PREPARATION_WORKFLOW_PATH = ".github/workflows/release.yml"
 
 
-def verify_repaired_npm(version, run, build, fetch, github_get):
-    # A red npm job has no delivery receipt. Recover the exact input from the
-    # canonical build and compare every immutable registry version, not just tags.
+def verify_incumbent_archives(version, run, build, fetch, github_get, filenames):
+    # A partial publish proves nothing about sibling packages. Compare only the
+    # coordinates observed at this version with their archives in its original build.
     records = github_get(
         f"actions/runs/{run['id']}/artifacts?name=release-bundle-1&per_page=100"
     )
@@ -94,14 +94,15 @@ def verify_repaired_npm(version, run, build, fetch, github_get):
                 "GITHUB_SHA": run["head_sha"],
             },
         )
-        result = NPM["reconcile"](
-            Path(temp) / "release-payload/dist/npm", version, fetch
+        inventory = NPM["archive_inventory"](Path(temp) / "release-payload/dist/npm")
+        result = NPM["reconcile_inventory"](
+            {name: inventory[name] for name in filenames}, version, fetch
         )
         if result["missing"]:
             raise ValueError(f"incomplete npm recovery: {result['missing']}")
 
 
-def resolve_run_order(version, fetch=None, *, reconciled=False):
+def resolve_run_order(version, fetch=None, *, reconciled=False, partial_archives=()):
     identity = preparation_identity(version)
     if identity is None:
         raise ValueError(f"cannot resolve legacy run identity from {version!r}")
@@ -167,13 +168,17 @@ def resolve_run_order(version, fetch=None, *, reconciled=False):
     npm_jobs = [job for job in jobs if job.get("name") == "npm"]
     repaired = (
         not legacy
-        and reconciled
+        and (reconciled or bool(partial_archives))
         and attempt == 1
         and len(npm_jobs) == 1
         and npm_jobs[0].get("conclusion") in {"failure", "cancelled"}
     )
-    required_jobs = ("build", "admit", "npm") if repaired else ("npm",)
-    for name in ("npm", "delivered", "promote-npm") if legacy else required_jobs:
+    required_jobs = ["npm", "delivered", "promote-npm"] if legacy else ["npm"]
+    if repaired or partial_archives:
+        if attempt != 1:
+            raise ValueError("npm archive proof requires the original build attempt")
+        required_jobs.extend(["build", "admit"])
+    for name in required_jobs:
         matches = [job for job in jobs if job["name"] == name]
         if len(matches) != 1:
             raise ValueError(f"missing or ambiguous {name} job")
@@ -193,9 +198,11 @@ def resolve_run_order(version, fetch=None, *, reconciled=False):
             or job.get("conclusion") not in allowed
         ):
             raise ValueError(f"unconfirmed {name} for {run_id}/{attempt}")
-    if repaired:
+    if repaired or partial_archives:
         build = next(job for job in jobs if job["name"] == "build")
-        verify_repaired_npm(version, data, build, fetch, get)
+        verify_incumbent_archives(
+            version, data, build, fetch, get, partial_archives or NPM["archive_names"]()
+        )
     return data["workflow_id"], data["run_number"], attempt
 
 
@@ -245,8 +252,36 @@ def check(mode, version, fetch=None):
     if not pointers:
         return
     values = set(pointers.values())
-    if channel == "unstable" and values == {CUTOVER}:
-        return CUTOVER
+    if channel == "unstable":
+        groups = {}
+        for filename in NPM["archive_names"]():
+            package = NPM["package_for"](filename)
+            incumbent = pointers[package]
+            if incumbent == CUTOVER:
+                continue
+            if (
+                not incumbent
+                or not incumbent.startswith("0.0.0-unstable.")
+                or not preparation_identity(incumbent)
+            ):
+                raise ValueError(f"unknown unstable pointer for {package}: {incumbent}")
+            groups.setdefault(incumbent, []).append(filename)
+        if not groups:
+            return CUTOVER
+        candidate = candidate_order()
+        uniform = len(values) == 1
+        for incumbent, filenames in groups.items():
+            prior = resolve_run_order(
+                incumbent,
+                fetch,
+                reconciled=uniform,
+                partial_archives=() if uniform else filenames,
+            )
+            if prior[0] != candidate[0] or prior[1] >= candidate[1]:
+                raise ValueError(
+                    f"cannot advance unstable from {incumbent} to {version}"
+                )
+        return next(iter(values)) if uniform else pointers
     if channel == "preview" and values == {None}:
         return  # First preview: all nine existing packages have no preview tag yet.
     if len(values) != 1:
