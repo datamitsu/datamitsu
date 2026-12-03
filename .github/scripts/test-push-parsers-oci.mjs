@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
-import { promoteNonstableChannel, Registry } from "./push-parsers-oci.mjs";
+import { preparationOrder, promoteNonstableChannel, Registry } from "./push-parsers-oci.mjs";
 
 const SCRIPT = resolve(".github/scripts/push-parsers-oci.mjs");
 const REGISTRY = process.env.PARSERS_REGISTRY || "ghcr.io";
@@ -41,17 +41,23 @@ test("check-prepared accepts frozen pre-change preparation bytes", () => {
         2,
       )}\n`,
     );
+    const parserEnvironment = {
+      ...process.env,
+      IS_STABLE: "false",
+      PARSER_VERSION: "0.0.0-unstable.45589539579.1",
+      PREPARATION_ATTEMPT: "1",
+      PREPARATION_RUN_ID: "45589539579",
+      PREPARATION_SHA: "8f7f850fbed7d9beda1b15051d96a16561a20d79",
+      UNSTABLE_TAG: "unstable-45589539579-1",
+    };
     const result = spawnSync(process.execPath, [SCRIPT, "check-prepared"], {
       cwd: directory,
       encoding: "utf8",
       env: {
-        ...process.env,
-        IS_STABLE: "false",
-        PARSER_VERSION: "0.0.0-unstable.45589539579.1",
-        PREPARATION_ATTEMPT: "1",
-        PREPARATION_RUN_ID: "45589539579",
-        PREPARATION_SHA: "8f7f850fbed7d9beda1b15051d96a16561a20d79",
-        UNSTABLE_TAG: "unstable-45589539579-1",
+        ...parserEnvironment,
+        GITHUB_RUN_NUMBER: "999",
+        PREPARATION_RUN_NUMBER: "",
+        PREPARATION_WORKFLOW_ID: "",
       },
     });
     assert.equal(result.status, 0, result.stderr);
@@ -59,25 +65,56 @@ test("check-prepared accepts frozen pre-change preparation bytes", () => {
       readFileSync(join(directory, "dist", "parsers-oci-manifest.json")),
       PRE_CHANGE_MANIFEST,
     );
+    const run = (verb, ambientNumber, runNumber, workflowId) =>
+      spawnSync(process.execPath, [SCRIPT, verb], {
+        cwd: directory,
+        encoding: "utf8",
+        env: {
+          ...parserEnvironment,
+          GITHUB_RUN_NUMBER: ambientNumber,
+          PREPARATION_RUN_NUMBER: runNumber,
+          PREPARATION_WORKFLOW_ID: workflowId,
+        },
+      });
+    const partial = run("prepare", "42", "42", "");
+    assert.notEqual(partial.status, 0);
+    assert.match(partial.stderr, /must be supplied together/);
+    const producer = run("prepare", "42", "42", "17");
+    assert.equal(producer.status, 0, producer.stderr);
+    const receiver = run("check-prepared", "999", "42", "17");
+    assert.equal(receiver.status, 0, receiver.stderr);
+    const differentProducer = run("check-prepared", "999", "42", "18");
+    assert.notEqual(differentProducer.status, 0);
+    assert.match(differentProducer.stderr, /does not match the checked inputs/);
   } finally {
     rmSync(directory, { force: true, recursive: true });
   }
 });
-
-function artifact(version, run, attempt = 1) {
+function artifact(version, run, attempt = 1, runNumber = run, workflowId = 1) {
   return Buffer.from(
     JSON.stringify({
       annotations: {
         "com.datamitsu.parsers-version": version,
         "com.datamitsu.preparation-attempt": String(attempt),
         "com.datamitsu.preparation-run": String(run),
+        ...(runNumber === null
+          ? {}
+          : { "com.datamitsu.preparation-run-number": String(runNumber) }),
+        ...(workflowId === null
+          ? {}
+          : { "com.datamitsu.preparation-workflow-id": String(workflowId) }),
       },
     }),
   );
 }
 
-function record(version, tag, run, { attempt = 1, unstable = false } = {}) {
-  const bytes = artifact(version, run, attempt);
+function record(
+  version,
+  tag,
+  run,
+  { attempt = 1, runNumber = run, unstable = false, workflowId = 1 } = {},
+) {
+  const bytes = artifact(version, run, attempt, runNumber, workflowId);
   return {
     bytes,
     digest: `sha256:${createHash("sha256").update(bytes).digest("hex")}`,
@@ -167,11 +204,122 @@ test("preparation attempt breaks ties within one run", async () => {
   await promoteNonstableChannel(registry, candidate.bytes, candidate);
   assert.deepEqual(writes, ["preview"]);
 });
+test("run_number orders only within a workflow and precedes run_id/attempt", async () => {
+  const candidate = record("0.0.0-preview.202611251830.900.9", "preview-202611251830-900-9", 900, {
+    attempt: 9,
+    runNumber: 42,
+    workflowId: 77,
+  });
+  const current = {
+    bytes: artifact("0.0.0-preview.202611251830.801.1", 801, 1, 43, 77),
+    channel: "preview",
+    tag: "preview-202611251830-801-1",
+  };
+  const { registry, writes } = setup({ candidate, current });
+  await promoteNonstableChannel(registry, candidate.bytes, candidate);
+  assert.deepEqual(writes, []);
+
+  const otherWorkflow = setup({
+    candidate,
+    current: { ...current, bytes: artifact("0.0.0-preview.202611251830.801.1", 801, 1, 1, 78) },
+  });
+  await assert.rejects(
+    promoteNonstableChannel(otherWorkflow.registry, candidate.bytes, candidate),
+    /different workflows/,
+  );
+  assert.deepEqual(otherWorkflow.writes, []);
+});
+
+test("legacy incumbent maps run_id to workflow_id and run_number or fails closed", async () => {
+  const candidate = record("0.0.0-preview.202611251830.12.1", "preview-202611251830-12-1", 12, {
+    runNumber: 91,
+    workflowId: 77,
+  });
+  const current = {
+    bytes: artifact("0.0.0-preview.202611251830.11.1", 11, 1, null, null),
+    channel: "preview",
+    tag: "preview-202611251830-11-1",
+  };
+  const mapped = setup({ candidate, current });
+  await promoteNonstableChannel(mapped.registry, candidate.bytes, candidate, async (runId) => {
+    assert.equal(runId, 11n);
+    return { runNumber: 90, workflowId: 77 };
+  });
+  assert.deepEqual(mapped.writes, ["preview"]);
+
+  const unavailable = setup({ candidate, current });
+  await assert.rejects(
+    promoteNonstableChannel(unavailable.registry, candidate.bytes, candidate, async () => {
+      throw new Error("ambiguous Actions run metadata");
+    }),
+    /ambiguous Actions run metadata/,
+  );
+  assert.deepEqual(unavailable.writes, []);
+});
+
+test("legacy run mapping accepts only successful canonical workflow runs", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalToken = process.env.GITHUB_TOKEN;
+  const originalRepository = process.env.GITHUB_REPOSITORY;
+  const annotations = {
+    "com.datamitsu.parsers-version": "0.0.0-preview.202611251830.11.1",
+    "com.datamitsu.preparation-attempt": "1",
+    "com.datamitsu.preparation-run": "11",
+  };
+  const response = (override = {}) =>
+    new Response(
+      JSON.stringify({
+        conclusion: "success",
+        head_repository: { full_name: "datamitsu/datamitsu" },
+        id: 11,
+        path: ".github/workflows/release.yml",
+        repository: { full_name: "datamitsu/datamitsu" },
+        run_number: 42,
+        status: "completed",
+        workflow_id: 77,
+        ...override,
+      }),
+      { status: 200 },
+    );
+  try {
+    process.env.GITHUB_TOKEN = "test-token";
+    process.env.GITHUB_REPOSITORY = "datamitsu/datamitsu";
+    globalThis.fetch = async (url, init) => {
+      assert.match(url, /actions\/runs\/11$/);
+      assert.equal(init.headers.Authorization, "Bearer test-token");
+      return response();
+    };
+    assert.deepEqual(await preparationOrder(annotations), {
+      attempt: 1n,
+      runNumber: 42n,
+      workflowId: 77n,
+    });
+
+    globalThis.fetch = async () => response({ path: ".github/workflows/untrusted.yml" });
+    await assert.rejects(preparationOrder(annotations), /not a successful canonical release run/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalToken === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = originalToken;
+    if (originalRepository === undefined) delete process.env.GITHUB_REPOSITORY;
+    else process.env.GITHUB_REPOSITORY = originalRepository;
+  }
+});
+
+test("parser version must agree with immutable run identity", async () => {
+  const candidate = record("0.0.0-preview.202611251830.12.1", "preview-202611251830-12-1", 13);
+  const { registry, writes } = setup({ candidate });
+  await assert.rejects(
+    promoteNonstableChannel(registry, candidate.bytes, candidate),
+    /version and preparation identity disagree/,
+  );
+  assert.deepEqual(writes, []);
+});
 
 test("equal preparation identity with different bytes fails closed", async () => {
   const version = "0.0.0-preview.202611251830.11.1";
   const tag = "preview-202611251830-11-1";
-  const candidate = record(version, tag, 11);
+  const candidate = record(version, tag, 11, { workflowId: 77 });
   const current = {
     bytes: Buffer.from(
       JSON.stringify({
@@ -179,6 +327,8 @@ test("equal preparation identity with different bytes fails closed", async () =>
           "com.datamitsu.parsers-version": "0.0.0-preview.202611251829.11.1",
           "com.datamitsu.preparation-attempt": "1",
           "com.datamitsu.preparation-run": "11",
+          "com.datamitsu.preparation-run-number": "11",
+          "com.datamitsu.preparation-workflow-id": "77",
         },
         changed: true,
       }),

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 # cspell:ignore Ftags
 
@@ -27,8 +28,8 @@ class PublishTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
-        self.version = "0.0.0-unstable.12345678901.2"
-        self.tag = "unstable-12345678901-2"
+        self.version = "0.0.0-preview.12345678901.2"
+        self.tag = f"auto-prerelease/datamitsu/{self.version}"
         self.sha = "a" * 40
         names = [
             f"datamitsu_{self.version}_{os}_{arch}.tar.gz"
@@ -54,13 +55,23 @@ class PublishTests(unittest.TestCase):
                 if name.endswith((".tar.gz", ".zip", ".wasm"))
             )
         )
+        PUBLISH.asset_plan(
+            self.directory, self.version, unsigned=True, preparing_preview=True
+        )
         self.assets = PUBLISH.inventory(self.directory, self.version)
+        self.real_tagged_notes = PUBLISH.tagged_release_notes
+        self.tagged_notes = patch.object(
+            PUBLISH, "tagged_release_notes", return_value="validated notes"
+        )
+        self.tagged_notes_mock = self.tagged_notes.start()
+        self.addCleanup(self.tagged_notes.stop)
         self.record = {
             "id": 42,
             "tag_name": self.tag,
             "target_commitish": self.sha,
             "draft": True,
             "prerelease": True,
+            "body": "",
             "assets": [],
         }
         self.exists = True
@@ -109,6 +120,13 @@ class PublishTests(unittest.TestCase):
             if args[2] == "--paginate":
                 return Result(json.dumps([[self.record] if self.exists else []]))
             endpoint = f"repos/{PUBLISH.REPOSITORY}/releases/42"
+            if args[2:5] == ["-X", "PATCH", endpoint] and any(
+                value.startswith("body=") for value in args
+            ):
+                self.record["body"] = next(
+                    value[5:] for value in args if value.startswith("body=")
+                )
+                return Result(json.dumps(self.record))
             if args[2:5] == ["-X", "PATCH", endpoint]:
                 self.assertIn("make_latest=false", args)
                 self.assertIn(
@@ -123,10 +141,124 @@ class PublishTests(unittest.TestCase):
             self.assertIn("--draft", args)
             self.assertEqual("--prerelease" in args, self.record["prerelease"])
             self.assertEqual("--verify-tag" in args, self.tag.startswith("v"))
-            self.assertEqual(args[args.index("--target") + 1], self.sha)
+            self.assertNotIn("--generate-notes", args)
+            self.assertIn("--notes", args)
+            self.record["body"] = args[args.index("--notes") + 1]
+            self.assertEqual(
+                self.record["body"],
+                "validated notes" if self.tag.startswith("v") else "",
+            )
             self.exists = True
             return Result()
         raise AssertionError("unexpected API/CLI call: " + repr(args))
+
+    def test_tagged_notes_use_nearest_reachable_same_line_tag(self):
+        with tempfile.TemporaryDirectory() as directory:
+
+            def git(args, *, check=True):
+                return subprocess.run(
+                    args, cwd=directory, check=check, capture_output=True, text=True
+                )
+
+            git(["git", "init", "--quiet"])
+            git(["git", "config", "user.name", "Release Test"])
+            git(["git", "config", "user.email", "release@example.invalid"])
+            git(["git", "config", "commit.gpgSign", "false"])
+            git(["git", "config", "tag.gpgSign", "false"])
+            (Path(directory) / "history.txt").write_text("base\n")
+            git(["git", "add", "."])
+            git(["git", "commit", "--quiet", "-m", "release 1.3.0"])
+            git(["git", "branch", "-M", "main"])
+            git(["git", "tag", "v1.3.0"])
+            (Path(directory) / "history.txt").write_text("base\nrelease\n")
+            git(["git", "commit", "--quiet", "-am", "release 1.3.1"])
+            git(["git", "tag", "v1.3.1"])
+            git(["git", "tag", "v2.0.0"])
+            git(["git", "switch", "--orphan", "unrelated"])
+            (Path(directory) / "other.txt").write_text("unrelated\n")
+            git(["git", "add", "."])
+            git(["git", "commit", "--quiet", "-m", "unrelated release line"])
+            git(["git", "tag", "v1.3.1-rc.99"])
+            git(["git", "switch", "-q", "main"])
+            (Path(directory) / "history.txt").write_text("base\nrelease\nfinal\n")
+            git(["git", "commit", "--quiet", "-am", "release 1.3.2"])
+            git(["git", "tag", "v1.3.2"])
+            source_sha = git(["git", "rev-parse", "HEAD"]).stdout.strip()
+
+            notes = self.real_tagged_notes("v1.3.2", "1.3.2", source_sha, git_run=git)
+
+        self.assertIn("Changes from v1.3.1 to v1.3.2", notes)
+        self.assertIn("- release 1.3.2", notes)
+        self.assertNotIn("release 1.3.0", notes)
+        self.assertNotIn("unrelated", notes)
+
+    def test_tagged_notes_fail_closed_for_shallow_history(self):
+        calls = []
+
+        def shallow(args, *, check=True):
+            calls.append(args)
+            return Result("true\n")
+
+        with self.assertRaisesRegex(ValueError, "full Git history"):
+            self.real_tagged_notes("v1.2.3", "1.2.3", "a" * 40, shallow)
+        self.assertEqual(len(calls), 1)
+
+    def test_tagged_notes_failure_prevents_draft_creation(self):
+        version = "1.2.3"
+        self.prepare_tagged_assets(version)
+        self.version = version
+        self.tag = f"v{version}"
+        self.exists = False
+        self.tagged_notes_mock.side_effect = ValueError("full history unavailable")
+
+        with self.assertRaisesRegex(ValueError, "restore full Git history"):
+            PUBLISH.publish(
+                self.directory,
+                version,
+                self.tag,
+                self.sha,
+                PUBLISH.REPOSITORY,
+                self.fake_cli,
+            )
+
+        self.assertFalse(
+            any(call[:3] == ["gh", "release", "create"] for call in self.calls)
+        )
+        self.assertFalse(any("-X" in call for call in self.calls))
+
+    def test_empty_draft_notes_failure_has_recovery_instruction(self):
+        version = "1.2.3"
+        self.prepare_tagged_assets(version)
+        self.version = version
+        self.tag = f"v{version}"
+        self.record.update(tag_name=self.tag, body="")
+        self.tagged_notes_mock.side_effect = ValueError("shallow history")
+
+        with self.assertRaisesRegex(ValueError, "draft unpublished"):
+            PUBLISH.publish(
+                self.directory,
+                version,
+                self.tag,
+                self.sha,
+                PUBLISH.REPOSITORY,
+                self.fake_cli,
+            )
+
+        self.assertEqual(self.record["body"], "")
+        self.assertFalse(any("-X" in call for call in self.calls))
+
+    def test_rejects_generated_source_tag_for_another_version_before_api_calls(self):
+        self.tag += ".1"
+        with self.assertRaisesRegex(ValueError, "source tag does not identify"):
+            PUBLISH.publish(
+                self.directory,
+                self.version,
+                self.tag,
+                self.sha,
+                repository=PUBLISH.REPOSITORY,
+                run=self.fake_cli,
+            )
+        self.assertEqual(self.calls, [])
 
     def test_uploads_missing_then_verifies_and_publishes(self):
         result = PUBLISH.publish(
@@ -185,13 +317,27 @@ class PublishTests(unittest.TestCase):
             all(call[:2] == ["gh", "api"] and "-X" not in call for call in self.calls)
         )
 
-    def test_preflight_rejects_missing_windows_archive(self):
-        names = [
-            name for name in self.assets if name.endswith((".tar.gz", ".zip", ".wasm"))
+    def test_preview_manifest_excludes_unpublished_rows(self):
+        path = self.directory / "checksums.txt"
+        with path.open("a") as out:
+            print("f" * 64 + "  unused.deb", file=out)
+        with self.assertRaisesRegex(ValueError, "manifest differs"):
+            PUBLISH.inventory(self.directory, self.version, unsigned=True)
+        cli = [
+            sys.executable,
+            str(SCRIPT),
+            "--prepare-preview-checksums",
+            str(self.directory),
+            self.version,
         ]
-        (self.directory / "checksums.txt").write_text(
-            "".join(f"{self.assets[name]}  {name}\n" for name in names)
+        subprocess.run(cli, check=True)
+        released = PUBLISH.inventory(self.directory, self.version)
+        checked = {line.split()[1] for line in path.read_text().splitlines()}
+        self.assertEqual(
+            checked, released.keys() - {"checksums.txt", "checksums.txt.sigstore.json"}
         )
+
+    def test_preflight_rejects_missing_windows_archive(self):
         (self.directory / "checksums.txt.sigstore.json").unlink()
         PUBLISH.inventory(self.directory, self.version, unsigned=True)
         (self.directory / f"datamitsu_{self.version}_windows_arm64.zip").unlink()
@@ -205,6 +351,52 @@ class PublishTests(unittest.TestCase):
                 (binaries / "datamitsu-windows_arm64.exe").write_bytes(b"changed")
                 with self.assertRaisesRegex(ValueError, "windows_arm64\\.exe"):
                     PUBLISH.inventory(self.directory, version, unsigned=True)
+
+    def test_operator_notes_are_preserved(self):
+        version = "1.2.3-rc.2"
+        self.prepare_tagged_assets(version)
+        self.version = version
+        self.tag = f"v{version}"
+        self.assets = PUBLISH.inventory(self.directory, version)
+        self.record.update(tag_name=self.tag, body="operator-authored notes")
+        self.uploaded.update(self.assets)
+
+        PUBLISH.publish(
+            self.directory,
+            version,
+            self.tag,
+            self.sha,
+            PUBLISH.REPOSITORY,
+            self.fake_cli,
+        )
+
+        self.assertEqual(self.record["body"], "operator-authored notes")
+        self.assertFalse(
+            any("body=" in str(arg) for call in self.calls for arg in call)
+        )
+
+    def test_published_release_is_not_edited_for_empty_notes(self):
+        version = "1.2.3"
+        self.prepare_tagged_assets(version)
+        self.version = version
+        self.tag = f"v{version}"
+        self.assets = PUBLISH.inventory(self.directory, version)
+        self.record.update(tag_name=self.tag, draft=False, prerelease=False, body="")
+        self.uploaded.update(self.assets)
+
+        result = PUBLISH.publish(
+            self.directory,
+            version,
+            self.tag,
+            self.sha,
+            PUBLISH.REPOSITORY,
+            self.fake_cli,
+        )
+
+        self.assertEqual(result["tag"], self.tag)
+        self.assertFalse(self.record["draft"])
+        self.assertFalse(any("-X" in call for call in self.calls))
+        self.tagged_notes_mock.assert_not_called()
 
     def test_tagged_preflight_requires_vsix_without_a_signature(self):
         version = "1.2.3-rc.2"

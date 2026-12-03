@@ -5,10 +5,12 @@ The staged archive is inspected but never installed or executed. Recovery
 requires downloading the exact registry VSIX and matching its SHA-256.
 """
 
-# cspell:ignore extensionquery gallerycdn readback vsassets vsextensions vspackage
+# cspell:ignore eclipsecontent extensionquery gallerycdn newurl openvsx readback vsassets vsextensions vspackage
 
 import argparse
+import gzip
 import hashlib
+import io
 import json
 import os
 import re
@@ -20,6 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
 
 STABLE = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
@@ -28,6 +31,7 @@ EXTENSION = "datamitsu-toolkit"
 OPEN_VSX_API = "https://open-vsx.org/api"
 OPEN_VSX_ORIGIN = "https://open-vsx.org"
 MARKETPLACE = "https://marketplace.visualstudio.com/_apis/public/gallery"
+MAX_RESPONSE_BYTES = 32 << 20
 
 
 def require(ok, message):
@@ -39,27 +43,73 @@ def run(args, env):
     return subprocess.run(args, check=True, capture_output=True, text=True, env=env)
 
 
-def fetch(url, *, headers=None, data=None, missing_ok=False, expected=None):
-    request = urllib.request.Request(url, headers=headers or {}, data=data)
+def allowed_url(source, destination, artifact):
+    origin = urllib.parse.urlsplit(source)
+    target = urllib.parse.urlsplit(destination)
+    if (
+        origin.scheme != "https"
+        or target.scheme != "https"
+        or target.username is not None
+        or target.password is not None
+        or target.port not in (443, None)
+    ):
+        return False
+    if origin.hostname == "open-vsx.org":
+        return target.hostname == origin.hostname or (
+            artifact and target.hostname == "openvsx.eclipsecontent.org"
+        )
+    if origin.hostname == "marketplace.visualstudio.com":
+        return target.hostname == origin.hostname or (
+            artifact and (target.hostname or "").endswith(".gallerycdn.vsassets.io")
+        )
+    return False
+
+
+def response_bytes(response):
+    encoding = (
+        ",".join(response.headers.get_all("Content-Encoding", [])).strip().lower()
+    )
+    require(
+        encoding in ("", "identity", "gzip"), "unsupported registry content encoding"
+    )
+    wire = response.read(MAX_RESPONSE_BYTES + 1)
+    require(len(wire) <= MAX_RESPONSE_BYTES, "registry response exceeds wire limit")
+    if encoding != "gzip":
+        return wire
+    require(wire, "empty gzip response")
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            parsed = urllib.parse.urlsplit(response.geturl())
-            host = parsed.hostname or ""
+        with gzip.GzipFile(fileobj=io.BytesIO(wire)) as stream:
+            content = stream.read(MAX_RESPONSE_BYTES + 1)
+    except (OSError, EOFError, zlib.error) as error:
+        raise ValueError("invalid gzip response") from error
+    require(
+        len(content) <= MAX_RESPONSE_BYTES,
+        "decoded registry response exceeds verification limit",
+    )
+    return content
+
+
+def fetch(url, *, headers=None, data=None, missing_ok=False, expected=None):
+    artifact = expected is not None
+    require(allowed_url(url, url, artifact), "unapproved registry URL")
+
+    class RegistryRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
             require(
-                parsed.scheme == "https"
-                and (
-                    host in {"open-vsx.org", "marketplace.visualstudio.com"}
-                    or (
-                        expected is not None
-                        and host.endswith(".gallerycdn.vsassets.io")
-                    )
-                ),
+                allowed_url(url, newurl, artifact),
                 "registry download redirected outside its approved origin",
             )
-            content = response.read((32 << 20) + 1)
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    request = urllib.request.Request(url, headers=headers or {}, data=data)
+    opener = urllib.request.build_opener(RegistryRedirect())
+    try:
+        with opener.open(request, timeout=30) as response:
             require(
-                len(content) <= 32 << 20, "registry response exceeds verification limit"
+                allowed_url(url, response.geturl(), artifact),
+                "unapproved registry response URL",
             )
+            content = response_bytes(response)
             if expected is not None:
                 require(
                     hashlib.sha256(content).hexdigest() == expected,
@@ -248,7 +298,24 @@ def publish(registry, path, version, run=run):
             executable,
             "ovsx must be installed by trusted lockfile-backed setup and available on PATH",
         )
-        run([executable, "publish", str(Path(path).resolve())], env)
+        # ovsx gives an ambient PAT precedence even when trusted publishing is required.
+        env = {key: value for key, value in env.items() if not key.startswith("OVSX_")}
+        require(
+            env.get("ACTIONS_ID_TOKEN_REQUEST_URL")
+            and env.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN"),
+            "Open VSX publication requires GitHub Actions OIDC (id-token: write)",
+        )
+        run(
+            [
+                executable,
+                "--registryUrl",
+                OPEN_VSX_ORIGIN,
+                "publish",
+                "--trusted-publishing",
+                str(Path(path).resolve()),
+            ],
+            env,
+        )
     else:
         executable = shutil.which("vsce")
         require(
@@ -272,11 +339,20 @@ def publish(registry, path, version, run=run):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("registry", choices=("open-vsx", "marketplace"))
+    parser.add_argument("operation", choices=("check", "open-vsx", "marketplace"))
     parser.add_argument("path", type=Path, help="exact staged VSIX; no repackaging")
-    parser.add_argument("version", help="approved stable version without leading v")
+    parser.add_argument("version", help="approved release version without leading v")
     args = parser.parse_args()
-    print(publish(args.registry, args.path, args.version))
+    if args.operation == "check":
+        version, sep, rc = args.version.partition("-rc.")
+        require(
+            STABLE.fullmatch(version)
+            and (not sep or re.fullmatch(r"0|[1-9][0-9]*", rc)),
+            "invalid stable or RC version",
+        )
+        print(inspect(args.path, version))
+    else:
+        print(publish(args.operation, args.path, args.version))
 
 
 if __name__ == "__main__":
