@@ -252,9 +252,9 @@ class ChannelTest(unittest.TestCase):
                 }
             return io.BytesIO(json.dumps(result).encode())
 
-        def fail_second(cmd, **_kwargs):
+        def publish_only_first(cmd, **_kwargs):
             name = Path(cmd[2]).name
-            if name == names[1]:
+            if name != names[0]:
                 raise subprocess.CalledProcessError(1, cmd)
             publish(name, version)
 
@@ -279,9 +279,9 @@ class ChannelTest(unittest.TestCase):
         self.assertEqual(CHECK(mode, version, fetch), previous)
         with (
             patch.dict(npm["upload_missing"].__globals__, PACKAGE_WAIT=1),
-            self.assertRaisesRegex(TimeoutError, "publication is unconfirmed"),
+            self.assertRaisesRegex(ValueError, "publication is unconfirmed"),
         ):
-            npm["upload_missing"](directory, version, fetch, fail_second)
+            npm["upload_missing"](directory, version, fetch, publish_only_first)
         self.assertEqual(set(versions), {(npm["package_for"](names[0]), version)})
         with (
             patch.dict("os.environ", env),
