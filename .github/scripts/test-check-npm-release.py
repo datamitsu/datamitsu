@@ -316,10 +316,38 @@ class NpmPublishTests(unittest.TestCase):
             "workflowSha": "a" * 40,
             "workflowPath": ".github/workflows/release.yml",
             "eventName": "workflow_dispatch",
+            "workflowInputs": {
+                "mode": "unstable",
+                "product_ref": "feature/product",
+            },
             "runId": "77",
             "runAttempt": "1",
             "runnerEnvironment": "github-hosted",
         }
+
+    def test_split_provenance_rejects_noncanonical_workflow_inputs(self):
+        context = self.split_provenance_context()
+        cases = {
+            "missing product_ref": {"mode": "unstable"},
+            "unknown input": {
+                "mode": "unstable",
+                "product_ref": "feature/product",
+                "provenance_mode": "split",
+            },
+            "provenance mode mistaken for workflow mode": {
+                "mode": "split",
+                "product_ref": "feature/product",
+            },
+            "normalized ref instead of raw branch": {
+                "mode": "unstable",
+                "product_ref": "refs/heads/feature/product",
+            },
+        }
+        for name, inputs in cases.items():
+            with self.subTest(name=name), self.assertRaises((TypeError, ValueError)):
+                PUBLISH["_validate_provenance_request"](
+                    "split", {**context, "workflowInputs": inputs}, self.directory
+                )
 
     def test_split_provenance_is_prepared_and_verified_before_any_publish(self):
         names = PUBLISH["archive_names"]()
@@ -336,6 +364,9 @@ class NpmPublishTests(unittest.TestCase):
             if command == "sign":
                 self.assertEqual(
                     {pkg["filename"] for pkg in payload["packages"]}, set(names)
+                )
+                self.assertEqual(
+                    payload["context"]["workflowInputs"], context["workflowInputs"]
                 )
                 if output_dir is None:
                     raise AssertionError(

@@ -386,6 +386,21 @@ def _validate_provenance_request(mode, context, npm_cli_root):
         raise ValueError(
             "split npm provenance requires workflow_dispatch with a distinct product SHA"
         )
+    if mode == "split":
+        inputs = context.get("workflowInputs")
+        if not isinstance(inputs, dict) or set(inputs) != {"mode", "product_ref"}:
+            raise ValueError(
+                "split provenance requires only mode and product_ref workflow inputs"
+            )
+        if not all(isinstance(inputs[key], str) for key in ("mode", "product_ref")):
+            raise TypeError("workflow_dispatch inputs must be strings")
+        if (
+            inputs["mode"] != "unstable"
+            or context["productRef"] != f"refs/heads/{inputs['product_ref']}"
+        ):
+            raise ValueError(
+                "raw workflow_dispatch inputs do not match the resolved product ref"
+            )
     if not npm_cli_root:
         raise ValueError("npm publication requires the pinned npm distribution root")
 
@@ -596,6 +611,8 @@ def _parser():
     parser.add_argument("--workflow-sha")
     parser.add_argument("--workflow-path", default=".github/workflows/release.yml")
     parser.add_argument("--event-name")
+    parser.add_argument("--workflow-input-mode")
+    parser.add_argument("--workflow-input-product-ref")
     parser.add_argument("--run-id")
     parser.add_argument("--run-attempt")
     parser.add_argument("--runner-environment")
@@ -625,6 +642,14 @@ if __name__ == "__main__":
                 "workflowSha": args.workflow_sha,
                 "workflowPath": args.workflow_path,
                 "eventName": args.event_name,
+                "workflowInputs": (
+                    {
+                        "mode": args.workflow_input_mode,
+                        "product_ref": args.workflow_input_product_ref,
+                    }
+                    if args.event_name == "workflow_dispatch"
+                    else None
+                ),
                 "runId": args.run_id,
                 "runAttempt": args.run_attempt,
                 "runnerEnvironment": args.runner_environment,

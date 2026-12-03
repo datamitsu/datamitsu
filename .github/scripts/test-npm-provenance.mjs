@@ -21,6 +21,7 @@ const context = {
   runId: "12345",
   runnerEnvironment: "github-hosted",
   serverUrl: "https://github.com",
+  workflowInputs: { mode: "unstable", product_ref: "feature/product" },
   workflowPath: ".github/workflows/release.yml",
   workflowRef: "datamitsu/datamitsu/.github/workflows/release.yml@refs/heads/main",
   workflowSha: "a".repeat(40),
@@ -48,20 +49,31 @@ function statementFor(changes = {}) {
   });
 }
 
-test("split SLSA provenance binds the package digest, product source and trusted workflow", () => {
+test("split SLSA provenance binds supported inputs and both full source commits", () => {
   const statement = statementFor();
+  const definition = statement.predicate.buildDefinition;
   assert.equal(statement.subject[0].name, purlFor(packageInfo.packageName, packageInfo.version));
   assert.deepEqual(statement.subject[0].digest, { sha512: packageInfo.sha512 });
   assert.equal(statement.predicateType, SLSA_V1);
-  assert.equal(statement.predicate.buildDefinition.buildType, GITHUB_WORKFLOW_BUILD_TYPE);
-  assert.equal(
-    statement.predicate.buildDefinition.externalParameters.product.sha,
-    context.productSha,
-  );
-  assert.equal(
-    statement.predicate.buildDefinition.externalParameters.workflow.ref,
-    context.controlRef,
-  );
+  assert.equal(definition.buildType, GITHUB_WORKFLOW_BUILD_TYPE);
+  assert.deepEqual(definition.externalParameters, {
+    inputs: { mode: "unstable", product_ref: "feature/product" },
+    workflow: {
+      path: context.workflowPath,
+      ref: context.controlRef,
+      repository: `https://github.com/${context.repository}`,
+    },
+  });
+  assert.deepEqual(definition.resolvedDependencies, [
+    {
+      digest: { gitCommit: context.productSha },
+      uri: `git+https://github.com/${context.repository}@${context.productRef}`,
+    },
+    {
+      digest: { gitCommit: context.workflowSha },
+      uri: `git+https://github.com/${context.repository}@${context.controlRef}`,
+    },
+  ]);
   assert.equal(
     statement.predicate.runDetails.metadata.invocationId,
     `https://github.com/${context.repository}/actions/runs/${context.runId}/attempts/${context.runAttempt}`,
@@ -75,6 +87,7 @@ test("automatic provenance is only valid when product and workflow SHAs match", 
     mode: "automatic",
     productRef: context.controlRef,
     productSha: context.workflowSha,
+    workflowInputs: { mode: "unstable", product_ref: "main" },
   };
   const statement = {
     _type: "https://in-toto.io/Statement/v1",
@@ -82,6 +95,7 @@ test("automatic provenance is only valid when product and workflow SHAs match", 
       buildDefinition: {
         buildType: GITHUB_WORKFLOW_BUILD_TYPE,
         externalParameters: {
+          inputs: { mode: "unstable", product_ref: "main" },
           workflow: {
             path: automaticContext.workflowPath,
             ref: automaticContext.controlRef,
@@ -119,6 +133,29 @@ test("automatic provenance is only valid when product and workflow SHAs match", 
     }),
     true,
   );
+  const tagRef = "refs/tags/v1.2.3";
+  const tagContext = {
+    ...automaticContext,
+    controlRef: tagRef,
+    eventName: "push",
+    productRef: tagRef,
+    workflowInputs: undefined,
+    workflowRef: `${automaticContext.repository}/${automaticContext.workflowPath}@${tagRef}`,
+  };
+  const tagStatement = structuredClone(statement);
+  const tagBuild = tagStatement.predicate.buildDefinition;
+  delete tagBuild.externalParameters.inputs;
+  tagBuild.externalParameters.workflow.ref = tagRef;
+  tagBuild.resolvedDependencies[0].uri = `git+${automaticContext.serverUrl}/${automaticContext.repository}@${tagRef}`;
+  tagStatement.predicate.buildDefinition.internalParameters.github.event_name = "push";
+  assert.equal(
+    validateStatement(tagStatement, {
+      ...packageInfo,
+      context: tagContext,
+      mode: "automatic",
+    }),
+    true,
+  );
   assert.throws(
     () => validateStatement(statement, expected("automatic")),
     /cannot describe a split product SHA/,
@@ -146,19 +183,84 @@ test("rejects missing and mismatched attested subjects", () => {
   );
 });
 
-test("rejects wrong product SHA/ref and wrong trusted workflow identity", () => {
+test("rejects unknown and altered split external inputs", () => {
   const valid = statementFor();
-  const wrongProduct = structuredClone(valid);
-  wrongProduct.predicate.buildDefinition.externalParameters.product.sha = "d".repeat(40);
-  assert.throws(() => validateStatement(wrongProduct, expected()), /product source/);
+  const legacyProduct = structuredClone(valid);
+  legacyProduct.predicate.buildDefinition.externalParameters.product = {
+    ref: context.productRef,
+    repository: `https://github.com/${context.repository}`,
+    sha: context.productSha,
+  };
+  assert.throws(() => validateStatement(legacyProduct, expected()), /external parameters/);
+
+  const unknownExternal = structuredClone(valid);
+  unknownExternal.predicate.buildDefinition.externalParameters.vars = { MODE: "unstable" };
+  assert.throws(() => validateStatement(unknownExternal, expected()), /external parameters/);
+
+  const unknownWorkflow = structuredClone(valid);
+  unknownWorkflow.predicate.buildDefinition.externalParameters.workflow.sha = context.workflowSha;
+  assert.throws(() => validateStatement(unknownWorkflow, expected()), /workflow fields/);
+
+  const missingInput = structuredClone(valid);
+  delete missingInput.predicate.buildDefinition.externalParameters.inputs.product_ref;
+  assert.throws(() => validateStatement(missingInput, expected()), /workflow input fields/);
+
+  const unknownInput = structuredClone(valid);
+  unknownInput.predicate.buildDefinition.externalParameters.inputs.provenance_mode = "split";
+  assert.throws(() => validateStatement(unknownInput, expected()), /workflow input fields/);
+
+  const alteredMode = structuredClone(valid);
+  alteredMode.predicate.buildDefinition.externalParameters.inputs.mode = "split";
+  assert.throws(() => validateStatement(alteredMode, expected()), /workflow inputs/);
+
+  const normalizedProductRef = structuredClone(valid);
+  normalizedProductRef.predicate.buildDefinition.externalParameters.inputs.product_ref =
+    context.productRef;
+  assert.throws(() => validateStatement(normalizedProductRef, expected()), /workflow inputs/);
+});
+
+test("rejects changed or ambiguous source dependencies", () => {
+  const valid = statementFor();
 
   const wrongProductRef = structuredClone(valid);
   wrongProductRef.predicate.buildDefinition.resolvedDependencies[0].uri = `git+https://github.com/${context.repository}@refs/heads/other`;
   assert.throws(() => validateStatement(wrongProductRef, expected()), /resolved product commit/);
 
+  const wrongProductSha = structuredClone(valid);
+  wrongProductSha.predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = "d".repeat(
+    40,
+  );
+  assert.throws(() => validateStatement(wrongProductSha, expected()), /resolved product commit/);
+
+  const wrongControlSha = structuredClone(valid);
+  wrongControlSha.predicate.buildDefinition.resolvedDependencies[1].digest.gitCommit = "d".repeat(
+    40,
+  );
+  assert.throws(
+    () => validateStatement(wrongControlSha, expected()),
+    /trusted workflow source SHA/,
+  );
+
+  const extraDependency = structuredClone(valid);
+  extraDependency.predicate.buildDefinition.resolvedDependencies.push(
+    structuredClone(extraDependency.predicate.buildDefinition.resolvedDependencies[0]),
+  );
+  assert.throws(() => validateStatement(extraDependency, expected()), /only product and control/);
+
+  const unknownDependencyField = structuredClone(valid);
+  unknownDependencyField.predicate.buildDefinition.resolvedDependencies[0].name = "ambiguous";
+  assert.throws(
+    () => validateStatement(unknownDependencyField, expected()),
+    /only product and control/,
+  );
+});
+
+test("rejects wrong trusted workflow identity and event", () => {
+  const valid = statementFor();
   const wrongWorkflow = structuredClone(valid);
   wrongWorkflow.predicate.buildDefinition.externalParameters.workflow.ref = "refs/heads/other";
   assert.throws(() => validateStatement(wrongWorkflow, expected()), /trusted control identity/);
+
   const wrongEvent = structuredClone(valid);
   wrongEvent.predicate.buildDefinition.internalParameters.github.event_name = "pull_request";
   assert.throws(() => validateStatement(wrongEvent, expected()), /event/);

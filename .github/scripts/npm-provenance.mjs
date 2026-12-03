@@ -20,6 +20,28 @@ const ARCHIVES = [
 const requireValue = (condition, message) => {
   if (!condition) throw new Error(message);
 };
+const hasExactKeys = (value, keys) =>
+  value !== null &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  Object.keys(value).length === keys.length &&
+  keys.every((key) => Object.hasOwn(value, key));
+
+function splitInputsFromContext(context) {
+  const inputs = context.workflowInputs;
+  requireValue(
+    hasExactKeys(inputs, ["mode", "product_ref"]),
+    "split provenance requires only the mode and product_ref workflow inputs",
+  );
+  requireValue(inputs.mode === "unstable", "split provenance requires unstable mode");
+  requireValue(
+    typeof inputs.product_ref === "string" &&
+      inputs.product_ref.length > 0 &&
+      context.productRef === `refs/heads/${inputs.product_ref}`,
+    "raw product_ref input does not match the resolved product ref",
+  );
+  return inputs;
+}
 
 const isSha = (value) => typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
 const isSha512 = (value) => typeof value === "string" && /^[0-9a-f]{128}$/.test(value);
@@ -38,6 +60,7 @@ export function createSplitStatement({ context, packageName, sha512, version }) 
     "split provenance requires a distinct product SHA",
   );
   requireValue(isSha512(sha512), "invalid npm archive SHA-512");
+  const inputs = splitInputsFromContext(context);
 
   const repositoryUrl = `${context.serverUrl}/${context.repository}`;
   const invocationId = `${repositoryUrl}/actions/runs/${context.runId}/attempts/${context.runAttempt}`;
@@ -47,11 +70,7 @@ export function createSplitStatement({ context, packageName, sha512, version }) 
       buildDefinition: {
         buildType: GITHUB_WORKFLOW_BUILD_TYPE,
         externalParameters: {
-          product: {
-            ref: context.productRef,
-            repository: repositoryUrl,
-            sha: context.productSha,
-          },
+          inputs: { mode: inputs.mode, product_ref: inputs.product_ref },
           workflow: {
             path: context.workflowPath,
             ref: context.controlRef,
@@ -203,22 +222,53 @@ export function validateStatement(statement, { context, mode, packageName, sha51
     return true;
   }
   requireValue(mode === "split", "unknown provenance mode");
+  const expectedInputs = splitInputsFromContext(context);
+  requireValue(
+    hasExactKeys(parameters, ["inputs", "workflow"]),
+    "unexpected SLSA external parameters",
+  );
+  requireValue(
+    hasExactKeys(workflow, ["path", "ref", "repository"]),
+    "unexpected SLSA workflow fields",
+  );
+  requireValue(
+    hasExactKeys(parameters.inputs, ["mode", "product_ref"]),
+    "unexpected SLSA workflow input fields",
+  );
+  requireValue(
+    parameters.inputs.mode === expectedInputs.mode &&
+      parameters.inputs.product_ref === expectedInputs.product_ref,
+    "SLSA workflow inputs do not match workflow_dispatch",
+  );
   requireValue(
     context.productSha !== context.workflowSha,
     "split provenance requires a distinct product SHA",
   );
   requireValue(
-    parameters.product?.ref === context.productRef &&
-      parameters.product?.repository === repositoryUrl &&
-      parameters.product?.sha === context.productSha,
-    "SLSA product source does not match the resolved product checkout",
-  );
-  requireValue(
     hasDependency(context.productRef, context.productSha),
     "SLSA does not identify the resolved product commit",
   );
+  const expectedDependencies = [
+    {
+      digest: { gitCommit: context.productSha },
+      uri: `git+${repositoryUrl}@${context.productRef}`,
+    },
+    {
+      digest: { gitCommit: context.workflowSha },
+      uri: `git+${repositoryUrl}@${context.controlRef}`,
+    },
+  ];
+  const matchesDependency = (dependency, expected) =>
+    hasExactKeys(dependency, ["digest", "uri"]) &&
+    hasExactKeys(dependency.digest, ["gitCommit"]) &&
+    dependency.uri === expected.uri &&
+    dependency.digest.gitCommit === expected.digest.gitCommit;
   requireValue(
-    dependencies.length === 2,
+    dependencies.length === expectedDependencies.length &&
+      expectedDependencies.every(
+        (expected) =>
+          dependencies.filter((dependency) => matchesDependency(dependency, expected)).length === 1,
+      ),
     "split provenance must identify only product and control workflow sources",
   );
   return true;
