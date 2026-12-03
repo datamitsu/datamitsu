@@ -46,11 +46,17 @@ function splitInputsFromContext(context) {
 const isSha = (value) => typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
 const isSha512 = (value) => typeof value === "string" && /^[0-9a-f]{128}$/.test(value);
 const isRunId = (value) => typeof value === "string" && /^[1-9]\d*$/.test(value);
+const isGitHubId = (value) => typeof value === "string" && /^[1-9]\d*$/.test(value);
+const validateSplitRepositoryIds = (context) => {
+  requireValue(isGitHubId(context.repositoryId), "invalid GitHub repository ID");
+  requireValue(isGitHubId(context.repositoryOwnerId), "invalid GitHub repository owner ID");
+};
 const isGitRef = (value) =>
   typeof value === "string" && /^refs\/(heads|tags)\/[A-Za-z0-9._/-]+$/.test(value);
 
 export function createSplitStatement({ context, packageName, sha512, version }) {
   validateContext(context);
+  validateSplitRepositoryIds(context);
   requireValue(
     context.eventName === "workflow_dispatch",
     "split provenance requires workflow_dispatch",
@@ -78,16 +84,20 @@ export function createSplitStatement({ context, packageName, sha512, version }) 
           },
         },
         internalParameters: {
-          github: { event_name: context.eventName },
+          github: {
+            event_name: context.eventName,
+            repository_id: context.repositoryId,
+            repository_owner_id: context.repositoryOwnerId,
+          },
         },
         resolvedDependencies: [
           {
-            digest: { gitCommit: context.productSha },
-            uri: `git+${repositoryUrl}@${context.productRef}`,
-          },
-          {
             digest: { gitCommit: context.workflowSha },
             uri: `git+${repositoryUrl}@${context.controlRef}`,
+          },
+          {
+            digest: { gitCommit: context.productSha },
+            uri: `git+${repositoryUrl}@${context.productRef}`,
           },
         ],
       },
@@ -190,7 +200,7 @@ export function validateStatement(statement, { context, mode, packageName, sha51
     "SLSA invocation does not match this workflow run",
   );
   requireValue(
-    predicate?.buildDefinition?.internalParameters?.github?.event_name === context.eventName,
+    definition?.internalParameters?.github?.event_name === context.eventName,
     "SLSA event does not match this workflow run",
   );
 
@@ -222,6 +232,19 @@ export function validateStatement(statement, { context, mode, packageName, sha51
     return true;
   }
   requireValue(mode === "split", "unknown provenance mode");
+  validateSplitRepositoryIds(context);
+  const internalParameters = definition?.internalParameters;
+  requireValue(hasExactKeys(internalParameters, ["github"]), "unexpected SLSA internal parameters");
+  const github = internalParameters.github;
+  requireValue(
+    hasExactKeys(github, ["event_name", "repository_id", "repository_owner_id"]),
+    "unexpected SLSA GitHub context fields",
+  );
+  requireValue(
+    github.repository_id === context.repositoryId &&
+      github.repository_owner_id === context.repositoryOwnerId,
+    "SLSA repository IDs do not match trusted GitHub context",
+  );
   const expectedInputs = splitInputsFromContext(context);
   requireValue(
     hasExactKeys(parameters, ["inputs", "workflow"]),
@@ -250,12 +273,12 @@ export function validateStatement(statement, { context, mode, packageName, sha51
   );
   const expectedDependencies = [
     {
-      digest: { gitCommit: context.productSha },
-      uri: `git+${repositoryUrl}@${context.productRef}`,
-    },
-    {
       digest: { gitCommit: context.workflowSha },
       uri: `git+${repositoryUrl}@${context.controlRef}`,
+    },
+    {
+      digest: { gitCommit: context.productSha },
+      uri: `git+${repositoryUrl}@${context.productRef}`,
     },
   ];
   const matchesDependency = (dependency, expected) =>
@@ -265,11 +288,9 @@ export function validateStatement(statement, { context, mode, packageName, sha51
     dependency.digest.gitCommit === expected.digest.gitCommit;
   requireValue(
     dependencies.length === expectedDependencies.length &&
-      expectedDependencies.every(
-        (expected) =>
-          dependencies.filter((dependency) => matchesDependency(dependency, expected)).length === 1,
-      ),
-    "split provenance must identify only product and control workflow sources",
+      matchesDependency(dependencies[0], expectedDependencies[0]) &&
+      matchesDependency(dependencies[1], expectedDependencies[1]),
+    "split provenance must identify the workflow source before the product source",
   );
   return true;
 }
