@@ -101,7 +101,11 @@ func TestReleasePlanRoutesDispatchAndResolvesProductRef(t *testing.T) {
   "api repos/datamitsu/datamitsu/actions/workflows/release.yml --jq .id") printf '7654321\n' ;;
   *) exit 9 ;;
 esac`)
-	for _, tc := range []struct{ mode, productRef, tagPrefix string }{{"verify", "", ""}, {"unstable", "feature/product", "unstable-"}, {"prerelease", "", "preview-"}} {
+	for _, tc := range []struct{ mode, productRef, tagPrefix, sourceRef string }{
+		{"verify", "", "", "refs/heads/main"},
+		{"unstable", "feature/product", "unstable-", "refs/heads/feature/product"},
+		{"prerelease", "", "preview-", "refs/heads/main"},
+	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "output")
 			env := planEnv(sha, out)
@@ -115,7 +119,7 @@ esac`)
 				t.Fatal(err)
 			}
 			text := string(got)
-			for _, want := range []string{"mode=" + tc.mode + "\n", "workflow_id=7654321\n", "sha=" + sha + "\n"} {
+			for _, want := range []string{"mode=" + tc.mode + "\n", "workflow_id=7654321\n", "sha=" + sha + "\n", "source_ref=" + tc.sourceRef + "\n"} {
 				if !strings.Contains(text, want) {
 					t.Errorf("outputs lack %q: %s", want, text)
 				}
