@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "4e46ed23b8c936b528e543fb7c3dbfd5",
+  "pageSetHash": "e130d250b99fa7338c9a47a731daf906",
   "pages": [
     {
       "slug": "about",
@@ -460,8 +460,8 @@
       "url": "https://datamitsu.com/docs/reference/cli-commands.md",
       "title": "CLI Commands",
       "description": "Complete reference for all datamitsu CLI commands",
-      "bytes": 198573,
-      "contentHash": "a1a9b61b96c494eaf964af36b1e5a0e2"
+      "bytes": 198710,
+      "contentHash": "598ee0f300594f90ee2572285a0223cb"
     },
     {
       "slug": "reference/comparison",
@@ -478,8 +478,8 @@
       "url": "https://datamitsu.com/docs/reference/configuration-api.md",
       "title": "Configuration API",
       "description": "Complete reference for the datamitsu configuration API",
-      "bytes": 95924,
-      "contentHash": "1d70e8dae01d60d569d78197403db742"
+      "bytes": 97967,
+      "contentHash": "4255bc255f90734570dae47ff69a5702"
     },
     {
       "slug": "reference/ignore-rules",
