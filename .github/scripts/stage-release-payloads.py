@@ -57,7 +57,7 @@ def stream_digest(stream):
 def verify_npm_packages(directory, version):
     number = r"(?:0|[1-9][0-9]*)"
     tagged = rf"{number}\.{number}\.{number}(?:-rc\.{number})?"
-    unstable = r"0\.0\.0-unstable\.[1-9][0-9]*\.[1-9][0-9]*"
+    unstable = r"0\.0\.0-(?:unstable\.(?:[1-9][0-9]{11}\.)?|preview\.[1-9][0-9]{11}\.)[1-9][0-9]*\.[1-9][0-9]*"
     if not re.fullmatch(rf"(?:{tagged}|{unstable})", version):
         raise ValueError("invalid approved npm release version")
     names = [
@@ -256,94 +256,72 @@ def verify_tagged_wheels(dist, version):
 
 def verify_tagged_distributions(dist, version):
     verify_tagged_wheels(dist, version)
-    verify_distribution_hashes(dist / "ruby", ["datamitsu.gem"])
-    verify_gem_payload(dist)
     if "-rc." not in version:
         verify_distribution_hashes(
             dist / "setup-action", ["action.yml", "dist/index.mjs", "README.md"]
         )
 
 
-def stage(output, payloads, repository, version):
-    if set(payloads) != {"release", "vsix"}:
-        raise ValueError("expected release and VSIX payloads")
-    for entry in payloads.values():
-        if not re.fullmatch(r"[1-9][0-9]*", entry["id"]):
-            raise ValueError("invalid artifact ID")
-        if not re.fullmatch(r"sha256:[0-9a-f]{64}", entry["archive_digest"]):
-            raise ValueError("invalid artifact archive digest")
-    if output.exists():
-        raise ValueError("payload destination already exists")
-    with tempfile.TemporaryDirectory(dir=output.parent) as directory:
-        root = Path(directory)
-        for kind, entry in payloads.items():
-            archive = root / f"{kind}.zip"
-            with archive.open("w+b") as file:
-                subprocess.run(
-                    [
-                        "gh",
-                        "api",
-                        f"repos/{repository}/actions/artifacts/{entry['id']}/zip",
-                    ],
-                    stdout=file,
-                    check=True,
-                )
-                file.seek(0)
-                digest = "sha256:" + hashlib.file_digest(file, "sha256").hexdigest()
-            if digest != entry["archive_digest"]:
-                raise ValueError(
-                    f"{kind} artifact {entry['id']} archive digest mismatch"
-                )
-        staged = root / "staged"
-        for kind in payloads:
-            unpack(root / f"{kind}.zip", staged / kind)
-        verify_npm_packages(staged / "release" / "dist" / "npm", version)
-        dist = staged / "release" / "dist"
-        required = [
-            dist / name
-            for name in (
-                "datamitsu-debian.oci.tar",
-                "datamitsu-alpine.oci.tar",
-                "parsers-oci.json",
-                "parsers-oci-manifest.json",
-            )
-        ]
-        required.extend(
-            (
-                dist / f"datamitsu-{version}.vsix",
-                staged / "vsix" / f"datamitsu-{version}.vsix",
-            )
+def stage(output, artifact_id, digest, version):
+    if not re.fullmatch(r"[1-9][0-9]*", artifact_id) or not re.fullmatch(
+        r"(?:sha256:)?[0-9a-f]{64}", digest
+    ):
+        raise ValueError("Invalid release bundle identity")
+    expected = "sha256:" + digest.removeprefix("sha256:")
+    repo = os.environ["GITHUB_REPOSITORY"]
+    api = f"repos/{repo}/actions/artifacts/{artifact_id}"
+    record = json.loads(subprocess.check_output(["gh", "api", api]))
+    if (
+        str(record["id"]) != artifact_id
+        or str(record["workflow_run"]["id"]) != os.environ["GITHUB_RUN_ID"]
+        or record["workflow_run"]["head_sha"] != os.environ["GITHUB_SHA"]
+        or record["name"] != "release-bundle-" + os.environ["GITHUB_RUN_ATTEMPT"]
+        or record["digest"] != expected
+        or record["expired"] is not False
+    ):
+        raise ValueError("Bundle does not match the current release run")
+    output.mkdir(exist_ok=False)
+    with tempfile.TemporaryFile(dir=output.parent) as archive:
+        subprocess.run(["gh", "api", api + "/zip"], stdout=archive, check=True)
+        archive.seek(0)
+        if "sha256:" + hashlib.file_digest(archive, "sha256").hexdigest() != expected:
+            raise ValueError("Downloaded release bundle differs from its digest")
+        archive.seek(0)
+        unpack(archive, output)
+    dist = output / "dist"
+    if {entry.name for entry in output.iterdir()} != {"dist"}:
+        raise ValueError("Expected a single distribution directory")
+    verify_npm_packages(dist / "npm", version)
+    verify_distribution_hashes(dist / "ruby", ["datamitsu.gem"])
+    verify_gem_payload(dist)
+    for name in (
+        "datamitsu-debian.oci.tar",
+        "datamitsu-alpine.oci.tar",
+        "parsers-oci.json",
+        "parsers-oci-manifest.json",
+    ):
+        if not (dist / name).is_file() or not (dist / name).stat().st_size:
+            raise ValueError(f"Missing release payload: {name}")
+    if version.startswith(("0.0.0-unstable.", "0.0.0-preview.")):
+        if any(dist.glob("*.vsix")):
+            raise ValueError("Manual releases do not deliver an editor extension")
+    else:
+        subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                str(Path(__file__).with_name("publish-prepared-vsix.py")),
+                "check",
+                str(dist / f"datamitsu-{version}.vsix"),
+                version,
+            ],
+            check=True,
         )
-        for path in required:
-            if not path.is_file() or not path.stat().st_size:
-                raise ValueError(
-                    f"missing or empty prepared payload: {path.relative_to(staged)}"
-                )
-        release_vsix, standalone_vsix = required[-2:]
-        with (
-            release_vsix.open("rb") as release_file,
-            standalone_vsix.open("rb") as standalone_file,
-        ):
-            if (
-                hashlib.file_digest(release_file, "sha256").digest()
-                != hashlib.file_digest(standalone_file, "sha256").digest()
-            ):
-                raise ValueError("release and standalone VSIX payloads differ")
-        with ZipFile(standalone_vsix) as extension:
-            if (
-                "extension/package.json" not in extension.namelist()
-                or extension.testzip() is not None
-            ):
-                raise ValueError("invalid prepared VSIX payload")
-        if "-unstable." not in version:
-            verify_tagged_distributions(dist, version)
-        staged.rename(output)
+        verify_tagged_distributions(dist, version)
 
 
 if __name__ == "__main__":
-    stage(
-        Path(sys.argv[1]),
-        json.loads(os.environ["APPROVED_PAYLOADS"]),
-        os.environ["GITHUB_REPOSITORY"],
-        os.environ["APPROVED_VERSION"],
-    )
+    if len(sys.argv) == 3 and sys.argv[1] == "--check-gem-layout":
+        verify_gem_payload(Path(sys.argv[2]))
+    else:
+        stage(Path(os.environ["RUNNER_TEMP"]) / "release-payload", *sys.argv[1:])

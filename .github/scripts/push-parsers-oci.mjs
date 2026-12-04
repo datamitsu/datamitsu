@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Publish the built WASM parser module as a standalone OCI artifact.
  *
@@ -9,7 +8,6 @@
  * downstream at all.
  *
  * The artifact is deliberately tiny and boring: an OCI 1.1 image manifest with an artifactType, an
- * empty config blob, and exactly ONE uncompressed `application/wasm` layer. That last part is the
  * whole design — the layer digest IS the module's SHA-256, the same value the config already pins
  * as its mandatory `hash`, so a consumer rejects a substituted payload from the manifest alone,
  * before requesting a single byte of it.
@@ -25,6 +23,7 @@
 
 import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 const ARTIFACT_TYPE = "application/vnd.datamitsu.parsers.v1+wasm";
 const WASM_MEDIA_TYPE = "application/wasm";
@@ -39,13 +38,14 @@ const UNSTABLE_REPO = "datamitsu/datamitsu-parsers-unstable";
 /**
  * Minimal OCI registry v2 push client: bearer handshake, blob upload, manifest PUT.
  */
-class Registry {
-  constructor(registry, repo, token) {
+export class Registry {
+  constructor(registry, repo, token, username = "x-access-token") {
     this.origin = `https://${registry}`;
     this.base = `${this.origin}/v2/${repo}`;
     this.repo = repo;
     this.token = undefined;
     this.password = token;
+    this.username = username;
   }
 
   async authenticate(challenge) {
@@ -71,7 +71,7 @@ class Registry {
 
     const headers = {};
     if (this.password) {
-      headers.Authorization = `Basic ${Buffer.from(`x-access-token:${this.password}`).toString("base64")}`;
+      headers.Authorization = `Basic ${Buffer.from(`${this.username}:${this.password}`).toString("base64")}`;
     }
     const response = await fetch(url, { headers, redirect: "error" });
     if (!response.ok) {
@@ -177,6 +177,130 @@ class Registry {
   }
 }
 
+export function preparationIdentity(annotations) {
+  const read = (key) => {
+    const value = annotations?.[key];
+    if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) {
+      throw new Error(`missing or invalid parser preparation identity: ${key}`);
+    }
+    return BigInt(value);
+  };
+  const runId = read("com.datamitsu.preparation-run");
+  const attempt = read("com.datamitsu.preparation-attempt");
+  const version = annotations?.["com.datamitsu.parsers-version"];
+  const versionMatch =
+    /^0\.0\.0-(?:preview|unstable)\.(?:[1-9]\d{11}\.)?([1-9]\d*)\.([1-9]\d*)$/.exec(version ?? "");
+  if (versionMatch && (runId !== BigInt(versionMatch[1]) || attempt !== BigInt(versionMatch[2]))) {
+    throw new Error("parser version and preparation identity disagree");
+  }
+  return { attempt, runId };
+}
+
+export async function preparationOrder(
+  annotations,
+  resolveLegacyRunMetadata = resolveActionsRunMetadata,
+) {
+  const { attempt, runId } = preparationIdentity(annotations);
+  const rawNumber = annotations?.["com.datamitsu.preparation-run-number"];
+  const rawWorkflowId = annotations?.["com.datamitsu.preparation-workflow-id"];
+  let runNumber =
+    rawNumber === undefined ? undefined : parsePositiveBigInt(rawNumber, "run_number");
+  let workflowId =
+    rawWorkflowId === undefined ? undefined : parsePositiveBigInt(rawWorkflowId, "workflow_id");
+  if (runNumber === undefined || workflowId === undefined) {
+    const trusted = await resolveLegacyRunMetadata(runId);
+    const trustedRunNumber = parsePositiveBigInt(String(trusted.runNumber), "run_number");
+    const trustedWorkflowId = parsePositiveBigInt(String(trusted.workflowId), "workflow_id");
+    if (runNumber !== undefined && runNumber !== trustedRunNumber) {
+      throw new Error("parser run_number disagrees with trusted Actions metadata");
+    }
+    if (workflowId !== undefined && workflowId !== trustedWorkflowId) {
+      throw new Error("parser workflow_id disagrees with trusted Actions metadata");
+    }
+    runNumber ??= trustedRunNumber;
+    workflowId ??= trustedWorkflowId;
+  }
+  return { attempt, runNumber, workflowId };
+}
+
+export async function promoteNonstableChannel(
+  registry,
+  prepared,
+  record,
+  resolveLegacyRunMetadata = resolveActionsRunMetadata,
+) {
+  const channel = record.tag.startsWith("unstable-") ? "unstable" : "preview";
+  const expectedTag = immutableTag(record.version, undefined, record.tag);
+  if (record.tag !== expectedTag)
+    throw new Error("nonstable parser tag does not match version/channel");
+  const expectedRepo = channel === "unstable" ? UNSTABLE_REPO : STABLE_REPO;
+  if (record.ref !== `${REGISTRY}/${expectedRepo}`) {
+    throw new Error(`parser ${channel} channel targets the wrong repository`);
+  }
+
+  // Resolve and verify the immutable candidate before examining or moving the alias.
+  const immutable = await registry.getManifest(record.tag, { allowMissing: true });
+  if (immutable === null) {
+    throw new Error(`immutable parser tag ${record.tag} is absent; publish it before promotion`);
+  }
+  if (!immutable.equals(prepared)) {
+    throw new Error(`immutable parser tag ${record.tag} does not match the prepared bytes`);
+  }
+  const expectedDigest = record.digest;
+  if (`sha256:${sha256Hex(immutable)}` !== expectedDigest) {
+    throw new Error(`immutable parser tag ${record.tag} has a different digest`);
+  }
+  const candidate = JSON.parse(prepared.toString("utf8"));
+  const candidateIdentity = await preparationOrder(candidate.annotations, resolveLegacyRunMetadata);
+  const alias = await registry.getManifest(channel, { allowMissing: true });
+  if (alias) {
+    const annotation = JSON.parse(alias.toString("utf8")).annotations ?? {};
+    const currentVersion = annotation["com.datamitsu.parsers-version"];
+    const currentTag = immutableTag(currentVersion, channel);
+    const currentIdentity = await preparationOrder(annotation, resolveLegacyRunMetadata);
+    if (
+      typeof currentVersion !== "string" ||
+      !currentVersion ||
+      typeof currentTag !== "string" ||
+      !currentTag
+    ) {
+      throw new Error(`cannot verify current parser ${channel} pointer metadata`);
+    }
+    const currentImmutable = await registry.getManifest(currentTag, { allowMissing: true });
+    if (currentImmutable === null || !currentImmutable.equals(alias)) {
+      throw new Error(
+        `cannot verify current parser ${channel} pointer against immutable tag ${currentTag}`,
+      );
+    }
+    if (candidateIdentity.workflowId !== currentIdentity.workflowId) {
+      throw new Error("cannot compare parser preparations from different workflows");
+    }
+    const comparison =
+      candidateIdentity.runNumber - currentIdentity.runNumber ||
+      candidateIdentity.attempt - currentIdentity.attempt;
+    if (comparison === 0n) {
+      if (!alias.equals(prepared)) {
+        throw new Error(`same parser preparation identity has different ${channel} manifest bytes`);
+      }
+      console.log(`Parser ${channel} already points to ${expectedDigest}`);
+      return;
+    }
+    if (comparison < 0n) {
+      console.log(`Parser ${channel} stays at ${currentVersion}`);
+      return;
+    }
+  }
+
+  if ((await registry.putManifest(channel, prepared)) !== expectedDigest) {
+    throw new Error(`registry did not promote the prepared digest ${expectedDigest}`);
+  }
+  const promoted = await registry.getManifest(channel);
+  if (!promoted.equals(prepared)) {
+    throw new Error(`${channel} does not resolve to the prepared manifest after promotion`);
+  }
+  console.log(`Promoted parser ${channel} to ${expectedDigest}`);
+}
+
 function emitOutput(key, value) {
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
@@ -184,15 +308,38 @@ function emitOutput(key, value) {
   console.log(`${key}=${value}`);
 }
 
+function immutableTag(version, stableChannel, suppliedTag) {
+  const tagged = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-rc\.(0|[1-9]\d*))?$/;
+  const manual =
+    /^0\.0\.0-(unstable\.(?:[1-9]\d{11}\.)?|preview\.[1-9]\d{11}\.)([1-9]\d*)\.([1-9]\d*)$/;
+  const match = tagged.exec(version ?? "");
+  let tag;
+  if (match && (stableChannel === "stable" || (match[4] && stableChannel !== "unstable"))) {
+    tag = version.replace(/^v/, "");
+  } else if (manual.test(version) && stableChannel !== "stable") {
+    tag = version.slice("0.0.0-".length).replaceAll(".", "-");
+    if (stableChannel && !tag.startsWith(`${stableChannel}-`))
+      throw new Error("incorrect parser channel");
+  } else {
+    throw new Error(`invalid parser version ${version}`);
+  }
+  if (suppliedTag && suppliedTag !== tag)
+    throw new Error("parser tag does not match version/channel");
+  return tag;
+}
+
 async function main() {
   if (process.argv[2] === "lookup-image") {
     const tag = process.argv[3];
-    if (!/^unstable-[1-9]\d*-[1-9]\d*(?:-alpine)?$/.test(tag ?? "")) {
+    if (!/^(?:unstable|preview)-(?:[1-9]\d{11}-)?[1-9]\d*-[1-9]\d*(?:-alpine)?$/.test(tag ?? "")) {
       throw new Error("invalid unstable image tag");
     }
     const token = process.env.GITHUB_TOKEN;
     if (!token) throw new Error("GITHUB_TOKEN is required for image lookup");
-    const registry = new Registry("ghcr.io", "datamitsu/datamitsu-unstable", token);
+    const repo = tag.startsWith("preview-")
+      ? "datamitsu/datamitsu"
+      : "datamitsu/datamitsu-unstable";
+    const registry = new Registry("ghcr.io", repo, token);
     const raw = await registry.getManifest(tag, {
       accept: [
         "application/vnd.oci.image.index.v1+json",
@@ -213,12 +360,24 @@ async function main() {
     return;
   }
   const promote = process.argv[2] === "promote-stable";
+  const promoteNonstable = process.argv[2] === "promote-nonstable";
   const check = process.argv[2] === "check-prepared";
-  if (process.argv[2] !== "publish" && !promote && !check) {
-    throw new Error("expected prepare, check-prepared, publish, or promote-stable");
+  if (
+    process.argv[2] !== "publish" &&
+    process.argv[2] !== "publish-new" &&
+    !promote &&
+    !promoteNonstable &&
+    !check
+  ) {
+    throw new Error(
+      "expected prepare, check-prepared, publish, promote-stable, or promote-nonstable",
+    );
   }
   if (promote && (!isStable || record.version.includes("-rc."))) {
     throw new Error("only stable releases may promote the latest parser channel");
+  }
+  if (promoteNonstable && isStable && !record.version.includes("-rc.")) {
+    throw new Error("stable releases cannot promote a nonstable parser channel");
   }
   const prepared = readFileSync("dist/parsers-oci-manifest.json");
   if (
@@ -228,10 +387,15 @@ async function main() {
     throw new Error("prepared parser manifest or pin does not match the checked inputs");
   }
   if (check) return;
-  const token = process.env.GITHUB_TOKEN;
-  if (!token) throw new Error("GITHUB_TOKEN is required to push to the registry");
+  const token = process.env.GHCR_TOKEN;
+  if (!token || !process.env.GHCR_USERNAME)
+    throw new Error("Dedicated GHCR publisher credentials required");
   const { digest, ref: reference, sha256: pin, tag } = record;
-  const registry = new Registry(REGISTRY, repo, token);
+  const registry = new Registry(REGISTRY, repo, token, process.env.GHCR_USERNAME);
+  if (promoteNonstable) {
+    await promoteNonstableChannel(registry, prepared, record);
+    return;
+  }
   if (promote) {
     if (!(await registry.getManifest(tag)).equals(prepared)) {
       throw new Error("versioned parser manifest does not match the prepared bytes");
@@ -244,20 +408,24 @@ async function main() {
     if (current) {
       const annotations = JSON.parse(current.toString("utf8")).annotations;
       const currentVersion = annotations?.["com.datamitsu.parsers-version"];
+      const stableTag = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
       if (
-        !/^v\d+\.\d+\.\d+$/.test(currentVersion ?? "") ||
+        !stableTag.test(currentVersion ?? "") ||
         !(await registry.getManifest(currentVersion.slice(1))).equals(current)
       ) {
         throw new Error("cannot verify the current parser latest pointer");
       }
-      const [run, attempt] = preparationOrder(annotations);
-      const [candidateRun, candidateAttempt] = preparationOrder(JSON.parse(prepared).annotations);
-      if (run > candidateRun || (run === candidateRun && attempt > candidateAttempt)) {
-        console.log(`Parser latest stays at newer preparation sha256:${sha256Hex(current)}`);
-        return;
+      const currentParts = currentVersion.slice(1).split(".").map(BigInt);
+      const candidateParts = tag.split(".").map(BigInt);
+      const difference = candidateParts
+        .map((part, i) => part - currentParts[i])
+        .find((part) => part !== 0n);
+      if (difference === undefined) {
+        throw new Error("same stable parser version has different manifest bytes");
       }
-      if (run === candidateRun && attempt === candidateAttempt) {
-        throw new Error("same parser preparation identity has different manifest bytes");
+      if (difference < 0n) {
+        console.log(`Parser latest stays at ${currentVersion}`);
+        return;
       }
     }
     if ((await registry.putManifest("latest", prepared)) !== digest) {
@@ -270,6 +438,8 @@ async function main() {
     return;
   }
   const existing = await registry.getManifest(tag, { allowMissing: true });
+  if (existing !== null && process.argv[2] === "publish-new")
+    throw new Error("Parser tag already exists; inspect the original publication");
   if (existing === null) {
     await registry.putBlob(EMPTY_CONFIG_BODY);
     await registry.putBlob(module);
@@ -326,25 +496,26 @@ async function main() {
     );
   }
 }
-
-function preparationOrder(annotations) {
-  return ["com.datamitsu.preparation-run", "com.datamitsu.preparation-attempt"].map((key) => {
-    const value = annotations?.[key];
-    if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) {
-      throw new Error(`missing or invalid parser preparation identity: ${key}`);
-    }
-    return BigInt(value);
-  });
+function parsePositiveBigInt(value, name) {
+  if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) {
+    throw new Error(`missing or invalid parser preparation ${name}`);
+  }
+  return BigInt(value);
 }
 
 function prepare() {
   const isStable = process.env.IS_STABLE === "true";
-  const repo = isStable ? STABLE_REPO : UNSTABLE_REPO;
   const version = isStable ? process.env.VERSION || "" : process.env.PARSER_VERSION || "";
-  const tag = isStable ? version.replace(/^v/, "") : process.env.UNSTABLE_TAG || "";
-  if (!version || !tag) throw new Error("parser version and OCI tag are required");
+  if (!version) throw new Error("parser version is required");
+  const tag = immutableTag(
+    version,
+    isStable ? "stable" : undefined,
+    isStable ? undefined : process.env.UNSTABLE_TAG,
+  );
+  const repo = isStable || tag.startsWith("preview-") ? STABLE_REPO : UNSTABLE_REPO;
 
   const { hash, name } = resolveModule("dist/checksums.txt");
+
   const expectedName = `datamitsu_parsers_${isStable ? tag : version}.wasm`;
   if (name !== expectedName) throw new Error(`expected parser release asset ${expectedName}`);
   const module = readFileSync(`dist/${name}`);
@@ -374,21 +545,39 @@ function prepare() {
   if (!/^[0-9a-f]{40}$/.test(sourceSHA ?? "")) {
     throw new Error("missing or invalid parser preparation SHA");
   }
-  const order = preparationOrder({
+  const identity = preparationIdentity({
+    "com.datamitsu.parsers-version": version,
     "com.datamitsu.preparation-attempt":
       process.env.PREPARATION_ATTEMPT ?? process.env.GITHUB_RUN_ATTEMPT,
     "com.datamitsu.preparation-run": process.env.PREPARATION_RUN_ID ?? process.env.GITHUB_RUN_ID,
   });
+  const rawRunNumber = process.env.PREPARATION_RUN_NUMBER || undefined;
+  const rawWorkflowId = process.env.PREPARATION_WORKFLOW_ID || undefined;
+  if ((rawRunNumber === undefined) !== (rawWorkflowId === undefined)) {
+    throw new Error("parser preparation run_number and workflow_id must be supplied together");
+  }
+  if (rawRunNumber !== undefined && !/^[1-9]\d*$/.test(rawRunNumber)) {
+    throw new Error("missing or invalid parser preparation run_number");
+  }
+  if (rawWorkflowId !== undefined && !/^[1-9]\d*$/.test(rawWorkflowId)) {
+    throw new Error("missing or invalid parser preparation workflow_id");
+  }
+  const annotations = {
+    "com.datamitsu.parsers-version": version,
+    "com.datamitsu.preparation-attempt": String(identity.attempt),
+    "com.datamitsu.preparation-run": String(identity.runId),
+    ...(rawRunNumber
+      ? { "com.datamitsu.preparation-run-number": String(BigInt(rawRunNumber)) }
+      : {}),
+    ...(rawWorkflowId
+      ? { "com.datamitsu.preparation-workflow-id": String(BigInt(rawWorkflowId)) }
+      : {}),
+    "org.opencontainers.image.description": "datamitsu WASM output-parser module",
+    "org.opencontainers.image.revision": sourceSHA,
+    "org.opencontainers.image.source": "https://github.com/datamitsu/datamitsu",
+  };
   const manifest = {
-    // Preparation order travels with the registry pointer, including across retries.
-    annotations: {
-      "com.datamitsu.parsers-version": version,
-      "com.datamitsu.preparation-attempt": String(order[1]),
-      "com.datamitsu.preparation-run": String(order[0]),
-      "org.opencontainers.image.description": "datamitsu WASM output-parser module",
-      "org.opencontainers.image.revision": sourceSHA,
-      "org.opencontainers.image.source": "https://github.com/datamitsu/datamitsu",
-    },
+    annotations,
     artifactType: ARTIFACT_TYPE,
     config: configDescriptor,
     layers: [layerDescriptor],
@@ -406,6 +595,42 @@ function prepare() {
     version,
   };
   return { hash, isStable, manifestBytes, module, record, repo };
+}
+
+async function resolveActionsRunMetadata(runId) {
+  const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+  const repository = process.env.GITHUB_REPOSITORY;
+  if (!token || !repository || !/^[^/]+\/[^/]+$/.test(repository)) {
+    throw new Error("cannot resolve legacy parser workflow/run metadata");
+  }
+  const response = await fetch(`https://api.github.com/repos/${repository}/actions/runs/${runId}`, {
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+  });
+  if (!response.ok) {
+    throw new Error(
+      `cannot resolve legacy parser metadata: Actions API returned ${response.status}`,
+    );
+  }
+  const result = await response.json();
+  if (
+    String(result.id) !== String(runId) ||
+    result.path !== ".github/workflows/release.yml" ||
+    result.repository?.full_name !== repository ||
+    result.head_repository?.full_name !== repository ||
+    result.status !== "completed" ||
+    result.conclusion !== "success" ||
+    !Number.isSafeInteger(result.run_number) ||
+    result.run_number < 1 ||
+    !Number.isSafeInteger(result.workflow_id) ||
+    result.workflow_id < 1
+  ) {
+    throw new Error("trusted Actions metadata is not a successful canonical release run");
+  }
+  return { runNumber: result.run_number, workflowId: result.workflow_id };
 }
 
 /**
@@ -437,9 +662,11 @@ function sha256Hex(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-try {
-  await main();
-} catch (error) {
-  console.error(`error: ${error.message}`);
-  process.exit(1);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    await main();
+  } catch (error) {
+    console.error(`error: ${error.message}`);
+    process.exit(1);
+  }
 }

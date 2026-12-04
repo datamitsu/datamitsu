@@ -85,24 +85,33 @@ sudo rpm -i datamitsu_${VERSION}_linux_amd64.rpm
 sudo apk add --allow-untrusted datamitsu_${VERSION}_linux_amd64.apk
 ```
 
-## Unstable prereleases
+## Manual prereleases
 
-Unstable builds are dispatched by hand (Actions > Release) and the GitHub
-prerelease is an opt-in checkbox on that form, off by default. When it is
-ticked, the prerelease carries the archives, `checksums.txt` with its cosign
-bundle, the `.wasm` parser module built from that commit, and
-`parsers-oci.json` — the registry pin (`ref`, `digest`, `sha256`) for that same
-module, which every unstable build publishes to
-`ghcr.io/datamitsu/datamitsu-parsers-unstable`. These builds exist for testing
-something that has not shipped yet; install one only for that.
+In Actions, select **Release**, use the workflow from `main`, and choose a mode.
+Use `product_ref` to build an unmerged branch in `verify` or `unstable` mode.
+The selected branch supplies the product source. The workflow supplies the
+wheel packaging hook and parser manifest generator, including for older branches.
+For `verify`, preview or unstable, use a fresh **Run workflow**, not **Re-run jobs**.
+For a failed tag release, keep the tag and original bundle and inspect what was published.
+Tagged releases and manual prereleases wait up to 20 minutes for the matching `main` push CI to finish.
+`verify` checks artifacts without publishing. An approved `prerelease` publishes
+a GitHub Pre-release, not Latest, with the checked archives, signed checksums,
+parser module, and its `parsers-oci.json` pin. The signed `checksums.txt` lists
+only the files attached to this preview. VSIX packages are built for stable and
+RC tags, not manual runs. `unstable` does not create a
+GitHub tag or Release. Check the Summary in the same **Release** run;
+a successful preparation alone does not confirm publication.
+For stable releases, the Summary links the WinGet pull request while it awaits review.
+Submission is not availability in the WinGet catalog.
 
 ## Verify provenance
 
-Release artifacts also carry
+On stable and RC tag pushes, the eight platform archives (`.tar.gz` or `.zip`) carry
 [GitHub build provenance attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations):
 
 ```bash
-gh attestation verify datamitsu_${VERSION}_linux_amd64.tar.gz --repo datamitsu/datamitsu
+gh attestation verify "datamitsu_${VERSION}_linux_amd64.tar.gz" --repo datamitsu/datamitsu \
+  --signer-workflow datamitsu/datamitsu/.github/workflows/release.yml --source-ref "refs/tags/v${VERSION}"
 ```
 
 See [Supply Chain Security](../../guides/supply-chain-security.md) for the full

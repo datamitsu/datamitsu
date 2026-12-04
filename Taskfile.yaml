@@ -221,7 +221,6 @@ tasks:
     cmds:
       - node packaging/pack.ts publish --dry-run
     desc: Dry-run npm publish
-  # ── Test ──
   test:coverage:all:
     cmds:
       - bash scripts/coverage-all.sh
@@ -235,4 +234,15 @@ tasks:
     desc: Fuzz the .datamitsuignore parser and matcher (override FUZZTIME, e.g. FUZZTIME=2m)
     vars:
       FUZZTIME: "{{.FUZZTIME | default \"20s\"}}"
+  # ── Test ──
+  test:release:
+    cmds:
+      - go test ./test/workflows/
+      - task: test:release:publishers
+    desc: Check release routing, package validation and publisher decisions without network writes
+  test:release:publishers:
+    cmds:
+      - for script in .github/scripts/test*.py; do python3 "$script" || exit 1; done
+      - node --test .github/scripts/test-push-parsers-oci.mjs .github/scripts/test-npm-provenance.mjs
+    desc: Test publisher and package contracts without repeating the Go suite
 version: "3"

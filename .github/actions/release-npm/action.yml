@@ -1,0 +1,44 @@
+# cspell:ignore USERCONFIG GLOBALCONFIG
+description: Use a pinned npm CLI and empty user/global configs for trusted publishing.
+name: Set up npm for OIDC
+runs:
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 26.13.1
+        package-manager-cache: false
+    - name: Set up pinned npm for trusted publishing
+      run: |
+        [[ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]] || {
+          echo 'GitHub OIDC is unavailable to this npm job' >&2
+          exit 1
+        }
+        npm_version=12.2.3
+        npm_hash=sha256:fa0711dd513fa1386bbad3962a292cb813461cb57dedf07d6eb7efe76dffe897
+        npm_dir=$(mktemp -d "$RUNNER_TEMP/release-npm.XXXXXX")
+        curl --fail --silent --show-error --max-time 60 \
+          "https://registry.npmjs.org/npm/-/npm-$npm_version.tgz" -o "$npm_dir/npm.tgz"
+        actual_hash=$(sha256sum "$npm_dir/npm.tgz")
+        [[ "sha256:${actual_hash%% *}" == "$npm_hash" ]] || {
+          echo 'Downloaded npm CLI does not match its pinned SHA-256' >&2
+          exit 1
+        }
+        tar -xzf "$npm_dir/npm.tgz" -C "$npm_dir"
+        mkdir "$npm_dir/bin"
+        ln -s ../package/bin/npm-cli.js "$npm_dir/bin/npm"
+        config_dir=$(mktemp -d "$RUNNER_TEMP/npm-config.XXXXXX")
+        userconfig="$config_dir/user.npmrc"
+        globalconfig="$config_dir/global.npmrc"
+        : > "$userconfig"
+        : > "$globalconfig"
+        check_dir=$(mktemp -d "$RUNNER_TEMP/npm-config-check.XXXXXX")
+        [[ $(cd "$check_dir" && NPM_CONFIG_USERCONFIG="$userconfig" NPM_CONFIG_GLOBALCONFIG="$globalconfig" \
+          "$npm_dir/bin/npm" --version) == "$npm_version" ]]
+        (cd "$check_dir" && NPM_CONFIG_USERCONFIG="$userconfig" NPM_CONFIG_GLOBALCONFIG="$globalconfig" \
+          "$npm_dir/bin/npm" config get userconfig | grep -Fx "$userconfig")
+        (cd "$check_dir" && NPM_CONFIG_USERCONFIG="$userconfig" NPM_CONFIG_GLOBALCONFIG="$globalconfig" \
+          "$npm_dir/bin/npm" config get globalconfig | grep -Fx "$globalconfig")
+        printf '%s\n' "$npm_dir/bin" >> "$GITHUB_PATH"
+        printf 'NPM_CONFIG_USERCONFIG=%s\nNPM_CONFIG_GLOBALCONFIG=%s\nNPM_RELEASE_CLI_ROOT=%s/package\n' "$userconfig" "$globalconfig" "$npm_dir" >> "$GITHUB_ENV"
+      shell: bash
+  using: composite
