@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Publish exact checked GitHub release assets without replacing existing files."""
-# cspell:ignore Ftags
+# cspell:ignore Ftags topo
 
 import hashlib
 import json
@@ -31,6 +31,89 @@ def command(args, *, check=True):
     return subprocess.run(args, check=check, capture_output=True, text=True)
 
 
+def tagged_release_notes(tag, version, source_sha, git_run=command):
+    """Build deterministic notes from a reachable tag in the same major/minor line."""
+    require(
+        git_run(["git", "rev-parse", "--is-shallow-repository"]).stdout.strip()
+        == "false",
+        "tagged release notes require full Git history",
+    )
+    tag_sha = git_run(["git", "rev-parse", f"{tag}^{{commit}}"]).stdout.strip()
+    require(
+        tag_sha == source_sha,
+        "tagged release notes require the approved tag and source commit in local history",
+    )
+    major, minor, _ = map(int, version.split("-", 1)[0].split("."))
+    tags = git_run(["git", "tag", "--merged", tag, "--list", "v*"]).stdout.splitlines()
+    require(
+        isinstance(tags, list) and all(isinstance(item, str) for item in tags),
+        "invalid local release tag inventory",
+    )
+    candidates = []
+    for candidate in tags:
+        match = re.fullmatch(
+            r"v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-rc\.(?:0|[1-9][0-9]*))?)",
+            candidate,
+        )
+        if match is None or candidate == tag:
+            continue
+        candidate_version = match.group(1)
+        base = candidate_version.split("-", 1)[0]
+        candidate_major, candidate_minor, _ = map(int, base.split("."))
+        if (candidate_major, candidate_minor) != (major, minor):
+            continue
+        if _tag_order(candidate_version) >= _tag_order(version):
+            continue
+        ancestry = git_run(
+            ["git", "merge-base", "--is-ancestor", candidate, tag], check=False
+        )
+        require(
+            ancestry.returncode == 0,
+            f"cannot validate reachability of previous release tag {candidate}",
+        )
+        candidates.append((candidate, candidate_version))
+    require(
+        len({candidate for candidate, _ in candidates}) == len(candidates),
+        "duplicate previous release tags; cannot determine tagged release notes",
+    )
+    previous = max(candidates, key=lambda item: _tag_order(item[1]), default=None)
+    if previous is None:
+        log_range = tag
+        boundary = f"Changes through {tag} (first release in this major/minor line)"
+    else:
+        log_range = f"{previous[0]}..{tag}"
+        boundary = f"Changes from {previous[0]} to {tag}"
+    commits = git_run(
+        ["git", "log", "--topo-order", "--reverse", "--format=%s", log_range]
+    ).stdout.splitlines()
+    return (
+        boundary + "\n\n" + "\n".join(f"- {subject}" for subject in commits if subject)
+    )
+
+
+def _tag_order(version):
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?", version)
+    if match is None:
+        raise ValueError(f"invalid reachable release tag: v{version}")
+    major, minor, patch, rc = match.groups()
+    return int(major), int(minor), int(patch), (1, 0) if rc is None else (0, int(rc))
+
+
+def update_release_notes(repository, release_id, tag, body, run):
+    endpoint = f"repos/{repository}/releases/{release_id}"
+    updated = json.loads(
+        run(["gh", "api", "-X", "PATCH", endpoint, "-f", f"body={body}"]).stdout
+    )
+    require(
+        updated.get("id") == release_id
+        and updated.get("tag_name") == tag
+        and updated.get("draft") is True
+        and updated.get("body") == body,
+        "could not confirm release notes on the existing draft",
+    )
+    return updated
+
+
 def release(tag, repository, run=command):
     result = run(
         [
@@ -51,7 +134,7 @@ def release(tag, repository, run=command):
     return matches[0] if matches else None
 
 
-def asset_plan(directory, version, *, unsigned=False):
+def asset_plan(directory, version, *, unsigned=False, preparing_preview=False):
     directory = Path(directory)
     archives = [
         f"datamitsu_{version}_{os_name}_{arch}.tar.gz"
@@ -107,6 +190,20 @@ def asset_plan(directory, version, *, unsigned=False):
             entries == [[assets[name][1], name]],
             f"missing, duplicate, or incorrect checksum for {name}",
         )
+    if version.startswith("0.0.0-preview."):
+        names_to_hash = sorted([*archives, wasm, "parsers-oci.json"])
+        manifest = "".join(
+            f"{assets[name][1]}  {name}\n" for name in names_to_hash
+        ).encode("ascii")
+        path = directory / "checksums.txt"
+        if preparing_preview:
+            path.write_bytes(manifest)
+            assets[path.name] = (path, hashlib.sha256(manifest).hexdigest())
+        else:
+            require(
+                path.read_bytes() == manifest,
+                "preview checksum manifest differs from the release inventory",
+            )
     return assets
 
 
@@ -156,9 +253,15 @@ def publish(
         require(tag == f"v{version}", "tag does not match the approved version")
     else:
         vm, tm = VERSION_RE.fullmatch(version), TAG_RE.fullmatch(tag)
+        legacy_tag = bool(vm and tm and vm.groups() == tm.groups())
+        generated_tag = (
+            vm is not None
+            and vm.group(1) == "preview"
+            and tag == f"auto-prerelease/datamitsu/{version}"
+        )
         require(
-            vm and tm and vm.groups() == tm.groups(),
-            "version and tag do not identify the same unstable build",
+            legacy_tag or generated_tag,
+            "source tag does not identify the approved prerelease version",
         )
     prerelease = not tagged or "-rc." in version
     require(
@@ -197,6 +300,22 @@ def publish(
 
     check_tag()
     record = release(tag, repository, run)
+    current_body = record.get("body") if record is not None else None
+    require(
+        record is None or current_body is None or isinstance(current_body, str),
+        "invalid GitHub release notes body",
+    )
+    needs_notes = tagged and (
+        record is None
+        or (record.get("draft") is True and not (current_body or "").strip())
+    )
+    try:
+        notes = tagged_release_notes(tag, version, source_sha) if needs_notes else None
+    except Exception as error:
+        raise ValueError(
+            "could not validate tagged release notes; keep any draft unpublished, "
+            "restore full Git history and inspect the original release bundle; do not rerun or recreate the tag"
+        ) from error
     if promote_latest:
         require(
             record is not None and record.get("draft") is False,
@@ -214,13 +333,13 @@ def publish(
             source_sha,
             "--title",
             tag,
-            "--notes",
-            "",
             "--repo",
             repository,
         ]
         if tagged:
-            args.append("--verify-tag")
+            args.extend(["--verify-tag", "--notes", notes])
+        else:
+            args.extend(["--notes", ""])
         if prerelease:
             args.append("--prerelease")
         run(args)
@@ -270,6 +389,21 @@ def publish(
     )
     for name, digest in observed.items():
         require(digest == assets[name], f"existing GitHub asset differs: {name}")
+    if tagged and record.get("draft") is True:
+        body = record.get("body")
+        require(
+            body is None or isinstance(body, str),
+            "invalid GitHub release notes body",
+        )
+        if not body or not body.strip():
+            try:
+                record = update_release_notes(repository, release_id, tag, notes, run)
+            except Exception as error:
+                raise ValueError(
+                    "could not populate empty draft notes; keep the draft unpublished, "
+                    "inspect the original release bundle and destination state; do not rerun or recreate the tag"
+                ) from error
+
     if record.get("draft") is False:
         check_tag(required=True)
         require(observed == assets, "published release asset inventory differs")
@@ -333,8 +467,13 @@ def publish(
             and current.get("tag_name") == tag
             and (tagged or current.get("target_commitish") == source_sha)
             and current.get("draft") is True
-            and current.get("prerelease") is prerelease,
-            "draft identity changed during upload",
+            and current.get("prerelease") is prerelease
+            and (
+                not tagged
+                or isinstance(current.get("body"), str)
+                and bool(current["body"].strip())
+            ),
+            "draft identity changed during upload or validated notes were removed",
         )
         return current
 
@@ -389,6 +528,11 @@ def publish(
 
 if __name__ == "__main__":
     try:
+        if len(sys.argv) == 4 and sys.argv[1] == "--prepare-preview-checksums":
+            match = VERSION_RE.fullmatch(sys.argv[3])
+            require(match and match[1] == "preview", "expected manual preview version")
+            asset_plan(sys.argv[2], sys.argv[3], unsigned=True, preparing_preview=True)
+            sys.exit(0)
         if len(sys.argv) == 4 and sys.argv[1] == "--check-only":
             require(
                 VERSION_RE.fullmatch(sys.argv[3])

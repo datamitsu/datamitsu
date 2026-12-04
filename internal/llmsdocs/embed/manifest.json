@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "1adcf8a34118b6400b779749727186aa",
+  "pageSetHash": "e130d250b99fa7338c9a47a731daf906",
   "pages": [
     {
       "slug": "about",
@@ -105,8 +105,8 @@
       "url": "https://datamitsu.com/docs/getting-started/installation/github-releases.md",
       "title": "GitHub Releases",
       "description": "Download datamitsu binaries, deb/rpm/apk packages, and verification files directly from GitHub Releases",
-      "bytes": 4373,
-      "contentHash": "403cea7b59a98cbe1a38a94f10490e9a"
+      "bytes": 5332,
+      "contentHash": "80a21dec77597dac0344fb7f3d51ea10"
     },
     {
       "slug": "getting-started/installation/homebrew",
@@ -134,8 +134,8 @@
       "url": "https://datamitsu.com/docs/getting-started/installation/npm.md",
       "title": "npm",
       "description": "Install datamitsu via npm",
-      "bytes": 166,
-      "contentHash": "aaacfe77d696de4eb7c138e88618f28e"
+      "bytes": 465,
+      "contentHash": "d09ff9f65bd980d4685f053926242e26"
     },
     {
       "slug": "getting-started/installation/pypi",
@@ -478,8 +478,8 @@
       "url": "https://datamitsu.com/docs/reference/configuration-api.md",
       "title": "Configuration API",
       "description": "Complete reference for the datamitsu configuration API",
-      "bytes": 96170,
-      "contentHash": "0286bbb1d7be8a28f9168d45797b4c15"
+      "bytes": 97967,
+      "contentHash": "4255bc255f90734570dae47ff69a5702"
     },
     {
       "slug": "reference/ignore-rules",
