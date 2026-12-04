@@ -1,7 +1,7 @@
 title = "Custom Gitleaks configuration"
 
 [allowlist]
-paths = ['\.cache/act/']
+paths = ["\\.cache/act/"]
 regexTarget = "match"
 regexes = ["074677e081f2ba8b978c240e37a3ce59"]
 
