@@ -45,6 +45,7 @@ export default defineConfig((config) => ({
     "darkk",
   ],
   words: [
+    "alint",
     "zerovalue",
     "Alives",
     "Noctty",
