@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "c724c553e33579855ec0a0bce7c12800",
+  "pageSetHash": "4e46ed23b8c936b528e543fb7c3dbfd5",
   "pages": [
     {
       "slug": "about",
@@ -478,8 +478,8 @@
       "url": "https://datamitsu.com/docs/reference/configuration-api.md",
       "title": "Configuration API",
       "description": "Complete reference for the datamitsu configuration API",
-      "bytes": 94127,
-      "contentHash": "374b7de6e53df0a52e32a8d34480d094"
+      "bytes": 95924,
+      "contentHash": "1d70e8dae01d60d569d78197403db742"
     },
     {
       "slug": "reference/ignore-rules",
