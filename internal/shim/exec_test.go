@@ -105,6 +105,7 @@ func newExecFixture(t *testing.T, name, body string) execFixture {
 
 	manifestPath := filepath.Join(project, "manifest.json")
 	data, err := sourcefarm.Encode(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		ConfigPaths:      nil,
@@ -223,6 +224,7 @@ func TestExecPassesEntryEnvironment(t *testing.T) {
 
 	// Rewrite the manifest with an env overlay on the entry.
 	data, err := sourcefarm.Encode(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		ConfigPaths:      nil,

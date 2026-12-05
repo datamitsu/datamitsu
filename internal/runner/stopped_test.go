@@ -11,6 +11,7 @@ import (
 	"github.com/datamitsu/datamitsu/internal/config"
 	"github.com/datamitsu/datamitsu/internal/diagnostic"
 	"github.com/datamitsu/datamitsu/internal/exitcode"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/timing"
 	"github.com/datamitsu/datamitsu/internal/tooling"
 	"github.com/datamitsu/datamitsu/internal/ui"
@@ -652,6 +653,7 @@ func TestOutcomePrecedence(t *testing.T) {
 				cancel(interruptedError{sig: syscall.SIGINT})
 			}
 			sc := &sharedContext{
+				repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 				cfg:                  nil,
 				rootPath:             "",
 				cwdPath:              "",
@@ -798,6 +800,7 @@ func TestInterruptedOperationFails(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancelCause(context.Background())
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		cfg:                  nil,
 		rootPath:             "",
 		cwdPath:              "",
@@ -1098,6 +1101,7 @@ func TestRunSingleOperationReportsStoppedTasks(t *testing.T) {
 		}},
 	}
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		cfg:                  nil,
 		rootPath:             "",
 		cwdPath:              "",

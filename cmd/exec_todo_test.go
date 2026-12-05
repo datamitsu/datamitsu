@@ -28,38 +28,35 @@ func initGitRepo(t *testing.T) string {
 	return resolved
 }
 
-func TestGetGitRoot(t *testing.T) {
+func TestGetRepositoryRoot(t *testing.T) {
 	root := initGitRepo(t)
-
-	// Run from a nested subdirectory; GetGitRoot resolves via $PWD.
 	sub := filepath.Join(root, "a", "b")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(sub)
 
-	got, err := GetGitRoot(context.Background())
+	got, err := GetRepositoryRoot(context.Background())
 	if err != nil {
-		t.Fatalf("GetGitRoot() error = %v", err)
+		t.Fatalf("GetRepositoryRoot() error = %v", err)
 	}
 	resolvedGot, err := filepath.EvalSymlinks(got)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if resolvedGot != root {
-		t.Errorf("GetGitRoot() = %q, want %q", resolvedGot, root)
+		t.Errorf("GetRepositoryRoot() = %q, want %q", resolvedGot, root)
 	}
 }
 
-func TestGetGitRootOutsideRepo(t *testing.T) {
+func TestGetRepositoryRootOutsideRepo(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
 	}
-	// A temp dir with no git repo anywhere up the tree.
 	dir := t.TempDir()
 	t.Chdir(dir)
-	if _, err := GetGitRoot(context.Background()); err == nil {
-		t.Error("GetGitRoot() outside a repo = nil error, want error")
+	if _, err := GetRepositoryRoot(context.Background()); err == nil {
+		t.Error("GetRepositoryRoot() outside a repo = nil error, want error")
 	}
 }
 
@@ -77,14 +74,16 @@ func TestCollectGitignorePathsAndRules(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	paths := collectGitignorePaths(root, sub)
-	if len(paths) != 2 {
-		t.Fatalf("collectGitignorePaths() = %v, want 2 paths", paths)
-	}
-
 	gm, err := CollectGitignoreRules(context.Background(), root, sub)
 	if err != nil {
 		t.Fatalf("CollectGitignoreRules() error = %v", err)
+	}
+	count, err := gm.CountPatterns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("matcher holds %d rules, want one from each ignore file", count)
 	}
 
 	tests := []struct {

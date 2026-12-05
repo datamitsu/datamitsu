@@ -33,11 +33,12 @@ func configFixture(t *testing.T) (chain []string, m Manifest) {
 	chain = []string{main, before}
 
 	plan := Plan{
-		Root:     "",
-		Excluded: nil,
-		Shadowed: nil,
-		FarmDir:  filepath.Join(dir, "farm"),
-		Entries:  []Entry{{Provider: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Name: "tofu", Kind: "binary", Strategy: StrategyShim, Command: "/store/.bin/tofu/abc", Installed: true}},
+		Root:           "",
+		RepositoryKind: "",
+		Excluded:       nil,
+		Shadowed:       nil,
+		FarmDir:        filepath.Join(dir, "farm"),
+		Entries:        []Entry{{Provider: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Name: "tofu", Kind: "binary", Strategy: StrategyShim, Command: "/store/.bin/tofu/abc", Installed: true}},
 	}
 	m = BuildConfigManifest(plan, chain, WatchSet(ConfigWatchPaths(chain)))
 	if !Validate(m) {
@@ -69,7 +70,7 @@ func TestBuildConfigManifest(t *testing.T) {
 
 	t.Run("does not alias the caller's slice", func(t *testing.T) {
 		mutated := append([]string(nil), chain...)
-		built := BuildConfigManifest(Plan{Root: "", FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil}, mutated, nil)
+		built := BuildConfigManifest(Plan{Root: "", RepositoryKind: "", FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil}, mutated, nil)
 		mutated[0] = "/somewhere/else"
 		if built.ConfigPaths[0] == "/somewhere/else" {
 			t.Error("BuildConfigManifest kept a reference to the caller's slice")
@@ -94,7 +95,7 @@ func TestBuildConfigManifest(t *testing.T) {
 	})
 
 	t.Run("a git-root manifest carries no config paths", func(t *testing.T) {
-		plain := BuildManifest(Plan{FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil, Root: "/repo"}, OriginGitRoot, nil)
+		plain := BuildManifest(Plan{RepositoryKind: "", FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil, Root: "/repo"}, OriginGitRoot, nil)
 		if plain.ConfigPaths != nil {
 			t.Errorf("ConfigPaths = %v, want nil for a git-root farm", plain.ConfigPaths)
 		}

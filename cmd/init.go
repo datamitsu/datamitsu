@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,9 +21,9 @@ import (
 	"github.com/datamitsu/datamitsu/internal/managedconfig"
 	"github.com/datamitsu/datamitsu/internal/ocibundle"
 	"github.com/datamitsu/datamitsu/internal/project"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/runtimemanager"
 	"github.com/datamitsu/datamitsu/internal/term"
-	"github.com/datamitsu/datamitsu/internal/traverser"
 	"github.com/datamitsu/datamitsu/internal/ui"
 
 	"github.com/spf13/cobra"
@@ -107,12 +108,19 @@ func runInit(_ *cobra.Command, _ []string) error {
 		return fmt.Errorf("failed to get cwd: %w", err)
 	}
 
-	rootPath, err := traverser.GetGitRoot(ctx, cwdPath)
+	repoContext, err := facts.GetRepoContextAt(ctx, cwdPath)
 	if err != nil {
-		return fmt.Errorf("failed to get git root: %w", err)
+		if errors.Is(err, repository.ErrGitRootResolution) {
+			return fmt.Errorf("failed to get git root: %w", err)
+		}
+		return fmt.Errorf("failed to determine repository root: %w", err)
+	}
+	rootPath := repoContext.Root
+	if rootPath == "" {
+		return errors.New("failed to get git root or repository root: no repository found")
 	}
 
-	if err := checkInitGitRoot(cwdPath, rootPath); err != nil {
+	if err := checkInitRepoRoot(cwdPath, rootPath); err != nil {
 		return err
 	}
 
@@ -277,7 +285,7 @@ func runInit(_ *cobra.Command, _ []string) error {
 	}
 
 	if !initDryRun && cfg.AI != nil {
-		aiChanged, aiErr := managedconfig.InstallAI(ctx, rootPath, cfg, binMgr.GetBundleRoot, disp.Diagnosticf)
+		aiChanged, aiErr := managedconfig.InstallAI(ctx, repoContext, cfg, binMgr.GetBundleRoot, disp.Diagnosticf)
 		if aiErr != nil {
 			return fmt.Errorf("failed to provision AI artifacts: %w", aiErr)
 		}
@@ -985,7 +993,7 @@ func hasAnyLinks(apps binmanager.MapOfApps, bundles binmanager.MapOfBundles) boo
 	return false
 }
 
-func checkInitGitRoot(cwdPath, rootPath string) error {
+func checkInitRepoRoot(cwdPath, rootPath string) error {
 	resolvedCwd, errCwd := filepath.EvalSymlinks(cwdPath)
 	resolvedRoot, errRoot := filepath.EvalSymlinks(rootPath)
 	if errCwd != nil || errRoot != nil {
@@ -993,7 +1001,7 @@ func checkInitGitRoot(cwdPath, rootPath string) error {
 		resolvedRoot = filepath.Clean(rootPath)
 	}
 	if resolvedCwd != resolvedRoot {
-		return fmt.Errorf("init must be run from git root: currently in %s, git root is %s", cwdPath, rootPath)
+		return fmt.Errorf("init must be run from repository root: currently in %s, repository root is %s", cwdPath, rootPath)
 	}
 	return nil
 }

@@ -11,13 +11,13 @@ datamitsu uses JavaScript configuration files to define your tools, runtimes, an
 
 ## Configuration Files
 
-datamitsu automatically discovers configuration at your git repository root. It looks for one of these files:
+datamitsu discovers configuration at the selected repository root. It supports Git, Git-backed Jujutsu workspaces, and Mercurial working copies. Git submodules retain the topmost-superproject root unless a nearer independent Jujutsu or Mercurial workspace owns the current directory. It looks for one of these files:
 
 - `datamitsu.config.js`
 - `datamitsu.config.mjs`
 - `datamitsu.config.ts`
 
-If more than one exists, datamitsu returns an error. You can disable auto-discovery with `--no-auto-config`.
+If more than one exists at that root, datamitsu returns an error. You can disable auto-discovery with `--no-auto-config`.
 
 Every configuration file exports `getMinVersion()` and `getConfig(config)`, and
 the final resolved config must contain a top-level `version`.
@@ -201,23 +201,26 @@ datamitsu check --before-config ./node_modules/@myorg/datamitsu-config/index.js
 
 ## Config Placement
 
-Datamitsu reads its configuration only at the repository git root — the topmost
-repository, even when the command runs from a subdirectory or inside a nested
-one. The same names below the root are dead artifacts: an agent or tool that
-created a config inside a subproject did not change how your repository runs,
-but the file looks plausible and misleads.
+Datamitsu reads its configuration only at the selected repository root. It uses
+the nearest independent VCS workspace, while Git retains its existing
+topmost-superproject behavior for submodules. A closer independent Jujutsu or
+Mercurial workspace takes precedence. The same names below the selected root
+are dead artifacts: an agent or tool that created a config inside a subproject
+did not change how your repository runs, but the file looks plausible and
+misleads.
 
 `lint` and `check` therefore carry a built-in **config-placement** check. It
 reports, one finding each:
 
-- `datamitsu.config.js`, `datamitsu.config.mjs`, `datamitsu.config.ts` below the git root;
-- a `.datamitsu/` directory below the git root;
-- a `.datamitsuignore` below the git root.
+- `datamitsu.config.js`, `datamitsu.config.mjs`, `datamitsu.config.ts` below the selected root;
+- a `.datamitsu/` directory below the selected root;
+- a `.datamitsuignore` below the selected root.
 
-The same names directly at the git root are legal. The check rides the run's
+The same names directly at the selected root are legal. The check rides the run's
 normal repository discovery, so what is invisible to a run is invisible to it
-too: gitignored paths, `.git` trees and symlinked paths are never scanned, and
-a `.datamitsuignore` cannot hide a placement violation.
+too: VCS-ignored paths, `.git`, `.jj`, and `.hg` metadata trees, and symlinked
+paths are never scanned, and a `.datamitsuignore` cannot hide a placement
+violation.
 
 Each finding is an `error` (rule code `datamitsu/config-placement`) and fails
 the run; `--fail-on` cannot soften it. The only opt-out is a

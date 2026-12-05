@@ -48,17 +48,19 @@ Three rules explain nearly all of the remaining startup time.
 
 **Config evaluation is proportional to source size, not source complexity.** A large before-config is parsed and executed in full whenever it is evaluated, even when it only contributes a handful of entries. On a 2 MB chain that is roughly 30 ms — which is why the evaluated result is cached across processes; see [The Config-Evaluation Cache](#the-config-evaluation-cache) below.
 
-## The Git-Root Memo
+## The Repository Context Memo
 
-The repository root is a pure function of the working directory within one process — a command never changes directory mid-run, and the long-lived `datamitsu lsp` changes it only to find the root it serves and to load the config there, one step at a time, never while another lookup or load is running. It is therefore resolved **once per process** for each working directory and memoized for the process lifetime, keyed by the directory the lookup started from. Overlapping callers collapse onto a single resolution rather than racing to duplicate it, and failures are cached too, because a directory does not become a repository mid-run.
+The selected repository context is a function of the working directory within one process. It carries the selected root and VCS kind, plus a Git working tree or JJ backend path when that VCS is present. `facts.GetRepoContextAt` memoizes the result by directory, so config loading, engines, command handlers, and traversal use the same root.
 
-:::warning Do not resolve the git root per engine
-The memo exists because the root was previously resolved once per engine plus once in the loader — ten forked `git` processes per invocation, about half of all startup overhead. If you add a call site, call the memoized helper (`facts.GetGitRoot`, which takes no directory argument and answers for the process working directory); do not shell out to `git rev-parse` directly.
+The resolver selects the nearest independent VCS marker before it invokes a provider. Git submodules keep the topmost-superproject rule; a nearer independent JJ or Hg workspace wins. A colocated JJ/Git workspace is selected as JJ, while `facts.isInGitRepo` remains a Git-only fact.
+
+:::warning Do not resolve the repository root per engine
+Use `facts.GetRepoContextAt` for a project root. Use `facts.GetGitRoot` only when a caller specifically needs Git's topmost-superproject root; do not shell out to `git rev-parse` from an engine.
 :::
 
-Two helpers resolve the root today. `facts.GetGitRoot` is the memoized one described here, used by the config loader, by every engine construction, and by `lsp`, which resolves the root it serves with the same helper as the config it loads there. `traverser.GetGitRoot` takes an explicit directory and is used by command handlers (`exec`, `init`, `config reconcile`, `cache`) and the runner; it is not memoized, has no pure-Go path, and ignores `DATAMITSU_FORCE_GIT_SUBPROCESS`. Consolidating the two is follow-up work.
+Jujutsu root/backend queries use `--ignore-working-copy`. Datamitsu supports Git-backed Jujutsu workspaces; it refuses a JJ workspace whose backend does not expose a Git root. Mercurial roots use the nearest `.hg` working copy.
 
-Resolution itself has two paths. The fast path is a pure-Go walk up from the working directory, which reproduces two behaviors a naive walk gets wrong: it reports a _physical_ path with symlinks resolved, and inside a submodule it climbs to the **topmost superproject** rather than stopping at the nearest `.git`. The walk answers only for layouts it can prove and defers to a `git` subprocess for everything else — a bare repository, a repository nested inside another repository's working tree, a separate git directory, an unreadable or malformed `.git` file. A wrong root silently produces wrong project cache keys, so declining is always preferred to guessing.
+The Git component of repository resolution retains its two paths. The fast path is a pure-Go walk up from the working directory, which reproduces two behaviors a naive walk gets wrong: it reports a _physical_ path with symlinks resolved, and inside a submodule it climbs to the **topmost superproject** rather than stopping at the nearest `.git`.
 
 The superproject climb is gated on a proof rather than on the presence of a `.git` file pointing into a `modules/` directory. Git calls a directory a submodule only while the superproject's **index** records a gitlink (a mode 160000 entry) at that path, and it leaves the submodule's working tree and its `.git` file behind when you check out a branch without it or run `git rm --cached`. In those states `git rev-parse --show-superproject-working-tree` is empty and climbing would answer with a root git disagrees with, so the walk reads both `.gitmodules` and the superproject index and declines unless both name the path. Anything about the index it cannot account for byte for byte — index version 4, whose entry paths are prefix-compressed, an unrecognized entry shape, an implausibly large file — is also a decline.
 
@@ -69,9 +71,9 @@ Two further declines reproduce checks git performs that a plain walk up the tree
 - **Ownership.** Git refuses a repository owned by another user ("detected dubious ownership") unless `safe.directory` allows it. The walk declines rather than answering for such a repository, because answering would mean loading and executing a `datamitsu.config.js` that git itself would not touch. Where `safe.directory` _does_ allow it, `git` answers on the fallback path as before.
 - **Filesystem boundaries.** Git stops discovery at a mount boundary unless `GIT_DISCOVERY_ACROSS_FILESYSTEM` is set, so a repository above a mount point is not the root for a directory inside it. The walk stops at the same boundary.
 
-Both checks read POSIX ownership and device data, which Windows does not expose. On Windows the walk therefore always declines and `git` resolves the root — correct, but without this page's speedup. `DATAMITSU_STARTUP_TIMINGS=1` shows the difference directly: a declining layout puts `facts.GetGitRoot` back at subprocess cost.
+Both checks read POSIX ownership and device data, which Windows does not expose. On Windows the Git walk therefore declines and the selected repository resolver asks Git — correct, but without this page's speedup. `DATAMITSU_STARTUP_TIMINGS=1` shows the difference directly: a declining Git layout puts repository resolution back at subprocess cost.
 
-Set `DATAMITSU_FORCE_GIT_SUBPROCESS=1` to skip the walk entirely and always ask `git`. This is the escape hatch for an unforeseen repository layout; it affects the memoized lookup only, not the separate `traverser.GetGitRoot` helper. Both toggles on this page are reported by `datamitsu config runtime` (`startupTimings`, `forceGitSubprocess`).
+Set `DATAMITSU_FORCE_GIT_SUBPROCESS=1` to skip the Git filesystem walk and always ask Git. This is the escape hatch for an unforeseen Git layout; it affects the Git component of `facts.GetRepoContextAt` and `facts.GetGitRoot`. Both toggles on this page are reported by `datamitsu config runtime` (`startupTimings`, `forceGitSubprocess`).
 
 ## Type Stripping Is Skipped for JavaScript
 
@@ -98,9 +100,8 @@ The key is an XXH3-128 digest — an internal cache key over local files, which 
 - The **whole environment**, sorted.
 - Every field of `datamitsuConfigInputs`, the allowlisted values config JS is permitted to branch on.
 - The JS-visible [facts](../../reference/configuration-api.md) — os, arch, libc, version, package name, binary path, whether this is a git repository or a monorepo.
-- The **working directory and the git root separately**, since managed config content receives paths computed relative to the working directory.
-- The resolved `.git/HEAD`, because a branch switch can add, delete or change chain files.
-- Whether **colors render**, since the `colors` config global emits ANSI escapes only when they are enabled, and that falls back to whether stdout is a terminal — which no environment variable records.
+- The **working directory and selected repository root separately**, since managed config content receives paths computed relative to the working directory.
+- Git `HEAD` when the selected workspace is Git-backed, plus the selected JJ or Mercurial state file, because a checkout or branch switch can add, delete or change config candidates.
 - The **identity of the binary**: its version, a format version for the artifact schema, and — because every local build reports the version `dev` — a hash of the embedded default config plus the executable's size and modification time.
 
 **Why the whole environment and not the `DATAMITSU_*` subset.** Source mode's staleness key hashes `env.Environ()`, which is deliberately narrow. Config JS sees the entire environment through `facts().env`, and real configs branch on `CI`, so a `DATAMITSU_*`-only key would be defeated by `CI` alone — a CI machine and a developer's shell would share one entry. Only the purely observational variables (`DATAMITSU_TRACE`, `DATAMITSU_TRACE_DIR`, and `DATAMITSU_CONFIG_CACHE` itself) are dropped: a key that folded in the trace flag would make the first traced run miss _because_ it was traced, so the instrument would change the measurement it was reaching for. Those same three are hidden from `facts().env`, so config JS cannot branch on a variable the key does not carry — dropping one from the fingerprint while leaving it readable would turn it into a config input no key could distinguish. Source mode's extra exclusions — the activation markers that say which farm a shell is in, and the execution-only variables such as `DATAMITSU_FAIL_FAST` that change how far one run goes but never what a farm contains — deliberately do **not** carry over, because config JS can read them and there is no rebake loop on this side to protect against.
@@ -123,7 +124,7 @@ Everything else a miss produces is carried in the artifact rather than lost: the
 
 ### The Artifact Store
 
-Artifacts live under `{cache}/config-eval/{namespace}/{key}.msgpack` — in the cache tree, not the store, so deleting it is always safe. The namespace mirrors the source-mode farm identity: a hash of the git root for a repository chain, or the explicit-config identity for a machine-level `--config` chain. There is no working-directory fallback, which would let two directories share one entry.
+Artifacts live under `{cache}/config-eval/{namespace}/{key}.msgpack` — in the cache tree, not the store, so deleting it is always safe. The namespace mirrors the source-mode farm identity: a hash of the selected repository root for a repository chain, or the explicit-config identity for a machine-level `--config` chain. There is no working-directory fallback, which would let two directories share one entry.
 
 msgpack rather than JSON: decoding the ~1.8 MB artifact takes 0.8 ms against 7 ms for JSON of the same graph.
 

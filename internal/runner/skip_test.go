@@ -12,6 +12,7 @@ import (
 	zerovalue_cienv "github.com/datamitsu/datamitsu/internal/cienv"
 	"github.com/datamitsu/datamitsu/internal/config"
 	"github.com/datamitsu/datamitsu/internal/exitcode"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/timing"
 	"github.com/datamitsu/datamitsu/internal/tooling"
 )
@@ -57,6 +58,7 @@ func TestPrintSkippedTools(t *testing.T) {
 
 func TestRecordSkipsOnlyPlatform(t *testing.T) {
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		preparedTools:        false,
 		parserPrewarmed:      false,
 		bundledFixFindings:   nil,
@@ -90,6 +92,7 @@ func TestRecordSkipsOnlyPlatform(t *testing.T) {
 func TestSkipFailure(t *testing.T) {
 	// failOnSkip off: never errors, even with platform skips.
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		preparedTools:        false,
 		parserPrewarmed:      false,
 		bundledFixFindings:   nil,
@@ -104,6 +107,7 @@ func TestSkipFailure(t *testing.T) {
 	}
 	// failOnSkip on, only config skips (none recorded): no error.
 	sc = &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		preparedTools:        false,
 		parserPrewarmed:      false,
 		bundledFixFindings:   nil,
@@ -118,6 +122,7 @@ func TestSkipFailure(t *testing.T) {
 	}
 	// failOnSkip on with a platform skip: error names the tool.
 	sc = &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		preparedTools:        false,
 		parserPrewarmed:      false,
 		bundledFixFindings:   nil,
@@ -151,6 +156,7 @@ func TestRunSingleOperationRendersAndRecordsSkips(t *testing.T) {
 		},
 	}
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		preparedTools:        false,
 		parserPrewarmed:      false,
 		bundledFixFindings:   nil,
@@ -232,6 +238,7 @@ func TestRunSingleOperationAllSkipped(t *testing.T) {
 		},
 	}
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		preparedTools:        false,
 		parserPrewarmed:      false,
 		bundledFixFindings:   nil,
@@ -303,6 +310,7 @@ func TestCoverageFailure(t *testing.T) {
 
 	t.Run("no flag never fails", func(t *testing.T) {
 		sc := &sharedContext{
+			repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 			preparedTools:        false,
 			parserPrewarmed:      false,
 			bundledFixFindings:   nil,
@@ -319,6 +327,7 @@ func TestCoverageFailure(t *testing.T) {
 
 	t.Run("unit fails on an incomplete answer", func(t *testing.T) {
 		sc := &sharedContext{
+			repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 			preparedTools:        false,
 			parserPrewarmed:      false,
 			bundledFixFindings:   nil,
@@ -335,6 +344,7 @@ func TestCoverageFailure(t *testing.T) {
 
 	t.Run("unit passes a complete one", func(t *testing.T) {
 		sc := &sharedContext{
+			repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 			preparedTools:        false,
 			parserPrewarmed:      false,
 			bundledFixFindings:   nil,
@@ -353,6 +363,7 @@ func TestCoverageFailure(t *testing.T) {
 	// nine: per-task coverage only speaks for the units that ran.
 	t.Run("repo requires the whole repository as the target", func(t *testing.T) {
 		sc := &sharedContext{
+			repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 			preparedTools:        false,
 			parserPrewarmed:      false,
 			bundledFixFindings:   nil,
@@ -401,6 +412,7 @@ func TestCoverageFailure(t *testing.T) {
 
 	t.Run("repo passes on a full run", func(t *testing.T) {
 		sc := &sharedContext{
+			repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 			preparedTools:        false,
 			parserPrewarmed:      false,
 			bundledFixFindings:   nil,
@@ -451,6 +463,7 @@ func TestCoverageFailure(t *testing.T) {
 	// pipeline cannot act on either.
 	t.Run("carries its own exit code", func(t *testing.T) {
 		sc := &sharedContext{
+			repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 			preparedTools:        false,
 			parserPrewarmed:      false,
 			bundledFixFindings:   nil,

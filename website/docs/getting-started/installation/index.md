@@ -7,8 +7,10 @@ description: How to install datamitsu on your system
 
 ## Prerequisites
 
-- **Git** — datamitsu uses your git root to locate configuration files and manage project-scoped caches
-- **Platform support**: Linux (amd64, arm64), macOS (amd64, arm64), Windows (amd64, arm64). Windows requires Developer Mode for symlinks.
+- **Git** — required for Git worktrees and Git-backed Jujutsu ignore handling
+- **Jujutsu (`jj`)** — required when a project uses a Git-backed Jujutsu workspace
+- **Mercurial (`hg`)** — required when a project uses a Mercurial working copy
+- **Project root discovery** — Git, Jujutsu, and Mercurial each select the repository root used for configuration and project-scoped caches
 
 ## Install Methods
 

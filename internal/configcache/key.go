@@ -25,7 +25,7 @@ import (
 // FormatVersion is the config-evaluation semantics version. Bump it whenever
 // an artifact's encoded shape or the rules that produce its config change, so
 // stale entries miss rather than replaying results with different semantics.
-const FormatVersion = 20
+const FormatVersion = 21
 
 // ChainFile is one on-disk file of the resolved config chain. A file that does
 // not exist is recorded with Exists=false and an empty hash: its appearance is
@@ -126,8 +126,7 @@ type Inputs struct {
 	// NoAutoConfig records the --no-auto-config flag, which changes the chain
 	// shape without changing any file.
 	NoAutoConfig bool
-	// AutoConfigCandidates are every candidate name at the git root, chosen or
-	// not, with its existence.
+	// AutoConfigCandidates are every candidate name at the selected repository root, chosen or not.
 	AutoConfigCandidates []AutoConfigCandidate
 	// RemoteConfigs are the getRemoteConfigs() entries in resolution order.
 	//
@@ -154,14 +153,14 @@ type Inputs struct {
 	// Facts are the JS-visible host facts.
 	Facts Facts
 
-	// CWD and GitRoot are hashed separately: isMonorepo is derived from their
-	// relationship, and managed config content receives paths computed relative to cwd.
+	// CWD and GitRoot remain separate because Git facts derive monorepo status from them.
 	CWD     string
 	GitRoot string
-
-	// GitHead is the content of the resolved .git/HEAD, empty outside a
-	// repository. A branch switch can add, delete or change chain files.
 	GitHead string
+
+	RepositoryRoot  string
+	RepositoryKind  string
+	RepositoryState ChainFile
 
 	// ColorEnabled is whether the `colors` config global renders ANSI escapes —
 	// color.LibraryEnabled(), the flag fatih/color's SprintFunc actually reads,
@@ -191,6 +190,9 @@ func Key(in Inputs) string {
 		[]byte("cwd"), []byte(in.CWD),
 		[]byte("gitRoot"), []byte(in.GitRoot),
 		[]byte("gitHead"), []byte(in.GitHead),
+		[]byte("repositoryRoot"), []byte(in.RepositoryRoot),
+		[]byte("repositoryKind"), []byte(in.RepositoryKind),
+		[]byte("repositoryState"), fmt.Appendf(nil, "%s\x1f%s\x1f%t", in.RepositoryState.Path, in.RepositoryState.ContentHash, in.RepositoryState.Exists),
 	)
 
 	parts = append(parts, []byte("chain"), []byte(strconv.Itoa(len(in.ChainFiles))))

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,8 +10,9 @@ import (
 	"github.com/datamitsu/datamitsu/internal/cache"
 	"github.com/datamitsu/datamitsu/internal/configcache"
 	"github.com/datamitsu/datamitsu/internal/env"
-	"github.com/datamitsu/datamitsu/internal/traverser"
+	"github.com/datamitsu/datamitsu/internal/facts"
 
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/spf13/cobra"
 )
 
@@ -185,21 +187,21 @@ func init() {
 	rootCmd.AddCommand(cacheCmd)
 }
 
-// resolveProjectRoot returns the git root if available, or CWD if genuinely
-// not inside a git repository. If a .git directory exists but GetGitRoot fails
-// (e.g. git binary missing, permission error), the error is surfaced rather
-// than silently falling back to CWD with a wrong cache key.
+// resolveProjectRoot returns the selected repository root, or CWD outside version control.
 func resolveProjectRoot(cmd *cobra.Command, cwdPath string) (string, error) {
 	return resolveProjectRootContext(cmd.Context(), cwdPath)
 }
 
 func resolveProjectRootContext(ctx context.Context, cwdPath string) (string, error) {
-	rootPath, err := traverser.GetGitRoot(ctx, cwdPath)
-	if err == nil {
-		return rootPath, nil
+	repoContext, err := facts.GetRepoContextAt(ctx, cwdPath)
+	if err != nil {
+		if errors.Is(err, repository.ErrGitRootResolution) {
+			return "", fmt.Errorf("failed to determine git root (a .git directory exists but git command failed): %w", err)
+		}
+		return "", fmt.Errorf("failed to determine repository root: %w", err)
 	}
-	if traverser.HasGitDir(cwdPath) {
-		return "", fmt.Errorf("failed to determine git root (a .git directory exists but git command failed): %w", err)
+	if repoContext.Root != "" {
+		return repoContext.Root, nil
 	}
 	return cwdPath, nil
 }
