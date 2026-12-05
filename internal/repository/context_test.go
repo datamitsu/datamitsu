@@ -396,3 +396,78 @@ func TestResolveColocatedMercurialUsesGitResolver(t *testing.T) {
 		t.Fatalf("Resolve() = %+v, want colocated Hg/Git context", ctx)
 	}
 }
+
+func TestResolveReportsInaccessibleMarkerPath(t *testing.T) {
+	root := t.TempDir()
+	blocker := filepath.Join(root, "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Resolve(context.Background(), filepath.Join(blocker, "child"), nil); err == nil {
+		t.Fatal("Resolve() accepted a path below a non-directory")
+	}
+}
+
+func TestResolveJujutsuRootCommandFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake jj command uses a POSIX shell")
+	}
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".jj"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	installFakeVCS(t, "jj", "exit 1")
+	if _, err := Resolve(context.Background(), root, nil); err == nil || !strings.Contains(err.Error(), "resolve Jujutsu workspace root") {
+		t.Fatalf("Resolve() error = %v; want Jujutsu root-command failure", err)
+	}
+}
+
+func TestResolveColocatedJujutsuGitRootFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake jj command uses a POSIX shell")
+	}
+	root := t.TempDir()
+	for _, marker := range []string{".jj", ".git"} {
+		if err := os.Mkdir(filepath.Join(root, marker), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	backend := filepath.Join(t.TempDir(), "backend")
+	installFakeVCS(t, "jj", "if [ \"$3\" = root ]; then printf '%s\\n' \"$2\"; elif [ \"$3\" = git ]; then printf '%s\\n' \"$FAKE_JJ_BACKEND\"; else exit 2; fi")
+	t.Setenv("FAKE_JJ_BACKEND", backend)
+	_, err := Resolve(context.Background(), root, func(context.Context, string) (string, error) {
+		return "", os.ErrPermission
+	})
+	if err == nil || !strings.Contains(err.Error(), "resolve colocated Git root") {
+		t.Fatalf("Resolve() error = %v; want colocated Git-root failure", err)
+	}
+}
+
+func TestResolveColocatedMercurialGitRootFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake hg command uses a POSIX shell")
+	}
+	root := t.TempDir()
+	for _, marker := range []string{".hg", ".git"} {
+		if err := os.Mkdir(filepath.Join(root, marker), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	installFakeVCS(t, "hg", "printf '%s\\n' \"$2\"")
+	_, err := Resolve(context.Background(), root, func(context.Context, string) (string, error) {
+		return "", os.ErrPermission
+	})
+	if err == nil || !strings.Contains(err.Error(), "resolve Git root at Mercurial working copy") {
+		t.Fatalf("Resolve() error = %v; want colocated Git-root failure", err)
+	}
+}
+
+func TestResolveRejectsNonDirectoryMercurialMarker(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, ".hg"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Resolve(context.Background(), root, nil); err == nil || !strings.Contains(err.Error(), "not a directory") {
+		t.Fatalf("Resolve() error = %v; want invalid Mercurial marker error", err)
+	}
+}

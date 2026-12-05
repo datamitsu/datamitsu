@@ -43,3 +43,13 @@ func TestResolveProjectRootContextReportsGitFailure(t *testing.T) {
 		t.Fatalf("resolveProjectRootContext() error = %v; want Git resolution failure", err)
 	}
 }
+
+func TestResolveProjectRootContextReportsRepositoryFailure(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, ".hg"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolveProjectRootContext(context.Background(), root); err == nil || !strings.Contains(err.Error(), "failed to determine repository root") {
+		t.Fatalf("resolveProjectRootContext() error = %v; want repository resolution failure", err)
+	}
+}

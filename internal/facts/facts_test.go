@@ -476,3 +476,39 @@ func withRepoContext(t *testing.T, value repository.Context, err error) {
 		resetRepoContextCache()
 	})
 }
+
+func TestGetRepoContextAtRejectsInvalidDirectory(t *testing.T) {
+	if _, err := GetRepoContextAt(context.Background(), "invalid\x00path"); err == nil {
+		t.Fatal("GetRepoContextAt() accepted a path containing NUL")
+	}
+}
+
+func TestGetRepoContextAtDoesNotCacheCanceledResolution(t *testing.T) {
+	root := t.TempDir()
+	var calls int
+	previous := repoContextLookup
+	repoContextLookup = func(ctx context.Context, _ string) (repository.Context, error) {
+		calls++
+		if calls == 1 {
+			return repository.Context{}, ctx.Err()
+		}
+		return repository.Context{Root: root, Kind: repository.KindHg, GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: filepath.Join(root, ".hg", "branch")}, nil
+	}
+	resetRepoContextCache()
+	t.Cleanup(func() {
+		repoContextLookup = previous
+		resetRepoContextCache()
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := GetRepoContextAt(ctx, root); err == nil {
+		t.Fatal("GetRepoContextAt() succeeded with a canceled context")
+	}
+	got, err := GetRepoContextAt(context.Background(), root)
+	if err != nil {
+		t.Fatalf("second GetRepoContextAt() error = %v", err)
+	}
+	if got.Root != root || calls != 2 {
+		t.Fatalf("second lookup = %+v after %d calls; want root %q after retry", got, calls, root)
+	}
+}
