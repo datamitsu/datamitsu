@@ -523,3 +523,34 @@ func TestGetRepoContextAtReportsWorkingDirectoryFailure(t *testing.T) {
 		t.Fatal("GetRepoContextAt() succeeded when cwd was removed")
 	}
 }
+
+func TestGetRepoContextReportsWorkingDirectoryFailure(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	if err := os.Remove(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetRepoContext(context.Background()); err == nil {
+		t.Fatal("GetRepoContext() succeeded when cwd was removed")
+	}
+}
+
+func TestCollectWithOptionsRepositoryContextFailurePolicy(t *testing.T) {
+	t.Run("strict", func(t *testing.T) {
+		root := t.TempDir()
+		t.Chdir(root)
+		withRepoContext(t, repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""}, os.ErrPermission)
+		if _, _, err := CollectWithOptions(context.Background(), "", CollectOptions{TolerateGitFailure: false}); err == nil || !strings.Contains(err.Error(), "failed to determine repository root") {
+			t.Fatalf("CollectWithOptions() error = %v; want strict repository failure", err)
+		}
+	})
+	t.Run("tolerated", func(t *testing.T) {
+		root := t.TempDir()
+		t.Chdir(root)
+		withRepoContext(t, repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""}, os.ErrPermission)
+		got, gitRoot, err := CollectWithOptions(context.Background(), "", CollectOptions{TolerateGitFailure: true})
+		if err != nil || gitRoot != "" || got.IsInGitRepo {
+			t.Fatalf("CollectWithOptions() = %+v, %q, %v; want tolerated empty repository", got, gitRoot, err)
+		}
+	})
+}
