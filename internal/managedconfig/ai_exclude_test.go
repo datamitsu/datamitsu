@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -43,6 +44,217 @@ func TestEnsureAIExclude(t *testing.T) {
 	changed, err = ensureAIExclude(context.Background(), root)
 	if err != nil || changed {
 		t.Fatalf("second ensureAIExclude() = %v, %v; want false, nil", changed, err)
+	}
+}
+
+// cspell:words hgrc
+// cspell:words hgrc rootglob
+func TestEnsureHgAIExcludeWithoutMercurialBinary(t *testing.T) {
+	root := t.TempDir()
+	hgDir := filepath.Join(root, ".hg")
+	if err := os.Mkdir(hgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sharedConfig := filepath.Join(hgDir, "hgrc")
+	userConfig := []byte("[ui]\nusername = user\n")
+	if err := os.WriteFile(sharedConfig, userConfig, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := ensureHgAIExclude(root)
+	if err != nil || !changed {
+		t.Fatalf("ensureHgAIExclude() = %v, %v; want true, nil", changed, err)
+	}
+	gotShared, err := os.ReadFile(sharedConfig)
+	if err != nil || !bytes.Equal(gotShared, userConfig) {
+		t.Fatalf("shared hgrc changed: %q, %v", gotShared, err)
+	}
+	localConfig, err := os.ReadFile(filepath.Join(hgDir, "hgrc-not-shared"))
+	if err != nil || !bytes.Contains(localConfig, []byte("ignore.datamitsu = .hg/datamitsu-ai.ignore")) {
+		t.Fatalf("local config = %q, %v; want managed ignore entry", localConfig, err)
+	}
+	ignoreFile, err := os.ReadFile(filepath.Join(hgDir, "datamitsu-ai.ignore"))
+	if err != nil || !bytes.Contains(ignoreFile, []byte("syntax: rootglob\n")) || !bytes.Contains(ignoreFile, []byte(".codex/agents/dm-*.toml")) {
+		t.Fatalf("ignore file = %q, %v; want Mercurial rootglob patterns", ignoreFile, err)
+	}
+	if changed, err := ensureHgAIExclude(root); err != nil || changed {
+		t.Fatalf("second ensureHgAIExclude() = %v, %v; want false, nil", changed, err)
+	}
+}
+
+func TestEnsureHgAIExcludeRejectsInvalidMetadata(t *testing.T) {
+	if _, err := ensureHgAIExclude(t.TempDir()); err == nil {
+		t.Fatal("ensureHgAIExclude() accepted a root without .hg metadata")
+	}
+	root := t.TempDir()
+	marker := filepath.Join(root, ".hg")
+	if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ensureHgAIExclude(root); err == nil {
+		t.Fatal("ensureHgAIExclude() accepted a non-directory .hg marker")
+	}
+}
+
+// cspell:words hgrc
+func TestReadHgHgrcSurfacesInspectionError(t *testing.T) {
+	root := t.TempDir()
+	blocker := filepath.Join(root, "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readHgHgrc(filepath.Join(blocker, "hgrc")); err == nil {
+		t.Fatal("readHgHgrc() ignored an inspection error")
+	}
+}
+
+func TestReadHgHgrcRejectsNonRegularPaths(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := readHgHgrc(dir); err == nil {
+		t.Fatal("readHgHgrc() accepted a directory")
+	}
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, []byte("[ui]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink creation unavailable: %v", err)
+	}
+	if _, err := readHgHgrc(link); err == nil {
+		t.Fatal("readHgHgrc() followed a symlink")
+	}
+}
+
+func TestEnsureHgAIExcludeRejectsUnsafeLocalConfig(t *testing.T) {
+	root := t.TempDir()
+	hgDir := filepath.Join(root, ".hg")
+	if err := os.Mkdir(hgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(root, "user-config")
+	if err := os.WriteFile(target, []byte("[ui]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(hgDir, "hgrc-not-shared")); err != nil {
+		t.Skipf("symlink creation unavailable: %v", err)
+	}
+	if _, err := ensureHgAIExclude(root); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("ensureHgAIExclude() error = %v; want unsafe local-config refusal", err)
+	}
+}
+
+func TestEnsureHgAIExcludeAppendsToExistingLocalConfig(t *testing.T) {
+	root := t.TempDir()
+	hgDir := filepath.Join(root, ".hg")
+	if err := os.Mkdir(hgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(hgDir, "hgrc-not-shared")
+	original := []byte("[ui]\nusername = user")
+	if err := os.WriteFile(configPath, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := ensureHgAIExclude(root)
+	if err != nil || !changed {
+		t.Fatalf("ensureHgAIExclude() = %v, %v; want true, nil", changed, err)
+	}
+	got, err := os.ReadFile(configPath)
+	if err != nil || !bytes.HasPrefix(got, original) || !bytes.Contains(got, []byte("\n\n[ui]\nignore.datamitsu = .hg/datamitsu-ai.ignore\n")) {
+		t.Fatalf("local config = %q, %v; want preserved content and new setting", got, err)
+	}
+}
+
+func TestEnsureHgAIExcludeRejectsSharedConfigInspectionFailure(t *testing.T) {
+	root := t.TempDir()
+	hgDir := filepath.Join(root, ".hg")
+	if err := os.Mkdir(hgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(hgDir, "hgrc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ensureHgAIExclude(root); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("ensureHgAIExclude() error = %v; want shared-config refusal", err)
+	}
+}
+
+func TestEnsureHgAIExcludeReportsLocalConfigLock(t *testing.T) {
+	root := t.TempDir()
+	hgDir := filepath.Join(root, ".hg")
+	if err := os.Mkdir(hgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hgDir, "hgrc-not-shared.lock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ensureHgAIExclude(root); err == nil || !strings.Contains(err.Error(), "lock Mercurial local config") {
+		t.Fatalf("ensureHgAIExclude() error = %v; want local-config lock error", err)
+	}
+}
+
+func TestEnsureHgAIExcludePreservesExistingManagedFiles(t *testing.T) {
+	root := t.TempDir()
+	hgDir := filepath.Join(root, ".hg")
+	if err := os.Mkdir(hgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ignorePath := filepath.Join(hgDir, "datamitsu-ai.ignore")
+	block := []byte("# datamitsu managed AI artifacts\nsyntax: rootglob\n" + strings.Join(aiExcludePatterns(), "\n") + "\n")
+	if err := os.WriteFile(ignorePath, block, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(hgDir, "hgrc-not-shared")
+	if err := os.WriteFile(configPath, []byte("[ui]\nignore.datamitsu = .hg/datamitsu-ai.ignore\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := ensureHgAIExclude(root)
+	if err != nil || changed {
+		t.Fatalf("ensureHgAIExclude() = %v, %v; want no change", changed, err)
+	}
+}
+
+func TestEnsureHgAIExcludeReportsLockedIgnoreFile(t *testing.T) {
+	root := t.TempDir()
+	hgDir := filepath.Join(root, ".hg")
+	if err := os.Mkdir(hgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lockPath := filepath.Join(hgDir, "datamitsu-ai.ignore.lock")
+	if err := os.WriteFile(lockPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ensureHgAIExclude(root); err == nil {
+		t.Fatal("ensureHgAIExclude() ignored an existing ignore-file lock")
+	}
+}
+
+func TestEnsureHgAIExcludeRejectsConflictingIgnore(t *testing.T) {
+	root := t.TempDir()
+	hgDir := filepath.Join(root, ".hg")
+	if err := os.Mkdir(hgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(hgDir, "hgrc")
+	if err := os.WriteFile(configPath, []byte("[ui]\nignore.datamitsu = .hg/other.ignore\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ensureHgAIExclude(root); err == nil || !strings.Contains(err.Error(), "already points") {
+		t.Fatalf("ensureHgAIExclude() error = %v; want conflicting ignore refusal", err)
+	}
+}
+
+func TestHgAISettingIgnoresOtherSectionsAndComments(t *testing.T) {
+	data := []byte("[paths]\nignore.datamitsu = other\n; comment\n[ui]\n# comment\nignore.datamitsu = .hg/datamitsu-ai.ignore\nignore.datamitsu = .hg/datamitsu-ai.ignore\n")
+	got, found, err := hgAISetting(data)
+	if err != nil || !found || got != ".hg/datamitsu-ai.ignore" {
+		t.Fatalf("hgAISetting() = %q, %v, %v; want configured UI path", got, found, err)
+	}
+}
+
+func TestHgAISettingRejectsConflictingValues(t *testing.T) {
+	data := []byte("[ui]\nignore.datamitsu = .hg/one\nignore.datamitsu = .hg/two\n")
+	if _, _, err := hgAISetting(data); err == nil {
+		t.Fatal("hgAISetting() accepted conflicting values")
 	}
 }
 

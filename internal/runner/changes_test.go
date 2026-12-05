@@ -173,3 +173,28 @@ func TestSnapshotBoundedAfterAnInterruption(t *testing.T) {
 		t.Errorf("observed %v, reason %q; want the snapshot to have failed", op.ChangesObserved, op.ChangesReason)
 	}
 }
+
+func TestStepCallbackMarksNonGitChangesUnobserved(t *testing.T) {
+	prev := takeSnapshot
+	t.Cleanup(func() { takeSnapshot = prev })
+	takeSnapshot = func(context.Context, string, []string) (gitutil.Snapshot, error) {
+		t.Fatal("non-Git change snapshot invoked Git status")
+		return gitutil.Snapshot{}, nil
+	}
+	var task tooling.Task
+	task.ID, task.ToolName, task.Operation = "fmt::1", "fmt", config.OpFix
+	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Priority: 0, Tasks: []tooling.Task{task}}}}
+	acc := report.NewAccumulator(report.Options{Root: "", Tools: nil, Apps: nil, FailOn: "", Parsers: nil, Secrets: nil})
+	rec := acc.BeginOperation(string(config.OpFix), plan, nil)
+	var sc sharedContext
+	sc.repoContext = repository.Context{Root: "/repo", Kind: repository.KindHg, GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: "/repo/.hg/branch"}
+	cb := sc.stepCallback(context.Background(), config.OpFix, rec)
+	if cb == nil {
+		t.Fatal("stepCallback() = nil, want step recorder")
+	}
+	cb(1, plan.Groups[0].Tasks)
+	op := rec.Operation()
+	if op.ChangesObserved || op.ChangesReason != report.ChangesSnapshotFailed || op.ChangesDetail != "change snapshots are unavailable for hg" {
+		t.Fatalf("operation changes = observed %v, reason %q, detail %q; want explicit unsupported-VCS status", op.ChangesObserved, op.ChangesReason, op.ChangesDetail)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/datamitsu/datamitsu/internal/ldflags"
+	"github.com/datamitsu/datamitsu/internal/repository"
 )
 
 func TestCollectAllEnv(t *testing.T) {
@@ -413,4 +414,65 @@ func TestCollectExcludesObservationOnlyEnv(t *testing.T) {
 	if got := f.Env["DATAMITSU_OFFLINE"]; got != "1" {
 		t.Errorf("facts().env[DATAMITSU_OFFLINE] = %q, want %q", got, "1")
 	}
+}
+
+func TestCollectSelectedVCSFacts(t *testing.T) {
+	root := t.TempDir()
+	cwd := filepath.Join(root, "packages", "app")
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(cwd)
+	tests := []struct {
+		name            string
+		context         repository.Context
+		wantGit         bool
+		wantMonorepo    bool
+		wantReturnedGit string
+	}{
+		{
+			name:            "Mercurial is not a Git fact",
+			context:         repository.Context{Root: root, Kind: repository.KindHg, GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: filepath.Join(root, ".hg", "branch")},
+			wantGit:         false,
+			wantMonorepo:    false,
+			wantReturnedGit: "",
+		},
+		{
+			name:            "non-colocated Jujutsu is not a Git fact",
+			context:         repository.Context{Root: root, Kind: repository.KindJJ, GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: filepath.Join(root, ".jj", "repo"), StatePath: filepath.Join(root, ".jj", "working_copy", "checkout")},
+			wantGit:         false,
+			wantMonorepo:    false,
+			wantReturnedGit: "",
+		},
+		{
+			name:            "colocated Jujutsu uses Git ancestry",
+			context:         repository.Context{Root: root, Kind: repository.KindJJ, GitRoot: root, GitWorktreeRoot: root, GitBackendRoot: root, StatePath: filepath.Join(root, ".jj", "working_copy", "checkout")},
+			wantGit:         true,
+			wantMonorepo:    true,
+			wantReturnedGit: root,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			withRepoContext(t, tt.context, nil)
+			got, gitRoot, err := Collect(context.Background(), "")
+			if err != nil {
+				t.Fatalf("Collect() error = %v", err)
+			}
+			if got.IsInGitRepo != tt.wantGit || got.IsMonorepo != tt.wantMonorepo || gitRoot != tt.wantReturnedGit {
+				t.Fatalf("Collect() = Git=%v, monorepo=%v, root=%q; want Git=%v, monorepo=%v, root=%q", got.IsInGitRepo, got.IsMonorepo, gitRoot, tt.wantGit, tt.wantMonorepo, tt.wantReturnedGit)
+			}
+		})
+	}
+}
+
+func withRepoContext(t *testing.T, value repository.Context, err error) {
+	t.Helper()
+	previous := repoContextLookup
+	repoContextLookup = func(context.Context, string) (repository.Context, error) { return value, err }
+	resetRepoContextCache()
+	t.Cleanup(func() {
+		repoContextLookup = previous
+		resetRepoContextCache()
+	})
 }

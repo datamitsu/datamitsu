@@ -719,3 +719,59 @@ func TestManifestMatchesRejectsADifferentConfigChain(t *testing.T) {
 		t.Error("a bake accepted a peer's manifest from a different config chain")
 	}
 }
+
+// cspell:words dirstate
+func TestWatchRepositoryPathsIncludesSelectedVCSState(t *testing.T) {
+	root := t.TempDir()
+	gitWorktree := filepath.Join(t.TempDir(), "worktree")
+	hgState := filepath.Join(root, ".hg", "branch")
+	jjState := filepath.Join(root, ".jj", "working_copy", "checkout")
+	tests := []struct {
+		name        string
+		repoKind    string
+		state       string
+		worktree    string
+		wantPresent []string
+		wantAbsent  []string
+	}{
+		{
+			name:        "Mercurial",
+			repoKind:    "hg",
+			state:       hgState,
+			wantPresent: []string{hgState, filepath.Join(root, ".hg", "dirstate"), filepath.Join(root, ".hg", "bookmarks.current")},
+			worktree:    "",
+			wantAbsent:  []string{GitHeadPath(root)},
+		},
+		{
+			name:        "non-colocated Jujutsu",
+			repoKind:    "jj",
+			state:       jjState,
+			worktree:    "",
+			wantPresent: []string{jjState},
+			wantAbsent:  []string{GitHeadPath(root)},
+		},
+		{
+			name:        "colocated Jujutsu",
+			repoKind:    "jj",
+			state:       jjState,
+			worktree:    gitWorktree,
+			wantPresent: []string{jjState, GitHeadPath(gitWorktree)},
+			wantAbsent:  nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			paths := WatchRepositoryPaths(root, tt.repoKind, tt.state, tt.worktree, nil)
+			for _, path := range tt.wantPresent {
+				if !slices.Contains(paths, path) {
+					t.Errorf("watch paths %v omit %q", paths, path)
+				}
+			}
+			for _, path := range tt.wantAbsent {
+				if slices.Contains(paths, path) {
+					t.Errorf("watch paths %v unexpectedly include %q", paths, path)
+				}
+			}
+		})
+	}
+}

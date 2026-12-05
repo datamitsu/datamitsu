@@ -2357,3 +2357,49 @@ func TestLoadManifestRefusesALinkedWorktreeOfAnotherRepo(t *testing.T) {
 		t.Errorf("Dispatch() exec'd %+v from a linked worktree of another repository", h.execs)
 	}
 }
+
+func TestNearestRootSelectsClosestVCSMarker(t *testing.T) {
+	h := newHarness(t)
+	outer := t.TempDir()
+	if err := os.Mkdir(filepath.Join(outer, ".hg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	inner := filepath.Join(outer, "nested")
+	if err := os.MkdirAll(filepath.Join(inner, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h.d.Getwd = func() (string, error) { return inner, nil }
+	h.d.EvalSymlinks = filepath.EvalSymlinks
+	h.d.Stat = os.Stat
+	root, kind, ok := h.d.nearestRoot()
+	if !ok || root != inner || kind != "git" {
+		t.Fatalf("nearestRoot() = %q, %q, %v; want nested Git root", root, kind, ok)
+	}
+}
+
+func TestNearestRootPrefersJujutsuMarkerAtSameRoot(t *testing.T) {
+	h := newHarness(t)
+	root := t.TempDir()
+	for _, marker := range []string{".jj", ".hg", ".git"} {
+		if err := os.Mkdir(filepath.Join(root, marker), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.d.Getwd = func() (string, error) { return root, nil }
+	h.d.EvalSymlinks = filepath.EvalSymlinks
+	h.d.Stat = os.Stat
+	gotRoot, kind, ok := h.d.nearestRoot()
+	if !ok || gotRoot != root || kind != "jj" {
+		t.Fatalf("nearestRoot() = %q, %q, %v; want colocated JJ root", gotRoot, kind, ok)
+	}
+}
+
+func TestProjectManifestValidationIncludesRepositoryKind(t *testing.T) {
+	h := newHarness(t)
+	h.d.repoKind = "hg"
+	var manifest sourcefarm.Manifest
+	manifest.Origin, manifest.Root, manifest.RepositoryKind = sourcefarm.OriginGitRoot, h.root, "git"
+	if h.d.validateManifest(manifest) {
+		t.Fatal("validateManifest() accepted a farm created for another VCS")
+	}
+}

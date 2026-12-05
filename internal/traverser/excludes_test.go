@@ -5,8 +5,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
+
+	"github.com/datamitsu/datamitsu/internal/repository"
 )
 
 func runGit(t *testing.T, dir string, args ...string) {
@@ -182,4 +185,30 @@ func TestGitCommonDir(t *testing.T) {
 			t.Errorf("gitCommonDir() = %q, want empty", got)
 		}
 	})
+}
+
+func TestRepoExcludeFilesForJujutsuBackend(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake git command uses a POSIX shell")
+	}
+	root := t.TempDir()
+	backend := filepath.Join(t.TempDir(), "backend")
+	global := filepath.Join(t.TempDir(), "global-ignore")
+	dir := t.TempDir()
+	script := "#!/bin/sh\nif [ \"$1\" != --git-dir ] || [ \"$2\" != \"$FAKE_GIT_DIR\" ]; then exit 2; fi\nprintf '%s\\n' \"$FAKE_GLOBAL_EXCLUDES\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("FAKE_GLOBAL_EXCLUDES", global)
+	t.Setenv("FAKE_GIT_DIR", backend)
+	repoContext := repository.Context{Root: root, Kind: repository.KindJJ, GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: backend, StatePath: ""}
+	want := []string{global, filepath.Join(backend, "info", "exclude")}
+	if got := repoExcludeFilesFor(context.Background(), root, repoContext); !slices.Equal(got, want) {
+		t.Fatalf("repoExcludeFilesFor() = %v, want %v", got, want)
+	}
+	repoContext.GitBackendRoot = ""
+	if got := repoExcludeFilesFor(context.Background(), root, repoContext); got != nil {
+		t.Fatalf("repoExcludeFilesFor() without a backend = %v, want nil", got)
+	}
 }
