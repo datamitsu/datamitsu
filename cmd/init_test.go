@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -895,5 +896,64 @@ func TestBundleRootResolver(t *testing.T) {
 	expectedRoot, _ := bm.GetBundleRoot("test-bundle")
 	if root != expectedRoot {
 		t.Errorf("resolver returned %q, want %q", root, expectedRoot)
+	}
+}
+
+func TestRunInitRejectsDirectoryOutsideRepository(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := runInit(nil, nil); err == nil || !strings.Contains(err.Error(), "no repository found") {
+		t.Fatalf("runInit() error = %v; want no-repository error", err)
+	}
+}
+
+func TestRunInitReportsGitRootResolutionFailure(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	git := filepath.Join(binDir, "git")
+	if err := os.WriteFile(git, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Chdir(root)
+	if err := runInit(nil, nil); err == nil || !strings.Contains(err.Error(), "failed to get git root") {
+		t.Fatalf("runInit() error = %v; want Git-root error", err)
+	}
+}
+
+func TestRunInitReportsMercurialRootFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake hg command uses a POSIX shell")
+	}
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".hg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	hg := filepath.Join(binDir, "hg")
+	if err := os.WriteFile(hg, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Chdir(root)
+	if err := runInit(nil, nil); err == nil || !strings.Contains(err.Error(), "failed to determine repository root") {
+		t.Fatalf("runInit() error = %v; want Mercurial-root error", err)
+	}
+}
+
+func TestRunInitRequiresRepositoryRoot(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake hg command uses a POSIX shell")
+	}
+	root := fakeMercurialProject(t, false)
+	cwd := filepath.Join(root, "nested")
+	if err := os.Mkdir(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(cwd)
+	if err := runInit(nil, nil); err == nil || !strings.Contains(err.Error(), "init must be run from repository root") {
+		t.Fatalf("runInit() error = %v; want repository-root error", err)
 	}
 }
