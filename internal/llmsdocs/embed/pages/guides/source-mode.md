@@ -144,7 +144,7 @@ Some declared names never become farm entries. They appear in `datamitsu source 
 | `ssh`, `scp`, `sftp`, `git`, `ldd`         | Too load-bearing to redirect from a repository's own config. `git` and `ldd` are also spawned by datamitsu itself (git-root discovery, libc detection), so shimming either re-enters datamitsu. |
 | `datamitsu`                                | A shimmed `datamitsu` turns the shim's own installer spawn into an infinite `exec` loop.                                                                                                        |
 
-App names themselves are validated as filesystem entries: `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, no path separators, no Windows reserved device names, and no two names that differ only by case (macOS filesystems would collapse them into one file).
+App names are validated as filesystem entries: `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, no trailing dot, no Windows reserved device names, and no two names that differ only by case.
 
 ## Inspecting the farm
 

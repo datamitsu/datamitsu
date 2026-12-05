@@ -36,9 +36,31 @@ func validateAppDependencies(apps binmanager.MapOfApps, names []string) []string
 		}
 		errs = append(errs, validateDependencyEdges(app.DependsOn, name)...)
 	}
-	if len(errs) == 0 {
-		if _, err := binmanager.AppDependencyClosure(apps, names); err != nil {
-			errs = append(errs, err.Error())
+	if len(errs) != 0 {
+		return errs
+	}
+	if _, err := binmanager.AppDependencyClosure(apps, names); err != nil {
+		return append(errs, err.Error())
+	}
+	for _, name := range names {
+		if len(apps[name].DependsOn) == 0 {
+			continue
+		}
+		members, err := binmanager.DependencyPathApps(apps, name)
+		if err != nil {
+			return append(errs, err.Error())
+		}
+		if len(members) < 2 {
+			continue
+		}
+		seen := make(map[string]string, len(members))
+		for _, dep := range members {
+			filename := strings.ToLower(binmanager.BinaryCommandFileName(dep, "windows"))
+			if first, exists := seen[filename]; exists {
+				errs = append(errs, fmt.Sprintf("app %q: dependencies %q and %q both use %q in its Windows dependency PATH; rename one app", name, first, dep, filename))
+				continue
+			}
+			seen[filename] = dep
 		}
 	}
 	return errs

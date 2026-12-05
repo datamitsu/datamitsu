@@ -45,6 +45,9 @@ export default defineConfig((config) => ({
     "darkk",
   ],
   words: [
+    "endlocal",
+    "msys",
+    "setlocal",
     "alint",
     "zerovalue",
     "Alives",

@@ -92,7 +92,10 @@ import (
 // Version 12 recorded relative cache subdirectories; version 13 replaces those
 // paths with independent cache-slot names.
 // Version 13 records named cache slots for execution and source-mode shims.
-const ManifestFormatVersion = 13
+// Version 14 retires entries that recorded a single-file binary app's command as the bare
+// content-addressed file older cores published; the command is now the executable named after
+// the app inside its installation directory, under a new store identity.
+const ManifestFormatVersion = 14
 
 // Origin records how the farm's root was established.
 type Origin string

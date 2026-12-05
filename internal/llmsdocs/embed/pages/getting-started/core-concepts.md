@@ -8,7 +8,10 @@ datamitsu is built around five core concepts: binary management, runtime managem
 
 datamitsu downloads, verifies, and stores tool binaries per platform. Every binary must have a SHA-256 hash — datamitsu refuses to download anything without one.
 
-Binaries are kept at `~/.cache/datamitsu/store/.bin/{name}/{configHash}` and reused across runs. The internal store key is derived from the binary info and resolved target, so changing a version, hash, OS, architecture, or libc selects a fresh entry.
+Datamitsu reuses binaries from `~/.cache/datamitsu/store/.bin/{name}/{storeKey}/`.
+Single-file tools run from that directory under their app name (`{name}.exe` on
+Windows). The store key depends on the binary configuration and target. A
+different version, hash, OS, architecture, or libc selects a new entry.
 
 Supported archive formats include: `tar.gz`, `tar.xz`, `tar.bz2`, `tar.zst`, `zip`, and raw binaries.
 

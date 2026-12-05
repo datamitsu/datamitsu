@@ -59,6 +59,7 @@ func BundleStatus(ctx context.Context, cfg *config.Config) (*Status, error) {
 	}
 	src := newRegistrySource(host, repo)
 	storeRoot := env.GetStorePath()
+	index := buildSubtreeIndex(cfg, storeRoot)
 
 	status := &Status{
 		Platforms: nil,
@@ -71,7 +72,7 @@ func BundleStatus(ctx context.Context, cfg *config.Config) (*Status, error) {
 		Signed:    ref.Signer != nil,
 		// Same question the seeder asks, so `store status` and a re-run of
 		// `store seed` can never disagree about whether this bundle is seeded.
-		Seeded: markerSatisfied(storeRoot, ref.Digest),
+		Seeded: index.markerSatisfied(storeRoot, ref.Digest),
 	}
 
 	raw, err := src.manifest(ctx, ref.Digest)
@@ -122,7 +123,7 @@ func BundleStatus(ctx context.Context, cfg *config.Config) (*Status, error) {
 		if !ok {
 			continue
 		}
-		present := subtreeReady(storeRoot, subtree)
+		present := index.subtreeReady(storeRoot, subtree)
 		bundleSubtrees[subtree] = true
 		status.Layers = append(status.Layers, LayerStatus{
 			Subtree:   subtree,
@@ -152,7 +153,7 @@ func BundleStatus(ctx context.Context, cfg *config.Config) (*Status, error) {
 			if !bundleSubtrees[subtree] {
 				coverage.Covered = false
 			}
-			if !subtreeReady(storeRoot, subtree) {
+			if !index.subtreeReady(storeRoot, subtree) {
 				coverage.Present = false
 			}
 		}

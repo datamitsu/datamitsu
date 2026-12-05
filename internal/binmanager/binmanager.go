@@ -391,13 +391,13 @@ func (bm *BinManager) WithInstalledBinarySource(ctx context.Context, name string
 		return fmt.Errorf("lock binary source target: %w", err)
 	}
 	defer releaseTarget()
-	if !pathExists(installPath) {
-		return fmt.Errorf("binary source %q is not installed", name)
-	}
-	if err := checkInstalledCommand(installPath, info); err != nil {
+	if err := checkInstalledBinary(name, installPath, info); err != nil {
 		return err
 	}
-	return use(installPath)
+	if info.ExtractDir {
+		return use(installPath)
+	}
+	return use(singleFileCommandPath(installPath, name, runtime.GOOS))
 }
 
 // InstallWithConcurrency installs binaries with the requested concurrency.
@@ -440,16 +440,13 @@ func (bm *BinManager) InstallWithConcurrency(ctx context.Context, includeOptiona
 			continue
 		}
 
-		binPath, err := bm.getBinaryPath(name)
+		installPath, info, err := bm.binaryInstall(name)
 		if err != nil {
-			// A resolve failure here means no binary matches this host (the only
-			// error getBinaryPath returns once app.Binary != nil); keep the reason
-			// so init can show why the tool was skipped instead of a bare "skipped".
 			stats.Skipped = append(stats.Skipped, SkippedBinary{Name: name, Reason: err.Error()})
 			continue
 		}
 
-		if _, err := os.Stat(binPath); err == nil {
+		if checkInstalledBinary(name, installPath, info) == nil {
 			stats.AlreadyCached = append(stats.AlreadyCached, name)
 			continue
 		}
@@ -823,14 +820,80 @@ func (bm *BinManager) ResolveCommandInfo(appName string) (*CommandInfo, bool, er
 	return nil, false, fmt.Errorf("app '%s' not found in registry", appName)
 }
 
-// pathExists reports whether path names an existing filesystem entry. A
-// symlink is followed, matching what execve does.
+// pathExists follows the same symlink semantics as execve. Managed paths stay
+// under the store root; explicit system-runtime paths may be outside it.
 func pathExists(path string) bool {
 	if path == "" {
 		return false
 	}
-	_, err := os.Stat(path)
-	return err == nil
+	root, err := os.OpenRoot(env.GetStorePath())
+	if err == nil {
+		rel, relErr := filepath.Rel(root.Name(), path)
+		if relErr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			exists := pathExistsInRoot(root, rel)
+			closeErr := root.Close()
+			return exists && closeErr == nil
+		}
+		_ = root.Close()
+	}
+	return pathExistsOutsideStore(path)
+}
+
+func pathExistsOutsideStore(path string) bool {
+	for range 40 {
+		root, err := os.OpenRoot(filepath.Dir(path))
+		if err != nil {
+			return false
+		}
+		name := filepath.Base(path)
+		info, err := root.Lstat(name)
+		if err != nil {
+			_ = root.Close()
+			return false
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			_, statErr := root.Stat(name)
+			return statErr == nil && root.Close() == nil
+		}
+		target, readErr := root.Readlink(name)
+		closeErr := root.Close()
+		if readErr != nil || closeErr != nil {
+			return false
+		}
+		if filepath.IsAbs(target) {
+			path = target
+		} else {
+			path = filepath.Join(filepath.Dir(path), target)
+		}
+	}
+	return false
+}
+
+func pathExistsInRoot(root *os.Root, path string) bool {
+	for range 40 {
+		info, err := root.Lstat(path)
+		if err != nil {
+			return false
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			_, err := root.Stat(path)
+			return err == nil
+		}
+		target, err := root.Readlink(path)
+		if err != nil {
+			return false
+		}
+		if filepath.IsAbs(target) {
+			target, err = filepath.Rel(root.Name(), target)
+			if err != nil {
+				return false
+			}
+		} else {
+			target = filepath.Join(filepath.Dir(path), target)
+		}
+		path = target
+	}
+	return false
 }
 
 // allPathsExist reports whether every path exists. An empty list is false: an
@@ -1295,11 +1358,15 @@ func (bm *BinManager) BinaryAvailable(name string) (available bool, detail strin
 // run yet is installed. Read-only; a false answer never fabricates a skip a
 // repair would not (the prepare path itself installs).
 func (bm *BinManager) AppInstalled(appName string) bool {
+	app := bm.mapOfApps[appName]
+	if app.Binary != nil && app.Shell == nil {
+		installPath, binaryInfo, err := bm.binaryInstall(appName)
+		return err == nil && checkInstalledBinary(appName, installPath, binaryInfo) == nil
+	}
 	info, err := bm.resolveRawCommandInfo(appName)
 	if err != nil {
 		return false
 	}
-	app := bm.mapOfApps[appName]
 	if app.Shell != nil {
 		// A shell app has no store artifact; it is always as installed as it
 		// can be.
@@ -1436,9 +1503,11 @@ func (bm *BinManager) resolveCommandInfo(appName string) (*CommandInfo, bool, er
 		installed = true
 
 	case app.Binary != nil:
-		// getBinaryPath is the non-downloading half of GetBinaryPath: it does
-		// the same config-hash path math and stops before the fetch.
-		binPath, err := bm.getBinaryPath(appName)
+		installPath, info, err := bm.binaryInstall(appName)
+		if err != nil {
+			return nil, false, err
+		}
+		binPath, err := installedCommandPath(appName, installPath, info, runtime.GOOS)
 		if err != nil {
 			return nil, false, err
 		}
@@ -1452,7 +1521,7 @@ func (bm *BinManager) resolveCommandInfo(appName string) (*CommandInfo, bool, er
 			Type:           "binary",
 			Command:        binPath,
 		}
-		installed = pathExists(binPath)
+		installed = checkInstalledBinary(appName, installPath, info) == nil
 
 	case app.Bun != nil || app.Uv != nil || app.Node != nil || app.Jvm != nil || app.Go != nil:
 		if bm.runtimeManager == nil {
@@ -1485,12 +1554,16 @@ func (bm *BinManager) resolveCommandInfo(appName string) (*CommandInfo, bool, er
 }
 
 func (bm *BinManager) getOrInstallBinaryPath(ctx context.Context, name string) (string, error) {
-	binPath, err := bm.getBinaryPath(name)
+	installPath, info, err := bm.binaryInstall(name)
+	if err != nil {
+		return "", err
+	}
+	binPath, err := installedCommandPath(name, installPath, info, runtime.GOOS)
 	if err != nil {
 		return "", err
 	}
 
-	if _, err := os.Stat(binPath); err == nil {
+	if checkInstalledBinary(name, installPath, info) == nil {
 		log.Debug("binary found in cache", zap.String("name", name), zap.String("path", binPath))
 		return binPath, nil
 	}
@@ -1502,7 +1575,7 @@ func (bm *BinManager) getOrInstallBinaryPath(ctx context.Context, name string) (
 	// cache inside the critical section so a download that completed while we
 	// were blocked is a no-op.
 	_, err, _ = bm.downloadGroup.Do(name, func() (any, error) {
-		if _, statErr := os.Stat(binPath); statErr == nil {
+		if checkInstalledBinary(name, installPath, info) == nil {
 			return struct{}{}, nil
 		}
 
@@ -1696,19 +1769,20 @@ func (bm *BinManager) getBinaryInfo(name string) (*target.ResolvedTarget, Binary
 	return resolved, *binInfo, nil
 }
 
-// getBinaryPath is the command a binary app runs as: the stored file, or for an extractDir
-// entry the binaryPath inside the extracted directory. Everything that runs, links or checks
-// the app reads this; ComputeInstallPath is the installation it lives in.
+// getBinaryPath is the command a binary app runs as: the executable named after the app inside a
+// single-file installation, or for an extractDir entry the binaryPath inside the extracted
+// directory. Everything that runs, links or checks the app reads this; ComputeInstallPath is the
+// installation it lives in.
 func (bm *BinManager) getBinaryPath(name string) (string, error) {
 	installPath, binaryInfo, err := bm.binaryInstall(name)
 	if err != nil {
 		return "", err
 	}
-	return binaryCommandPath(installPath, binaryInfo)
+	return installedCommandPath(name, installPath, binaryInfo, runtime.GOOS)
 }
 
-// getInstallPath is where the app's installation lives in the store: the binary itself, or the
-// directory an extractDir entry unpacks into.
+// getInstallPath is where the app's installation lives in the store: the directory holding a
+// single-file app's executable, or the directory an extractDir entry unpacks into.
 func (bm *BinManager) getInstallPath(name string) (string, error) {
 	installPath, _, err := bm.binaryInstall(name)
 	return installPath, err
@@ -1726,25 +1800,20 @@ func (bm *BinManager) binaryInstall(name string) (string, BinaryOsArchInfo, erro
 			ExtractDir:  false,
 		}, err
 	}
-	configHash := calculateConfigHash(binaryInfo, *resolved)
-	return binaryStorePath(name, configHash, binaryInfo.ExtractDir, runtime.GOOS), binaryInfo, nil
+	return binaryStorePath(name, calculateBinaryLayoutKey(binaryInfo, *resolved)), binaryInfo, nil
 }
 
-// binaryStorePath is where a binary app lives in the store; the install writes there and every
-// lookup reads there, so the two cannot disagree. On Windows a single file is stored as
-// <hash>.exe: Windows starts a program by its extension, and exec.Command runs exec.LookPath
-// first, which rejects a path without one outright — a bare hash downloads and verifies there,
-// and then can never be executed. An extracted directory is never executed itself and
-// keeps the bare hash on every platform.
-func binaryStorePath(name, configHash string, extractDir bool, goos string) string {
-	file := configHash
-	if goos == "windows" && !extractDir {
-		file += ".exe"
-	}
-	return filepath.Join(env.GetBinPath(), name, file)
+// binaryStorePath is the directory a binary app's installation lives in; the install publishes
+// there and every lookup reads there, so the two cannot disagree. layoutKey is
+// calculateBinaryLayoutKey. A single-file app's executable sits inside under the app's own name,
+// .exe on Windows (installedCommandPath), so the process it starts carries that name; an
+// extractDir entry's tree is unpacked into it.
+func binaryStorePath(name, layoutKey string) string {
+	return filepath.Join(env.GetBinPath(), name, layoutKey)
 }
 
-// binaryCommandPath is what runs from an installation: the stored file, or for an extractDir
+// binaryCommandPath is what runs from an extractDir installation (any other entry gets the
+// installation back; installedCommandPath names a single-file app's executable): for an extractDir
 // entry its binaryPath inside the extracted directory. The directory itself cannot be executed,
 // and a tool like protoc finds its include/ relative to the file inside it. Config validation
 // already rejects a binaryPath that leaves the directory; the check here covers a manager built
@@ -1753,14 +1822,22 @@ func binaryCommandPath(installPath string, info BinaryOsArchInfo) (string, error
 	if !info.ExtractDir || info.BinaryPath == nil {
 		return installPath, nil
 	}
-	rel := filepath.Clean(filepath.FromSlash(*info.BinaryPath))
-	if filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("binaryPath %q leaves the extracted directory", *info.BinaryPath)
-	}
-	if rel == "." {
-		return "", fmt.Errorf("binaryPath %q names the extracted directory itself, not a file inside it", *info.BinaryPath)
+	rel, err := extractedCommandRel(*info.BinaryPath)
+	if err != nil {
+		return "", err
 	}
 	return filepath.Join(installPath, rel), nil
+}
+
+func extractedCommandRel(binaryPath string) (string, error) {
+	rel := filepath.Clean(filepath.FromSlash(binaryPath))
+	if filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("binaryPath %q leaves the extracted directory", binaryPath)
+	}
+	if rel == "." {
+		return "", fmt.Errorf("binaryPath %q names the extracted directory itself, not a file inside it", binaryPath)
+	}
+	return rel, nil
 }
 
 // checkExtractedCommand confirms that the command an extractDir entry names exists in the
@@ -1770,18 +1847,23 @@ func checkExtractedCommand(extractedDir string, info BinaryOsArchInfo) error {
 	if !info.ExtractDir || info.BinaryPath == nil {
 		return nil
 	}
-	command, err := binaryCommandPath(extractedDir, info)
+	command, err := extractedCommandRel(*info.BinaryPath)
 	if err != nil {
 		return err
 	}
-	stat, err := os.Stat(command)
+	root, err := os.OpenRoot(extractedDir)
+	if err != nil {
+		return fmt.Errorf("open extracted archive root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	stat, err := root.Stat(command)
 	if err != nil {
 		return fmt.Errorf("binaryPath %q not found in the extracted archive: %w", *info.BinaryPath, err)
 	}
 	if stat.IsDir() {
 		return fmt.Errorf("binaryPath %q is a directory in the extracted archive", *info.BinaryPath)
 	}
-	if err := os.Chmod(command, stat.Mode().Perm()|0o755); err != nil {
+	if err := root.Chmod(command, stat.Mode().Perm()|0o755); err != nil {
 		return fmt.Errorf("failed to set executable permissions on %q: %w", *info.BinaryPath, err)
 	}
 	return nil
@@ -1847,31 +1929,52 @@ func repairStorePathPermissions(root *os.Root, relative string, entry fs.DirEntr
 // files moved out by hand, or by a runtime move that was interrupted — would otherwise be
 // skipped over on every install and fail the same way at every run.
 func checkInstalledCommand(installPath string, info BinaryOsArchInfo) error {
+	root, err := os.OpenRoot(installPath)
+	if err != nil {
+		return fmt.Errorf("binary installation %s is not present: %w", installPath, err)
+	}
+	defer func() { _ = root.Close() }()
 	if !info.ExtractDir || info.BinaryPath == nil {
 		return nil
 	}
-	command, err := binaryCommandPath(installPath, info)
+	command, err := extractedCommandRel(*info.BinaryPath)
 	if err != nil {
 		return err
 	}
-	if !pathExists(command) {
-		return fmt.Errorf("installed directory %s does not contain binaryPath %q; remove the directory and retry", installPath, *info.BinaryPath)
+	if _, err := root.Stat(command); err != nil {
+		return fmt.Errorf("installed directory %s does not contain binaryPath %q; remove the directory and retry: %w", installPath, *info.BinaryPath, err)
 	}
 	return nil
 }
 
-func (bm *BinManager) downloadInternal(ctx context.Context, name string) error {
+func binaryTargetExists(storeRoot, rel string) (bool, error) {
+	root, err := os.OpenRoot(storeRoot)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("open binary store root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	if _, err := root.Lstat(rel); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, fmt.Errorf("inspect binary store target: %w", err)
+	}
+	return true, nil
+}
+
+func (bm *BinManager) downloadInternal(ctx context.Context, name string) (retErr error) {
 	defer trace.Start(trace.CatInstall, "binmanager.install").EndWith(trace.A("app", name))
 
 	if err := env.RejectInstallChild("binary installation"); err != nil {
 		return err
 	}
-	resolved, binaryInfo, err := bm.getBinaryInfo(name)
+	binPath, binaryInfo, err := bm.binaryInstall(name)
 	if err != nil {
 		return err
 	}
-	configHash := calculateConfigHash(binaryInfo, *resolved)
-	binPath := binaryStorePath(name, configHash, binaryInfo.ExtractDir, runtime.GOOS)
 	storeRoot := env.GetStorePath()
 	leaseCtx, releaseLease, err := storelock.WithStore(ctx, storeRoot)
 	if err != nil {
@@ -1890,12 +1993,19 @@ func (bm *BinManager) downloadInternal(ctx context.Context, name string) error {
 		return fmt.Errorf("lock binary store target: %w", err)
 	}
 	defer releaseTarget()
-	if _, statErr := os.Lstat(binPath); statErr == nil {
-		if _, statErr := os.Stat(binPath); statErr == nil && checkInstalledCommand(binPath, binaryInfo) == nil {
+	exists, err := binaryTargetExists(storeRoot, storeTarget)
+	if err != nil {
+		return err
+	}
+	var notReady error
+	if exists {
+		notReady = checkInstalledBinary(name, binPath, binaryInfo)
+		if notReady == nil {
 			return nil
 		}
-		if err := removeStorePath(binPath); err != nil {
-			return fmt.Errorf("remove incomplete binary target %q: %w", binPath, err)
+		// Offline repairs must leave the existing target intact.
+		if offlineErr := httpx.GuardOffline("reinstall of binary " + name); offlineErr != nil {
+			return offlineInstallationNotReady(name, binPath, notReady, offlineErr)
 		}
 	}
 	networkDownloads.Add(1)
@@ -1909,64 +2019,83 @@ func (bm *BinManager) downloadInternal(ctx context.Context, name string) error {
 	if err := os.MkdirAll(tmpDir, 0o755); err != nil {
 		return fmt.Errorf("failed to create temp directory: %w", err)
 	}
+	tmp, err := os.OpenRoot(tmpDir)
+	if err != nil {
+		return fmt.Errorf("open binary staging root: %w", err)
+	}
+	defer func() { _ = tmp.Close() }()
 
 	downloadedPath, err := downloadAndVerifyWithName(leaseCtx, binaryInfo.URL, binaryInfo.Hash, tmpDir, name, binaryInfo.Auth)
 	if err != nil {
 		return fmt.Errorf("failed to download and verify: %w", err)
 	}
 	defer func() {
-		if err := os.Remove(downloadedPath); err != nil {
+		if err := tmp.Remove(filepath.Base(downloadedPath)); err != nil {
 			log.Warn("failed to remove downloaded file", zap.String("path", downloadedPath), zap.Error(err))
 		}
 	}()
 
 	installstate.Progress(leaseCtx, "extract", -1, -1, "")
+	var staged string
 	if binaryInfo.ExtractDir {
 		// Directory archives (runtimes like node) are large and slow to unpack —
 		// xz/gzip decompression plus thousands of files — and this happens AFTER
 		// the download bar completes. Show a spinner so the wait is not dead air.
 		sp := ui.Current().Spinner("Extracting " + name + "…")
-
-		extractedDir, err := extractBinaryToDir(downloadedPath, binaryInfo.ContentType, tmpDir)
+		defer func() {
+			if retErr != nil {
+				sp.Fail()
+			} else {
+				sp.Done("")
+			}
+		}()
+		staged, err = extractBinaryToDir(downloadedPath, binaryInfo.ContentType, tmpDir)
 		if err != nil {
-			sp.Fail()
 			return fmt.Errorf("failed to extract archive to directory: %w", err)
 		}
-
-		// A wrong binaryPath is a configuration error; leaving the tree in the store
-		// would only make every later run skip the move and fail the same way.
-		if err := checkExtractedCommand(extractedDir, binaryInfo); err != nil {
-			sp.Fail()
-			_ = os.RemoveAll(extractedDir)
+		defer func() { _ = tmp.RemoveAll(filepath.Base(staged)) }()
+		if err := checkExtractedCommand(staged, binaryInfo); err != nil {
 			return err
 		}
-
-		// An emptied directory would make moveDir keep it in place of the fresh tree.
-		// Removing a directory succeeds only while it is empty, so a live installation,
-		// which moveDir publishes whole, can never be taken by mistake.
-		_ = os.Remove(binPath)
-
-		if err := moveDir(extractedDir, binPath); err != nil {
-			sp.Fail()
-			_ = os.RemoveAll(extractedDir)
-			return fmt.Errorf("failed to move extracted directory to cache: %w", err)
-		}
-
-		if err := checkInstalledCommand(binPath, binaryInfo); err != nil {
-			sp.Fail()
-			return err
-		}
-
-		sp.Done("")
 	} else {
 		extractedPath, err := extractBinary(downloadedPath, binaryInfo.ContentType, binaryInfo.BinaryPath, tmpDir)
 		if err != nil {
 			return fmt.Errorf("failed to extract binary: %w", err)
 		}
 
-		if err := moveFile(extractedPath, binPath); err != nil {
-			return fmt.Errorf("failed to move binary to cache: %w", err)
+		defer func() { _ = tmp.Remove(filepath.Base(extractedPath)) }()
+		staged, err = stageSingleFileInstall(extractedPath, tmpDir, BinaryCommandFileName(name, runtime.GOOS))
+		if err != nil {
+			return err
 		}
+		defer func() { _ = tmp.RemoveAll(filepath.Base(staged)) }()
+		if err := checkInstalledBinary(name, staged, binaryInfo); err != nil {
+			return err
+		}
+	}
+	if err := leaseCtx.Err(); err != nil {
+		return fmt.Errorf("publish binary installation: %w", err)
+	}
+	if notReady != nil {
+		if err := removeStorePath(binPath); err != nil {
+			return fmt.Errorf("remove incomplete binary target %q (%w): %w", binPath, notReady, err)
+		}
+	}
+	publishRoot, err := os.OpenRoot(storeRoot)
+	if err != nil {
+		return fmt.Errorf("open binary store for publish: %w", err)
+	}
+	source, relErr := filepath.Rel(publishRoot.Name(), staged)
+	moveErr := error(nil)
+	if relErr == nil {
+		moveErr = moveDir(publishRoot, source, storeTarget)
+	}
+	closeErr := publishRoot.Close()
+	if err := errors.Join(relErr, moveErr, closeErr); err != nil {
+		return fmt.Errorf("publish binary installation: %w", err)
+	}
+	if err := checkInstalledBinary(name, binPath, binaryInfo); err != nil {
+		return err
 	}
 
 	installstate.Progress(leaseCtx, "publish", -1, -1, "")

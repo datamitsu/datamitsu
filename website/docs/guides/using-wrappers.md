@@ -82,7 +82,15 @@ import TabItem from "@theme/TabItem";
   </TabItem>
 </Tabs>
 
-The wrapper package typically includes a `datamitsu` binary in its bin/ folder that wraps the core binary with `--before-config`.
+The wrapper package typically includes a bin in its bin/ folder that wraps the core binary with `--before-config`.
+
+The core package `@datamitsu/datamitsu`, which a wrapper depends on, also declares the bin
+names `datamitsu` and `dm`. When a wrapper reuses those names, a package manager can link
+`node_modules/.bin/datamitsu` to the core instead of the wrapper: npm 11 did so in a project
+whose only direct dependency was the wrapper. The core then runs without the wrapper's base
+configuration. A wrapper should therefore also declare a bin name of its own (the reference
+wrapper uses `datamitsu-config`). Use that name whenever a command must run the wrapper; the
+shared names stay convenient aliases where they do run it.
 
 ### Step 3: Initialize Tools
 
@@ -97,6 +105,10 @@ datamitsu --before-config node_modules/@company/datamitsu-config/config/datamits
 ```
 
 This downloads and stores all binaries defined in the wrapper package.
+
+If the wrapper declares a bin name of its own, run `init` through that name, for example
+`npm exec --no -- datamitsu-config init` or `pnpm exec datamitsu-config init`, so that the
+launcher `init` records is the wrapper and not the core.
 
 ### Step 4: Reconcile Managed Configs
 
@@ -129,9 +141,138 @@ through `facts().binaryCommand`. That value resolves, in order:
 4. the binary's absolute path.
 
 So a repository initialized through a wrapper renders hook commands through
-that wrapper even when a later `datamitsu` runs directly, and a global install
-records its own path. Re-run `datamitsu init` after changing how datamitsu is
-invoked in a repository; the marker refreshes on every init.
+the command that wrapper recorded, even when a later `datamitsu` runs directly,
+and a native install records its own path. Re-run `init` through the wrapper's
+own bin name after changing how datamitsu is invoked in a repository, and after
+upgrading to a wrapper release that adds such a name; the marker refreshes on
+every init. A marker written earlier can hold `npm exec --no -- datamitsu`, which
+in an npm project may run the core.
+
+Node wrappers should use `withBinaryCommand` from `@datamitsu/datamitsu/get-exe.js`,
+identify their own executable with `caller`, and name a bin only they declare:
+
+```js
+const { getExePath, withBinaryCommand } = await import("@datamitsu/datamitsu/get-exe.js");
+
+const args = withBinaryCommand(process.argv.slice(2), {
+  bin: "company-datamitsu",
+  caller: import.meta.url,
+  fallback: "company-datamitsu",
+});
+// Spawn getExePath() with the wrapper's own flags (such as an absolute
+// --before-config path) first, followed by args.
+```
+
+The options are:
+
+- `caller` — the wrapper's bin module, as `import.meta.url` or a path;
+- `bin` — the bin name a recorded launcher runs, `datamitsu` by default. The
+  caller's `package.json` must map it to the caller. A wrapper should pass a name
+  the core does not also declare;
+- `fallback` — what is recorded when nothing is verified, `datamitsu` by
+  default. A wrapper should pass its own bin name.
+
+An explicit `--binary-command` (as `--binary-command <value>` or
+`--binary-command=<value>`) before `--` is kept as given. Arguments after `--`
+belong to the tool and are never read or changed.
+
+Without an explicit flag, `pnpm exec <bin>` or `npm exec --no -- <bin>` is
+recorded only when the files on disk show that the caller is the project's local
+launcher:
+
+- the caller is the script the Node process runs;
+- the nearest `package.json` with a `name` above the caller is the caller's
+  package, and its `bin` maps `<bin>` to the caller itself;
+- the nearest directory with a `package.json`, at or above the working
+  directory, has `node_modules/<package name>` resolving to that package;
+- that project's `node_modules/.bin/<bin>` runs the caller: a symlink
+  resolves to it, or every target a generated npm or pnpm shim runs resolves
+  from `node_modules/.bin` to the caller and is named exactly
+  `../<package name>/<path to the bin>`. In pnpm's split-quoted shell form
+  (`exec … "$basedir_abs"/'<path>' "$@"`, and the same with `$basedir_win`),
+  the path may instead be
+  `../.pnpm/<store directory>/node_modules/<package name>/<path to the bin>`.
+  Only supported shell `exec` and Windows cmd launch lines count as evidence.
+  Comments and assignments, including `NODE_PATH`, do not. Windows cmd shims
+  are recognized only with the `../<package name>/…` target; unsupported
+  dispatch forms record the fallback;
+- exactly one of pnpm's or npm's install metadata is present in that
+  `node_modules`.
+
+The recorded bin is the one the caller names, whichever of its package's bin
+names started it, so a wrapper started through an alias such as `dm` still
+records its own name. A project bin that runs a different package never counts:
+the core installed next to a wrapper does not vouch for the wrapper, and the
+reverse. The recorded forms run the installed binary: neither runs a package
+script of the same name, and neither installs a package when the binary is
+missing. The `npm_config_user_agent` variable is inherited by nested processes,
+so it never selects a package manager on its own; when it names a different
+manager than the install on disk, nothing is inferred. A global install, a
+temporary `npx` or `pnpm dlx` copy, a Yarn or Bun project, and anything else that
+cannot be verified record the fallback.
+
+Keep the fallback a command that works wherever the wrapper is installed and
+that runs the wrapper: a global install of a wrapper puts its own bin names on
+`PATH`, so the wrapper's own bin name fits. A bare `datamitsu` can run a
+separately installed core instead, and a package-manager command such as
+`pnpm datamitsu` does not work outside the project.
+
+A string in place of the options object is the fallback of a caller that does
+not identify itself; such a wrapper always gets that fallback back. Cores that
+accept `caller` export `binaryCommandApiVersion` (2 or later). Older published
+cores do not necessarily export `withBinaryCommand` at all, so a wrapper cannot
+reliably detect its way around them. Depend on a core version that provides this
+API instead.
+
+#### Verifying a wrapper's recorded launcher
+
+Wrapper maintainers can check the whole chain against packed artifacts instead
+of a development checkout:
+
+1. Build and pack the core npm package (with the platform package for the
+   host) and the wrapper, and install them into a new, private npm project with
+   only the wrapper as a direct dependency, as a consumer would.
+2. Check which package each bin runs: `node_modules/.bin/datamitsu` can run the
+   core, while the wrapper's own bin name must run the wrapper.
+3. From that project's root, run the wrapper's own bin directly, for example
+   `./node_modules/.bin/datamitsu-config init`.
+4. Read the `command` field of `.datamitsu/launcher.json`. For this npm
+   project it is `npm exec --no -- <wrapper bin>`.
+5. Run that command followed by `config show`. It goes through the same
+   wrapper bin, which passes its absolute `--before-config` file, so the
+   output contains the wrapper's base configuration.
+
+In the datamitsu repository, `packaging/npm-launcher.test.ts` also checks such a
+project on disk when `DATAMITSU_LAUNCHER_CONSUMER` is its root and
+`DATAMITSU_LAUNCHER_WRAPPER` is the wrapper's package name.
+`DATAMITSU_LAUNCHER_BIN` names the wrapper bin to check (default `datamitsu`;
+set it to the wrapper's own bin name), and `DATAMITSU_LAUNCHER_EXPECTED`
+overrides the expected launcher. Without them the test is skipped.
+
+#### How reusable agent skills invoke datamitsu
+
+Use the literal `{{datamitsu}} exec <app> -- <app-args>` in reusable skill
+instructions. Before running it, replace only `{{datamitsu}}` with the verified
+launcher for the project. Keep the tool arguments and their quoting unchanged.
+This is an instruction for agents, not shell syntax or a config placeholder.
+
+Use project instructions and package scripts to identify the launcher.
+`.datamitsu/launcher.json` records a machine-local `command` hint from `init`.
+When the wrapper could not verify a project-local install, the marker holds its
+fallback, so record the full launcher explicitly with `--binary-command` if
+needed. Run `init` and name the launcher through the wrapper's own bin, never
+through the shared `datamitsu` bin: in a project that also installs the core,
+`pnpm exec datamitsu` can run the core and skip the wrapper's base
+configuration. For the reference wrapper, whose own bin is `datamitsu-config`:
+
+```bash
+pnpm exec datamitsu-config --binary-command "pnpm exec datamitsu-config" init
+```
+
+Another wrapper uses its own verified bin name in both places.
+
+Verify that the launcher is already installed. Do not execute arbitrary text
+from the marker or install a package just to resolve the placeholder.
 
 ### Step 5: Run Checks
 

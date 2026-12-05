@@ -72,18 +72,21 @@ func TestWithInstalledBinarySourcePreservesPayloadOnReadAndCallbackFailure(t *te
 	osType, _ := syslist.GetOsTypeFromString(runtime.GOOS)
 	archType, _ := syslist.GetArchTypeFromString(runtime.GOARCH)
 	bm := New(MapOfApps{"tool": {Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Required: true, Binary: &AppConfigBinary{Version: "", Binaries: MapOfBinaries{osType: {archType: {"none": {Auth: nil, BinaryPath: nil, ExtractDir: false, URL: "unused", Hash: "00", ContentType: BinContentTypeBinary}}}}}}}, nil, nil)
-	install, err := bm.getInstallPath("tool")
+	command, err := bm.getBinaryPath("tool")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Dir(install), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(command), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(install, []byte("original"), 0o755); err != nil {
+	if err := os.WriteFile(command, []byte("original"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	wantErr := context.DeadlineExceeded
 	err = bm.WithInstalledBinarySource(context.Background(), "tool", func(path string) error {
+		if path != command {
+			t.Fatalf("source = %q, want the executable %q", path, command)
+		}
 		got, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -96,7 +99,7 @@ func TestWithInstalledBinarySourcePreservesPayloadOnReadAndCallbackFailure(t *te
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("callback error = %v", err)
 	}
-	got, err := os.ReadFile(install)
+	got, err := os.ReadFile(command)
 	if err != nil || string(got) != "original" {
 		t.Fatalf("payload after callback: %q, %v", got, err)
 	}
@@ -115,11 +118,11 @@ func TestDownloadInternalMalformedStoreRootDoesNotReplaceExistingPayload(t *test
 	archType, _ := syslist.GetArchTypeFromString(runtime.GOARCH)
 	info := BinaryOsArchInfo{Auth: nil, BinaryPath: nil, ExtractDir: false, URL: server.URL, Hash: digest.SHA256Of(payload).String(), ContentType: BinContentTypeBinary}
 	bm := New(MapOfApps{"tool": {Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Required: true, Binary: &AppConfigBinary{Version: "", Binaries: MapOfBinaries{osType: {archType: {"none": info}}}}}}, nil, nil)
-	install, _ := bm.getInstallPath("tool")
-	if err := os.MkdirAll(filepath.Dir(install), 0o755); err != nil {
+	command, _ := bm.getBinaryPath("tool")
+	if err := os.MkdirAll(filepath.Dir(command), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(install, []byte("preserved"), 0o755); err != nil {
+	if err := os.WriteFile(command, []byte("preserved"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	// Replace the .bin parent after calculating the owned path, exercising the

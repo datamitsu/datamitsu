@@ -309,6 +309,9 @@ DATAMITSU_INSTALL_TIMEOUT=1200 datamitsu config runtime | jq .installTimeoutSeco
   do not copy it: it is created at first run, so the store must stay writable
   in images. A change to what a farm entry records needs a
   `ManifestFormatVersion` bump: two development builds share a version string.
+- Use `binmanager.DependencyPathApps` for both PATH link creation and config
+  validation. Reject Windows executable filename collisions in each root's
+  transitive dependency directory, even on non-Windows hosts.
 - `PATH` is rejected in app `env` and `runtimeEnv` in any case: values are not
   expanded against the inherited environment, so it would replace `PATH`
   wholesale. Only runtime-owned keys win over app env; inherited ones do not.
@@ -371,6 +374,34 @@ DATAMITSU_INSTALL_TIMEOUT=1200 datamitsu config runtime | jq .installTimeoutSeco
   first affected release after the latest tag and explains the migration: add a
   nonempty one-line label up to 80 characters, distinct from `getMinVersion()`.
 - Rules in both guides point at `datamitsu llms` pages instead of copying them.
+
+### Adding agent skills
+
+- Before adding a user or project skill, inspect the current configuration and
+  ownership: `ai.skills` in `datamitsu.config.*` and the skill directories that
+  already exist. Generated files under `.datamitsu/` are not writable, and a
+  path Datamitsu provisions is never replaced.
+- Where the project already uses skill directories, the canonical skill is
+  `.agents/skills/<name>/SKILL.md`, with its companion files in that directory.
+  An existing supported harness directory that needs it elsewhere, such as
+  `.claude/skills/`, gets a relative directory symlink
+  (`.claude/skills/<name>` -> `../../.agents/skills/<name>`). Never duplicate
+  the files or create a harness directory the project does not use.
+- If the user wants the skill managed, offer Datamitsu's `ai.skills`
+  configuration instead.
+
+### Binary store layout
+
+- A single-file binary app runs as `{store}/.bin/<app>/<layoutKey>/<app>`
+  (`<app>.exe` on Windows): `ComputeInstallPath` is the directory, the command
+  the file inside it, and `WithInstalledBinarySource` hands out that file.
+  Changing the layout bumps `calculateBinaryLayoutKey` and
+  `sourcefarm.ManifestFormatVersion` together. The OCI index matches exact
+  store keys and checks the named executable in seed and status; `extractDir`
+  targets are not single-file installations.
+- Prepare and validate the replacement before removing an incomplete binary
+  installation under its target lock. A failed download or extraction must
+  leave the cached target intact.
 
 ## Output Parsers
 
@@ -619,7 +650,7 @@ DATAMITSU_INSTALL_TIMEOUT=1200 datamitsu config runtime | jq .installTimeoutSeco
 
 **Breaking change: Cache/Store path separation** — `GetCachePath()` now returns `{base}/cache` and `GetStorePath()` returns `{base}/store` instead of both pointing to `{base}`. Users upgrading need to either move existing directories into the new structure or run `datamitsu store clear && datamitsu init` to re-download.
 
-**Breaking change: App names are validated** — a key in `apps` must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, must not be a Windows reserved device name, and must not case-fold-collide with another name in the same config. This is enforced by `ValidateApps` on every config load, so a previously accepted config with e.g. `my/tool` or both `Task` and `task` now fails to load for every command, not just `source`. The rule lives in `internal/config/app-name` validation; app names become file names in the store and in the source-mode farm.
+**Breaking change: App names are validated** — a key in `apps` must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, must not end with a dot or be a Windows reserved device name, and must not differ only by case from another name in the same config. The names become file names in the store and in the source-mode farm.
 
 **Breaking change: usage errors exit 2** — an unknown flag, a flag or `DATAMITSU_*` value a command does not accept, a missing required flag, flags that cannot be combined, a wrong number of positional arguments, and a combination refused before anything runs (`--require-coverage` with `--tools`) exited 1 like a failed tool and now exit 2 (`exitcode.Usage`, `internal/exitcode`), with the same messages. A script that tested `== 1` for them must test `== 2`. `llms` keeps its own 2 and 3; an unknown command (`datamitsu bogus`) still exits 1.
 

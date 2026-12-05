@@ -61,15 +61,44 @@ The store commands also work without a usable git context (no `git` binary, `dub
 The bundle is **not a trust boundary by itself**:
 
 - Every manifest body and blob is verified against its SHA-256 descriptor **before** extraction — not a single unverified byte enters the chain. Trusting `oci.digest` is equivalent to trusting the config source that declares it (same as the per-binary `hash` fields today).
-- Single-file binaries and JVM jars are **re-hashed after extraction against the published SHA-256 from the config** — a bundle whose content was swapped relative to the config fails hard.
+- Raw binaries and JVM jars are **re-hashed after extraction against the published SHA-256 from the config**. For a single executable selected from an archive, the published hash covers the archive, so OCI verifies the layer digest instead.
 - Runtime app directories (bun/uv/node/go) have no published content hash (they are built, not downloaded); their integrity rests on the digest chain plus the mandatory lockfiles. A uv app's pinned CPython is an exact `.runtime-data/<runtime-name>/<identity>/python` target, including its readiness record; the generated image exports it once per uv runtime identity, even when several apps share it. Runtime data outside that Python subtree, such as uv's cache, is not included.
 - Layer annotations are restricted to exact owned targets, including `.runtime-data/<runtime-name>/<identity>/python`; the former `.uv/python` target is not accepted. Ancestor, descendant, duplicate, malformed, or overlapping targets are rejected before any store write.
 - Layer contents are extracted and validated in staging, then published atomically under the exact target lock. Target resolution rejects traversal and paths that resolve outside the store, including through symlinked parents. App and Python destinations must satisfy their readiness contract; an unhealthy existing destination is repaired under the lock rather than blocking a healthy staged replacement. Managed static content under `.bundles/` is not an OCI layer target.
+- A single-file binary target that the config declares must be a directory holding exactly one entry: the regular executable named after the app. If anything else sits beside it — another file, an empty directory, a symlink or a hard link — the layer fails with an integrity error and nothing is published. This applies even when the executable matches its published SHA-256, because nothing in the config covers the extra entry.
+- Readiness uses the same rule, and tool runs apply it too: an installed single-file target is ready only when its directory holds exactly that regular file, executable on Unix. If the executable is deleted or not executable, or an extra entry appears in an existing installation, `store status` reports the target missing, `store seed` replaces the whole installation directory under its target lock, and a tool run does not start it but installs it again under the same lock. Offline, a tool run cannot reinstall it: it leaves the installation untouched and fails with the check that failed and the offline ways to recover (see [Installations That Are Not Ready](./binary-management.md#installations-that-are-not-ready)). Targets the config does not declare as single-file binaries, directory archives (`extractDir: true`), JVM jars and parser modules keep their own layout and readiness rules.
 - `oci.signer` is **rejected at config load** — on the bundle's `oci` and on a parser's `oci` alike. This build carries no sigstore dependency and verifies **no signatures at all**, so a config that pins a signer would assert a guarantee the binary does not deliver; a loud error before any network beats silent non-verification. Integrity rests on the digest chain and the mandatory hashes above. (Breaking change: a config that set `signer` used to load and fail later, at seed time.)
+
+## Bundles built for the older single-file layout
+
+Cores before the named single-file layout stored a single-file binary app as a
+bare file at `.bin/<app>/<configHash>`, and bundles built by those cores carry
+that target. For every single-file app the configuration declares, this core
+recognizes the exact old target, computed from the same resolved platform entry,
+and never installs it:
+
+- A full `store seed`, or `store import` without `--apps`, fails before any
+  layer is downloaded, nothing is placed and no seed marker is written. The
+  error names each app and old layer: rebuild the bundle with the current core,
+  push it, and re-pin `oci.digest` (or import the rebuilt layout by its new
+  digest).
+- A seed marker an older core wrote for such a bundle no longer counts.
+  `store status` reports the bundle as not fully seeded and the app as not
+  present, and a repeated `store seed` reports the rebuild error.
+- Auto-seed ignores the old layers. The app is downloaded and verified directly
+  when online. A bundle that carries both the old and the new layer for an app
+  seeds the new one.
+- `store seed --apps <app>` fails for an app the bundle carries only in the old
+  layout and names the old layer.
+
+Other layers are unaffected: extractDir apps, runtimes, runtime-managed apps,
+parser modules, and `.bin` layers of other app versions follow the normal rules.
+See [Binary Management](./binary-management.md#migrating-oci-bundles-to-the-named-layout)
+for the migration steps.
 
 ## Offline mode
 
-`DATAMITSU_OFFLINE` is a full "don't touch the network" switch, **orthogonal** to bundles: it never auto-pulls; the store must be seeded beforehand — `store seed` while online, [`store import`](/docs/reference/cli-commands#store-import) from an OCI layout directory, or a volume mount. With a seeded store, tools resolve with zero network; a miss fails with a clear message instead of a hanging download.
+`DATAMITSU_OFFLINE` is a full "don't touch the network" switch, **orthogonal** to bundles: it never auto-pulls; the store must be seeded beforehand — `store seed` while online, [`store import`](/docs/reference/cli-commands#store-import) from an OCI layout directory, or a volume mount. With a seeded store, tools resolve with zero network; a miss fails with a clear message instead of a hanging download. An installation that is present but not ready, such as one with an unexpected file beside its executable, is left in place and reported with the check it failed and how to recover offline.
 
 ```bash
 # online machine
@@ -165,4 +194,4 @@ Bundle production deliberately reuses the community toolchain instead of reimple
 2. `docker buildx` builds and pushes the image(s) per platform/libc.
 3. A CI post-process (regctl/crane) writes the `com.datamitsu.subtree` layer annotations and the `com.datamitsu.store-root` manifest annotation from `map.json`, assembles the bundle index with libc descriptor annotations, tags it (untagged indexes are vulnerable to registry cleanup), and optionally signs it with cosign.
 
-A mapping mistake in step 3 is not a security hole: the consumer's per-subtree write-allowlist validates layer content against the declared subtree and fails loudly at pull time.
+A mapping mistake in step 3 is not a security hole: the consumer's per-subtree write-allowlist validates layer content against the declared subtree and fails loudly at pull time. A single-file binary layer must carry only the executable itself; extra files copied into that installation directory make the layer fail at pull time. Build bundles with the same core version the consumers run: a bundle built by a core that used the older single-file layout is refused by a full seed (see [above](#bundles-built-for-the-older-single-file-layout)).

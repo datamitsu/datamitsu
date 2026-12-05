@@ -124,10 +124,10 @@ Apps define the tools datamitsu manages. The app kind is determined by which sub
 ### App Names
 
 A key in `apps` must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`. That means no
-path separators, no leading `-`, not `.` or `..`, and not a Windows reserved
-device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`). Two names
-differing only by case — `Git` and `git` — are rejected as a collision, because a
-case-insensitive filesystem would collapse them into one file.
+spaces, no path separators, no leading `-`, and no trailing dot. Windows reserved
+device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`) are rejected
+even with an extension. Two names differing only by case, such as `Git` and
+`git`, collide on case-insensitive file systems and are rejected.
 
 The rule exists because an app name is not just a lookup key: it becomes a file
 name in the store and, under [source mode](../guides/source-mode.md), a file name
@@ -268,19 +268,22 @@ const apps = {
 };
 ```
 
-The store names each binary by its config hash, so datamitsu links them under
-their app names in a directory of their own
-(`{store}/.dependency-path/<hash>/`), with `.exe` appended on Windows. The
-directory is named after the exact set of links it holds, so a dependency bump
-produces a new directory rather than rewriting one a running process uses.
+Datamitsu links the executables under their app names in
+`{store}/.dependency-path/<hash>/`. On Windows, it appends `.exe` if the name
+does not already end in `.exe`, ignoring case. The directory key includes
+the exact set of links, so a change selects a new directory without replacing
+one a running process uses.
 
 - The **whole closure** is linked, not only direct dependencies: a dependency
   invoked by name runs straight from the store, without a directory of its own,
   so it would otherwise miss its own helpers.
-- Only **native binary** apps are linked, the same targets `${APP_BIN:…}`
-  accepts. A runtime-managed app needs a command and arguments that a `PATH`
-  entry cannot carry, and a shell app already resolves through the inherited
-  `PATH`.
+- Native binary, uv and Go apps are linked. Node, Bun and JVM apps need
+  launchers that the dependency directory does not provide.
+- Config validation rejects names that map to the same Windows filename in one
+  dependency closure, even when validation runs on another OS. For example,
+  `tool` and `tool.exe` can belong to separate dependency directories, but not
+  to the same one. Rename one app and update its references to resolve such a
+  conflict. `${APP_BIN:...}` aliases do not change PATH filenames.
 - A dependency called by name runs with the calling app's environment; its own
   `env` and `runtimeEnv` apply only when datamitsu runs it directly.
 - A tool operation's own `env` is applied last and can still override `PATH`.

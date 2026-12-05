@@ -126,22 +126,50 @@ CI when an unavailable platform binary must fail the run.
 
 ## Content-Addressed Storage
 
-Binaries live in the global content-addressed store:
+Binaries live in the global content-addressed store. A single executable is
+stored at `{store}/.bin/{name}/{storeKey}/{name}` (`{name}.exe` on Windows).
+The final component is the executable's name, so process monitors identify the
+running tool by name rather than by hash. With `extractDir: true`, datamitsu
+keeps the existing directory layout and runs the archive's `binaryPath` inside it.
 
-```
-{store}/.bin/{name}/{configHash}/
-```
-
-On Windows a single-file binary is stored as `{configHash}.exe`: Windows starts a program only by its
-extension, so a file without one could be downloaded and verified but never run. Archives extracted
-as a directory keep the bare hash on every platform.
-
-The store key (`configHash`) is computed from:
+The store key is computed from:
 
 - The binary's URL, hash, format, and extraction metadata
 - The resolved target (OS, architecture, and libc)
 
 This means changing any configuration detail (like upgrading to a new version) or running on a different libc variant selects a new store path and triggers a fresh download. Glibc and musl binaries get separate entries.
+
+The named layout uses a new store key for single-file apps. Older cache entries
+are left in place but not reused by the new core. The first run downloads or
+seeds the new entry. Rebuild and re-pin OCI bundles for offline consumers before
+upgrading the core: a bundle built with the old layout does not contain the new
+entry.
+
+### Migrating OCI bundles to the named layout
+
+A bundle built by an older core carries each single-file app as a bare file at
+`.bin/{name}/{configHash}`. This core recognizes that exact target for every
+single-file app the configuration declares and never installs it:
+
+- A full `datamitsu store seed`, or `datamitsu store import` without `--apps`,
+  stops before downloading any layer. Nothing is placed in the store and no seed
+  marker is written. The error lists each affected app and layer and asks you to
+  rebuild the bundle with this core and re-pin `oci.digest`.
+- A seed marker written by an older core for such a bundle no longer counts:
+  `datamitsu store status` reports the bundle as not fully seeded and the app as
+  not present, and a repeated full seed reports the rebuild error.
+- Automatic pulls before `check`, `lint`, `fix`, `install` and `init` skip the
+  old layer. Online, the app is downloaded and verified directly. If the bundle
+  carries both the old and the new layer, the new one is seeded.
+- `datamitsu store seed --apps <app>` fails for an app that has only the old
+  layer and names that layer.
+
+Layers of extractDir apps, runtimes, other app versions and other bundles are
+not affected.
+
+To migrate an offline deployment, upgrade the core on the machine that builds
+the bundle, rebuild and push the bundle, update `oci.digest` in the
+configuration, then seed or import the new bundle on the consumers.
 
 ### Store Location
 
@@ -158,6 +186,40 @@ Concurrent datamitsu processes coordinate store changes with shared provisioning
 During a cross-process wait, the CLI may show the current install phase and real byte or package counters when available. This status is informational and is stored outside the store in the cache-side `store-locks/status` area; cache clearing preserves it. Missing, malformed or stale status produces a generic wait and never permits lock stealing. No progress percentage is invented when an installer provides no counters.
 Installation progress identifies the configured app, not its content-addressed store key. Repeated reports of an unchanged phase without new counters do not produce additional progress lines; a phase transition or a separate installation remains visible.
 Managed content bundles in `{store}/.bundles/` have their own readiness marker and are staged before atomic publication. Markerless bundle entries left by older runs are treated as incomplete and rebuilt once on the next provisioning attempt; this is separate from the app readiness-marker contract. See [Managed Content](./managed-content.md#how-store-keys-work).
+
+### Installations That Are Not Ready
+
+A single-file installation is ready only when its directory holds exactly one
+entry: the regular executable named after the app, executable on Unix. An
+`extractDir` installation must contain its `binaryPath`. datamitsu does not run
+an executable that has anything beside it, such as a text file saved into the
+directory, because no published SHA-256 covers that extra entry.
+
+Online, datamitsu downloads, verifies, and stages the replacement before it
+removes the old installation under its target lock. If the download or staging
+fails, the old files stay in the store.
+
+With `DATAMITSU_OFFLINE` set, nothing can be downloaded. datamitsu checks this
+before it removes anything, so the installation stays exactly as it is and the
+command fails with an error that names the app and the check that failed, for
+example:
+
+```text
+binary tool is in the store but its installation is not ready to run:
+binary installation …/.bin/tool/<storeKey> holds unexpected entry "NOTES.txt" beside tool; …
+```
+
+The error still reports offline mode, so scripts that detect offline failures
+keep working. To recover without the network, do one of the following:
+
+- If the error names an unexpected entry, remove only that entry so the
+  executable is alone in its directory.
+- Import a verified bundle that covers the app with `datamitsu store import`.
+  The seeder replaces the installation under its target lock.
+- Run the command once online so datamitsu reinstalls the app.
+
+An installation that is missing entirely still fails offline with the regular
+blocked-download error.
 
 ## Concurrent Downloads
 

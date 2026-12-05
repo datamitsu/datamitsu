@@ -2,9 +2,12 @@ package binmanager
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -349,7 +352,7 @@ func downloadAndVerifyInternal(ctx context.Context, url string, expectedHash str
 			vErr := pin.VerifyFile(tmpPath)
 			verifySpan.EndWith(trace.A("name", name))
 			if vErr != nil {
-				if removeErr := os.Remove(tmpPath); removeErr != nil {
+				if removeErr := removeDownloadedTemp(destDir, tmpPath); removeErr != nil {
 					log.Warn("failed to remove temp file after hash verification failure", zap.String("path", tmpPath), zap.Error(removeErr))
 				}
 				// A complete body with the wrong hash is a genuine mismatch (wrong file
@@ -419,103 +422,110 @@ func DownloadAndVerifySHA256(ctx context.Context, url, expectedHash, destDir, na
 	return downloadAndVerifyInternal(ctx, url, expectedHash, destDir, name, allowLocalFile, auth...)
 }
 
-func moveFile(src, dst string) error {
-	dstDir := filepath.Dir(dst)
-	if err := os.MkdirAll(dstDir, 0o755); err != nil {
+func moveFile(src, dst string) (err error) {
+	root, err := os.OpenRoot(filepath.Dir(src))
+	if err != nil {
+		return fmt.Errorf("open source directory for move: %w", err)
+	}
+	defer func() { err = errors.Join(err, root.Close()) }()
+	srcName := filepath.Base(src)
+	dstName, err := filepath.Rel(root.Name(), dst)
+	if err != nil {
+		return fmt.Errorf("resolve destination for move: %w", err)
+	}
+	if err := root.MkdirAll(filepath.Dir(dstName), 0o755); err != nil {
 		return fmt.Errorf("failed to create destination directory: %w", err)
 	}
 
 	// Content-addressed dst: if it already exists, the content is identical, so
 	// skip the move entirely. This avoids ever removing a live dst (closes the
 	// ENOENT window under concurrent installs of the same binary).
-	if _, err := os.Stat(dst); err == nil {
-		_ = os.Remove(src)
+	if _, err := root.Stat(dstName); err == nil {
+		_ = root.Remove(srcName)
 		log.Debug("destination already exists, skipping move", zap.String("dst", dst))
 		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("inspect move destination: %w", err)
 	}
 
-	if err := os.Chmod(src, 0o755); err != nil {
+	if err := root.Chmod(srcName, 0o755); err != nil {
 		return fmt.Errorf("failed to set executable permissions: %w", err)
 	}
 
-	// os.Rename is atomic on POSIX and replaces an existing dst in place, so a
-	// concurrent move that won the race is never observed as a missing dst.
-	if err := os.Rename(src, dst); err != nil {
-		// Cross-device fallback: copy into a temp file in the destination
-		// directory, then atomically rename it into place. Copying directly onto
-		// dst would expose a partial, non-executable file to concurrent readers —
-		// the exact ENOENT/exec-format window this move is meant to close.
+	// Rename keeps the published destination atomic; the fallback handles a cross-device source.
+	if err := root.Rename(srcName, dstName); err != nil {
 		if copyErr := copyFileAtomic(src, dst); copyErr != nil {
 			return fmt.Errorf("rename failed: %w, and copy fallback failed: %w", err, copyErr)
 		}
-		_ = os.Remove(src)
+		_ = root.Remove(srcName)
 	}
 
 	log.Debug("file moved and permissions set", zap.String("dst", dst))
-
 	return nil
 }
 
-func moveDir(src, dst string) error {
-	dstDir := filepath.Dir(dst)
-	if err := os.MkdirAll(dstDir, 0o755); err != nil {
+func removeDownloadedTemp(destDir, path string) (err error) {
+	root, err := os.OpenRoot(destDir)
+	if err != nil {
+		return fmt.Errorf("open download directory for cleanup: %w", err)
+	}
+	rel, err := filepath.Rel(root.Name(), path)
+	if err != nil {
+		return errors.Join(fmt.Errorf("resolve downloaded temp path: %w", err), root.Close())
+	}
+	removeErr := root.Remove(rel)
+	return errors.Join(removeErr, root.Close())
+}
+
+func moveDir(root *os.Root, src, dst string) error {
+	if err := root.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return fmt.Errorf("failed to create destination parent directory: %w", err)
 	}
 
 	// Content-addressed dst: if it already exists, another install already placed
 	// identical content there. Skip rather than RemoveAll-then-Rename, which would
 	// briefly expose a missing dst to a concurrent reader.
-	if _, err := os.Stat(dst); err == nil {
-		_ = os.RemoveAll(src)
+	if _, err := root.Stat(dst); err == nil {
+		_ = root.RemoveAll(src)
 		log.Debug("destination directory already exists, skipping move", zap.String("dst", dst))
 		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("inspect move destination: %w", err)
 	}
 
-	if err := os.Rename(src, dst); err != nil {
-		// A concurrent move may have created dst between our Stat and Rename. If so,
-		// treat it as success (content-addressed, identical content).
-		if _, statErr := os.Stat(dst); statErr == nil {
-			_ = os.RemoveAll(src)
+	if err := root.Rename(src, dst); err != nil {
+		// A concurrent move may have created dst between our check and Rename.
+		if _, statErr := root.Stat(dst); statErr == nil {
+			_ = root.RemoveAll(src)
 			log.Debug("destination directory created concurrently, skipping move", zap.String("dst", dst))
 			return nil
 		}
-		// Cross-device fallback: copy into a temp dir in the destination parent,
-		// then atomically rename it into place. Copying directly onto dst would
-		// expose a partially-populated directory to concurrent readers — the
-		// exact window this move is meant to close.
-		if copyErr := copyDirAtomic(src, dst); copyErr != nil {
+		if copyErr := copyDirAtomicAt(root, src, dst); copyErr != nil {
 			return fmt.Errorf("rename failed: %w, and copy fallback failed: %w", err, copyErr)
 		}
-		_ = os.RemoveAll(src)
+		_ = root.RemoveAll(src)
 	}
 
 	log.Debug("directory moved", zap.String("dst", dst))
 	return nil
 }
 
-// copyDirAtomic copies src into a temp directory in dst's parent, then
-// atomically renames it onto dst. Unlike copyDir, dst is never observed in a
-// partially-populated state: concurrent readers see either the absent dst or
-// the fully-copied one. If a concurrent move created dst first, the rename
-// fails but dst is already complete, so it is treated as success.
-func copyDirAtomic(src, dst string) error {
-	tmpDir, err := os.MkdirTemp(filepath.Dir(dst), "move-*")
-	if err != nil {
+func copyDirAtomicAt(root *os.Root, src, dst string) error {
+	var id [12]byte
+	if _, err := rand.Read(id[:]); err != nil {
 		return fmt.Errorf("create temp dir for %q: %w", dst, err)
 	}
-	// Always clean up the temp dir: on success it is empty (staged was renamed
-	// out), and on the concurrent-dst path it still holds the staged copy.
-	defer func() {
-		_ = os.RemoveAll(tmpDir)
-	}()
-
-	// copyDir creates dst itself, so copy into a fresh child of the temp dir.
+	tmpDir := filepath.Join(filepath.Dir(dst), "move-"+hex.EncodeToString(id[:]))
+	if err := root.Mkdir(tmpDir, 0o700); err != nil {
+		return fmt.Errorf("create temp dir for %q: %w", dst, err)
+	}
+	defer func() { _ = root.RemoveAll(tmpDir) }()
 	staged := filepath.Join(tmpDir, "staged")
-	if err := copyDir(src, staged); err != nil {
+	if err := copyDirAt(root, src, staged); err != nil {
 		return err
 	}
-	if err := os.Rename(staged, dst); err != nil {
-		if _, statErr := os.Stat(dst); statErr == nil {
+	if err := root.Rename(staged, dst); err != nil {
+		if _, statErr := root.Stat(dst); statErr == nil {
 			return nil
 		}
 		return fmt.Errorf("rename %q to %q: %w", staged, dst, err)
@@ -523,11 +533,11 @@ func copyDirAtomic(src, dst string) error {
 	return nil
 }
 
-func copyDir(src, dst string) error {
-	if err := os.MkdirAll(dst, 0o755); err != nil {
+func copyDirAt(root *os.Root, src, dst string) error {
+	if err := root.MkdirAll(dst, 0o755); err != nil {
 		return fmt.Errorf("create dir %q: %w", dst, err)
 	}
-	entries, err := os.ReadDir(src)
+	entries, err := fs.ReadDir(root.FS(), src)
 	if err != nil {
 		return fmt.Errorf("read dir %q: %w", src, err)
 	}
@@ -536,19 +546,19 @@ func copyDir(src, dst string) error {
 		dstPath := filepath.Join(dst, entry.Name())
 		switch {
 		case entry.Type()&os.ModeSymlink != 0:
-			target, err := os.Readlink(srcPath)
+			target, err := root.Readlink(srcPath)
 			if err != nil {
 				return fmt.Errorf("read symlink %q: %w", srcPath, err)
 			}
-			if err := os.Symlink(target, dstPath); err != nil {
+			if err := root.Symlink(target, dstPath); err != nil {
 				return fmt.Errorf("create symlink %q: %w", dstPath, err)
 			}
 		case entry.IsDir():
-			if err := copyDir(srcPath, dstPath); err != nil {
+			if err := copyDirAt(root, srcPath, dstPath); err != nil {
 				return err
 			}
 		default:
-			if err := copyFile(srcPath, dstPath); err != nil {
+			if err := copyFileAt(root, srcPath, dstPath); err != nil {
 				return err
 			}
 		}
@@ -556,66 +566,116 @@ func copyDir(src, dst string) error {
 	return nil
 }
 
-func copyFile(src, dst string) (retErr error) {
-	srcInfo, err := os.Stat(src)
+func copyFileAt(root *os.Root, src, dst string) (retErr error) {
+	srcInfo, err := root.Stat(src)
 	if err != nil {
 		return fmt.Errorf("stat %q: %w", src, err)
 	}
-
-	srcFile, err := os.Open(src)
+	srcFile, err := root.Open(src)
 	if err != nil {
 		return fmt.Errorf("open %q: %w", src, err)
 	}
 	defer func() {
-		if cErr := srcFile.Close(); cErr != nil && retErr == nil {
-			retErr = cErr
+		if closeErr := srcFile.Close(); closeErr != nil && retErr == nil {
+			retErr = closeErr
 		}
 	}()
-
-	dstFile, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, srcInfo.Mode())
+	dstFile, err := root.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, srcInfo.Mode())
 	if err != nil {
 		return fmt.Errorf("open %q for writing: %w", dst, err)
 	}
 	defer func() {
-		if cErr := dstFile.Close(); cErr != nil && retErr == nil {
-			retErr = cErr
+		if closeErr := dstFile.Close(); closeErr != nil && retErr == nil {
+			retErr = closeErr
 		}
 	}()
-
-	if _, err = io.Copy(dstFile, srcFile); err != nil {
+	if _, err := io.Copy(dstFile, srcFile); err != nil {
 		return fmt.Errorf("copy %q to %q: %w", src, dst, err)
 	}
 	return nil
 }
 
-// copyFileAtomic copies src into a temp file in dst's directory, marks it
-// executable, then atomically renames it onto dst. Unlike copyFile, dst is
-// never observed in a partial state: concurrent readers see either the old
-// (absent) dst or the fully-written, executable one.
-func copyFileAtomic(src, dst string) (retErr error) {
-	tmp, err := os.CreateTemp(filepath.Dir(dst), "move-*")
+func copyFileAtomicAt(root *os.Root, src, dst string) (retErr error) {
+	var id [12]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return fmt.Errorf("create temp file for %q: %w", dst, err)
+	}
+	tmpName := filepath.Join(filepath.Dir(dst), "move-"+hex.EncodeToString(id[:]))
+	tmp, err := root.OpenFile(tmpName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return fmt.Errorf("create temp file for %q: %w", dst, err)
 	}
-	tmpName := tmp.Name()
 	defer func() {
-		if retErr != nil {
-			_ = os.Remove(tmpName)
+		if cleanupErr := root.Remove(tmpName); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
+			retErr = errors.Join(retErr, cleanupErr)
 		}
 	}()
-
-	if err := copyFile(src, tmpName); err != nil {
-		_ = tmp.Close()
-		return err
-	}
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("close temp file %q: %w", tmpName, err)
 	}
-	if err := os.Chmod(tmpName, 0o755); err != nil {
+	if err := copyFileAt(root, src, tmpName); err != nil {
+		return err
+	}
+	if err := root.Chmod(tmpName, 0o755); err != nil {
 		return fmt.Errorf("chmod %q: %w", tmpName, err)
 	}
-	if err := os.Rename(tmpName, dst); err != nil {
+	if err := root.Rename(tmpName, dst); err != nil {
+		if _, statErr := root.Stat(dst); statErr == nil {
+			return nil
+		}
 		return fmt.Errorf("rename %q to %q: %w", tmpName, dst, err)
 	}
 	return nil
+}
+
+func openCopyRoot(src, dst string) (*os.Root, string, string, error) {
+	root, err := os.OpenRoot(filepath.Dir(src))
+	if err != nil {
+		return nil, "", "", fmt.Errorf("open source directory for copy: %w", err)
+	}
+	srcName, err := filepath.Rel(root.Name(), src)
+	if err != nil {
+		return nil, "", "", errors.Join(fmt.Errorf("resolve copy source: %w", err), root.Close())
+	}
+	dstName, err := filepath.Rel(root.Name(), dst)
+	if err != nil {
+		return nil, "", "", errors.Join(fmt.Errorf("resolve copy destination: %w", err), root.Close())
+	}
+	return root, srcName, dstName, nil
+}
+
+func copyDirAtomic(src, dst string) (retErr error) {
+	root, srcName, dstName, err := openCopyRoot(src, dst)
+	if err != nil {
+		return err
+	}
+	defer func() { retErr = errors.Join(retErr, root.Close()) }()
+	return copyDirAtomicAt(root, srcName, dstName)
+}
+
+func copyDir(src, dst string) (retErr error) {
+	root, srcName, dstName, err := openCopyRoot(src, dst)
+	if err != nil {
+		return err
+	}
+	defer func() { retErr = errors.Join(retErr, root.Close()) }()
+	return copyDirAt(root, srcName, dstName)
+}
+
+func copyFile(src, dst string) (retErr error) {
+	root, srcName, dstName, err := openCopyRoot(src, dst)
+	if err != nil {
+		return err
+	}
+	defer func() { retErr = errors.Join(retErr, root.Close()) }()
+	return copyFileAt(root, srcName, dstName)
+}
+
+func copyFileAtomic(src, dst string) (retErr error) {
+	root, srcName, dstName, err := openCopyRoot(src, dst)
+	if err != nil {
+		return err
+	}
+	defer func() { retErr = errors.Join(retErr, root.Close()) }()
+	return copyFileAtomicAt(root, srcName, dstName)
 }

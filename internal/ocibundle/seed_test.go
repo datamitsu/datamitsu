@@ -317,11 +317,18 @@ func testBinaryConfig(t *testing.T, payloads map[string][]byte) (*config.Config,
 	return cfg, subtrees
 }
 
-// binaryLayer builds the layer for a single-file binary subtree.
+// binaryLayer builds the layer for a single-file binary subtree: the installation directory
+// holding the executable under the app's own name.
 func binaryLayer(t *testing.T, subtree string, payload []byte) []byte {
 	t.Helper()
 	prefix := strings.TrimPrefix(testBuilderRoot, "/")
-	return subtreeLayer(t, subtree, []tarEntry{fileEntry(prefix+"/"+subtree, payload)})
+	return subtreeLayer(t, subtree, []tarEntry{fileEntry(prefix+"/"+subtree+"/"+testBinaryCommandRel(subtree), payload)})
+}
+
+// testBinaryCommandRel is the executable a single-file binary subtree .bin/<app>/<key> holds.
+func testBinaryCommandRel(subtree string) string {
+	parts := strings.Split(subtree, "/")
+	return singleFileCommand(parts[len(parts)-2])
 }
 
 func TestSeed_FullPullPlacesBinaryAndWritesMarker(t *testing.T) {
@@ -345,7 +352,7 @@ func TestSeed_FullPullPlacesBinaryAndWritesMarker(t *testing.T) {
 		t.Fatal("first seed reported no subtree placement")
 	}
 
-	placed := filepath.Join(storeRoot, filepath.FromSlash(subtrees["tool"]))
+	placed := filepath.Join(storeRoot, filepath.FromSlash(subtrees["tool"]), testBinaryCommandRel(subtrees["tool"]))
 	data, err := os.ReadFile(placed)
 	if err != nil {
 		t.Fatalf("seeded binary missing: %v", err)
@@ -422,7 +429,7 @@ func TestSeed_WarmSubtreeSkipsBlobDownload(t *testing.T) {
 	payload := []byte("already here")
 	cfg, subtrees := testBinaryConfig(t, map[string][]byte{"tool": payload})
 
-	placed := filepath.Join(storeRoot, filepath.FromSlash(subtrees["tool"]))
+	placed := filepath.Join(storeRoot, filepath.FromSlash(subtrees["tool"]), testBinaryCommandRel(subtrees["tool"]))
 	if err := os.MkdirAll(filepath.Dir(placed), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -497,6 +504,61 @@ func TestSeed_StaleMarkerRePullsInsteadOfSkipping(t *testing.T) {
 	}
 }
 
+func TestSeedRestoresDeletedExecutable(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		archive bool
+		opts    Options
+	}{
+		{name: "full", archive: false, opts: Options{Needed: nil, NeededRuntimes: nil, RequireRequested: false}},
+		{name: "requested archive member", archive: true, opts: Options{Needed: []string{"tool"}, NeededRuntimes: nil, RequireRequested: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			storeRoot := testStore(t)
+			payload := []byte("binary payload")
+			cfg, subtrees := testBinaryConfig(t, map[string][]byte{"tool": payload})
+			subtree := subtrees["tool"]
+			if tc.archive {
+				host := target.HostTarget()
+				binaries := cfg.Apps["tool"].Binary.Binaries[syslist.OsType(host.OS)][syslist.ArchType(host.Arch)]
+				info := binaries[string(host.Libc)]
+				member := "bin/original-name"
+				info.ContentType = binmanager.BinContentTypeTarGz
+				info.BinaryPath = &member
+				info.Hash = sha256Hex([]byte("archive bytes differ from the installed member"))
+				binaries[string(host.Libc)] = info
+				for path := range expectedSubtrees(cfg, storeRoot, []string{"tool"}, nil) {
+					subtree = path
+				}
+			}
+			src := newFakeSource()
+			desc := src.addLayer(binaryLayer(t, subtree, payload), subtree)
+			digest := src.addManifest(t, []ocispec.Descriptor{desc}, nil)
+			dest := filepath.Join(storeRoot, filepath.FromSlash(subtree))
+			executable := filepath.Join(dest, testBinaryCommandRel(subtree))
+			if _, err := seedFromChanged(t.Context(), cfg, src, "test/bundle", digest, nil, tc.opts); err != nil {
+				t.Fatalf("initial seed: %v", err)
+			}
+			if err := os.Remove(executable); err != nil {
+				t.Fatal(err)
+			}
+			if dir, err := os.Stat(dest); err != nil || !dir.IsDir() {
+				t.Fatalf("hash directory did not survive deletion: %v", err)
+			}
+			before := src.blobCalls.Load()
+			if _, err := seedFromChanged(t.Context(), cfg, src, "test/bundle", digest, nil, tc.opts); err != nil {
+				t.Fatalf("reseed: %v", err)
+			}
+			if got := src.blobCalls.Load(); got != before+1 {
+				t.Fatalf("blob calls after deleting executable = %d, want %d", got, before+1)
+			}
+			if restored, err := os.ReadFile(executable); err != nil || string(restored) != string(payload) {
+				t.Fatalf("restored executable = %q, err = %v", restored, err)
+			}
+		})
+	}
+}
+
 func TestSeed_ReVerificationCatchesSwappedBinary(t *testing.T) {
 	storeRoot := testStore(t)
 	published := []byte("the published binary")
@@ -553,7 +615,7 @@ func TestSeed_EntryOutsideDeclaredSubtreeIsFatal(t *testing.T) {
 	// subtree — the write-allowlist must reject the whole layer.
 	prefix := strings.TrimPrefix(testBuilderRoot, "/")
 	evil := subtreeLayer(t, subtrees["tool"], []tarEntry{
-		fileEntry(prefix+"/"+subtrees["tool"], payload),
+		fileEntry(prefix+"/"+subtrees["tool"]+"/"+testBinaryCommandRel(subtrees["tool"]), payload),
 		fileEntry(prefix+"/.bin/other-tool/deadbeef", []byte("overwrite")),
 	})
 	src := newFakeSource()
@@ -1019,7 +1081,7 @@ func TestSeedFromLayout_EndToEnd(t *testing.T) {
 	if err := SeedFromLayout(context.Background(), cfg, layoutDir, digest, nil, Options{Needed: nil, NeededRuntimes: nil, RequireRequested: false}); err != nil {
 		t.Fatalf("SeedFromLayout: %v", err)
 	}
-	data, err := os.ReadFile(filepath.Join(storeRoot, filepath.FromSlash(subtrees["tool"])))
+	data, err := os.ReadFile(filepath.Join(storeRoot, filepath.FromSlash(subtrees["tool"]), testBinaryCommandRel(subtrees["tool"])))
 	if err != nil {
 		t.Fatalf("seeded binary missing: %v", err)
 	}
@@ -1329,7 +1391,7 @@ func TestSeed_DemandDrivenPullsRuntimeDependencies(t *testing.T) {
 		t.Errorf("blob calls = %d, want 4 (two apps + runtime + one shared Python)", got)
 	}
 	for _, subtree := range append(appSubtrees, runtimeSubtree, pythonSubtree) {
-		if !subtreeReady(storeRoot, subtree) {
+		if !subtreeIndex(nil).subtreeReady(storeRoot, subtree) {
 			t.Errorf("subtree %q is not ready after seed", subtree)
 		}
 	}
@@ -1365,7 +1427,7 @@ func TestSeedRepairsMarkerlessPythonDestination(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dest, pythonReadyName), []byte(`{"schema":1,"executable":"../outside"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if subtreeReady(storeRoot, subtree) {
+	if subtreeIndex(nil).subtreeReady(storeRoot, subtree) {
 		t.Fatal("markerless Python payload was considered ready")
 	}
 	src := newFakeSource()
@@ -1375,7 +1437,7 @@ func TestSeedRepairsMarkerlessPythonDestination(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seedLayer: %v", err)
 	}
-	if !placed || !subtreeReady(storeRoot, subtree) {
+	if !placed || !subtreeIndex(nil).subtreeReady(storeRoot, subtree) {
 		t.Fatal("repaired Python target was not published as ready")
 	}
 	if _, err := os.Stat(filepath.Join(dest, "bin", "python"+filepath.Ext(os.Args[0]))); err != nil {
@@ -1399,7 +1461,7 @@ func TestSeedRepairsMarkerlessAppDestination(t *testing.T) {
 	if _, err := seedLayer(context.Background(), src, job, testBuilderRoot, storeRoot, nil); err != nil {
 		t.Fatalf("seedLayer: %v", err)
 	}
-	if !subtreeReady(storeRoot, subtree) {
+	if !subtreeIndex(nil).subtreeReady(storeRoot, subtree) {
 		t.Fatal("repaired app target is not ready")
 	}
 	if _, err := os.Stat(filepath.Join(dest, "partial")); !os.IsNotExist(err) {
@@ -1463,7 +1525,7 @@ func TestSeedFromLayout_OfflinePythonRuntimeData(t *testing.T) {
 	if err := SeedFromLayout(context.Background(), cfg, layoutDir, digest, nil, Options{Needed: nil, NeededRuntimes: nil, RequireRequested: false}); err != nil {
 		t.Fatalf("offline SeedFromLayout: %v", err)
 	}
-	if !subtreeReady(storeRoot, pythonSubtree) {
+	if !subtreeIndex(nil).subtreeReady(storeRoot, pythonSubtree) {
 		t.Fatal("relocated Python runtime data is not ready")
 	}
 	marker, err := os.ReadFile(filepath.Join(storeRoot, filepath.FromSlash(pythonSubtree), pythonReadyName))
@@ -1488,7 +1550,7 @@ func TestClassifyLayersRejectsDuplicateAndOverlappingTargets(t *testing.T) {
 				layers = append(layers, src.addLayer([]byte("payload"), subtree))
 			}
 			manifest := &ocispec.Manifest{SchemaVersion: 0, MediaType: "", ArtifactType: "", Config: ocispec.Descriptor{MediaType: "", Digest: "", Size: 0, URLs: nil, Annotations: nil, Data: nil, Platform: nil, ArtifactType: ""}, Subject: nil, Annotations: nil, Layers: layers}
-			if _, _, err := classifyLayers(manifest, storeRoot, nil); err == nil {
+			if _, _, err := classifyLayers(manifest, storeRoot, nil, nil); err == nil {
 				t.Fatal("classifyLayers accepted duplicate/overlapping target annotations")
 			}
 			entries, err := os.ReadDir(storeRoot)

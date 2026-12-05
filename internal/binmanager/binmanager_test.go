@@ -2702,12 +2702,19 @@ func TestComputeInstallPath_BinaryApp(t *testing.T) {
 		t.Error("expected non-empty path")
 	}
 
-	expectedPath, err := bm.getBinaryPath("testbin")
+	expectedPath, err := bm.getInstallPath("testbin")
 	if err != nil {
-		t.Fatalf("getBinaryPath() error = %v", err)
+		t.Fatalf("getInstallPath() error = %v", err)
 	}
 	if path != expectedPath {
 		t.Errorf("ComputeInstallPath() = %q, want %q", path, expectedPath)
+	}
+	command, err := bm.getBinaryPath("testbin")
+	if err != nil {
+		t.Fatalf("getBinaryPath() error = %v", err)
+	}
+	if want := singleFileCommandPath(path, "testbin", runtime.GOOS); command != want {
+		t.Errorf("getBinaryPath() = %q, want the app-named executable %q inside the installation", command, want)
 	}
 }
 

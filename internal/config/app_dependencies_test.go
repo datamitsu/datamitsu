@@ -24,6 +24,9 @@ func TestValidateAppDependencies(t *testing.T) {
 		{empty: "", wantErr: "", name: "shell dependent", edges: map[string][]string{"a": {"b"}, "b": nil}, shell: "a"},
 		{empty: "", name: "shell dependency", edges: map[string][]string{"a": {"b"}, "b": nil}, shell: "b", wantErr: `dependency "b" is a shell app and cannot be provisioned`},
 		{shell: "", name: "empty dependency", edges: map[string][]string{"a": {"b"}, "b": nil}, empty: "b", wantErr: `dependency "b" has no installable configuration`},
+		{shell: "", empty: "", name: "Windows filename collision", edges: map[string][]string{"a": {"tool", "tool.exe"}, "tool": nil, "tool.exe": nil}, wantErr: `app "a": dependencies "tool" and "tool.exe" both use "tool.exe"`},
+		{shell: "", empty: "", name: "Windows filename collision in transitive closure", edges: map[string][]string{"a": {"b", "c"}, "b": {"Tool"}, "c": {"tool.EXE"}, "Tool": nil, "tool.EXE": nil}, wantErr: `app "a": dependencies "Tool" and "tool.EXE" both use "tool.exe"`},
+		{shell: "", empty: "", name: "same Windows filename in separate PATH directories", edges: map[string][]string{"a": {"tool"}, "b": {"tool.exe"}, "tool": nil, "tool.exe": nil}, wantErr: ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			apps := binmanager.MapOfApps{}

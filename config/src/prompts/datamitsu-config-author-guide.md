@@ -69,9 +69,11 @@ declarations do not have it, this version does not accept it.
 
 ## Apps, tools and managed configs
 
-- App names match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, are not Windows reserved
-  device names, and do not differ from another app's name only by case.
-- `dependsOn` puts other native binary apps on an app's `PATH`.
+- App names match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`. A trailing dot, a Windows
+  reserved device name, and names that differ only by case are rejected.
+- `dependsOn` puts binary, uv and Go dependencies on an app's `PATH`.
+  App names in the same dependency closure must produce distinct Windows
+  executable filenames after the `.exe` suffix and case folding.
   `${APP_BIN:<alias>}` resolves in `runtimeEnv`, `prepare.args`, and
   `prepare.env` for a direct dependency. A plain dependency uses its app name
   as the alias; `{ app: "compiler", as: "cc" }` binds only `cc`. `PATH` is
@@ -106,6 +108,19 @@ writes the configuration; never ship it to consumers.
 
 Newest first. Each entry names the first version that has it and what a
 configuration should do about it.
+
+- **after v0.6.2** - Names such as `tool` and `tool.exe` cannot be linked in
+  the same dependency `PATH` directory. Rename one app and update references.
+
+- **after v0.6.2** - App keys cannot end with a dot. Windows can strip it when
+  creating a directory. Rename those keys and update their references.
+
+- **after v0.6.2** - Single-file binary apps run under their app names inside
+  a new store directory. Rebuild and re-pin OCI bundles used for offline
+  provisioning before upgrading the core: a full `store seed` or `store import`
+  of a bundle built for the old layout fails with a rebuild message and writes
+  nothing, and automatic pulls download those apps directly. See
+  `datamitsu llms guides/binary-management`.
 
 - **after v0.6.2** - Declare project-local skills and agent profiles under
   `ai`. Run `datamitsu init` to provision them. For sources, targets, and

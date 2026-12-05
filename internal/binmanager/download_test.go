@@ -536,6 +536,24 @@ func TestCopyFileAtomic(t *testing.T) {
 	})
 }
 
+func runMoveDir(t *testing.T, rootDir, src, dst string) error {
+	t.Helper()
+	root, err := os.OpenRoot(rootDir)
+	if err != nil {
+		return err
+	}
+	srcRel, err := filepath.Rel(root.Name(), src)
+	if err != nil {
+		return errors.Join(err, root.Close())
+	}
+	dstRel, err := filepath.Rel(root.Name(), dst)
+	if err != nil {
+		return errors.Join(err, root.Close())
+	}
+	moveErr := moveDir(root, srcRel, dstRel)
+	return errors.Join(moveErr, root.Close())
+}
+
 func TestMoveDir(t *testing.T) {
 	writeDir := func(t *testing.T, dir, marker string) {
 		t.Helper()
@@ -553,7 +571,7 @@ func TestMoveDir(t *testing.T) {
 		writeDir(t, srcDir, "hello")
 
 		dstDir := filepath.Join(tmpDir, "out", "dst")
-		if err := moveDir(srcDir, dstDir); err != nil {
+		if err := runMoveDir(t, tmpDir, srcDir, dstDir); err != nil {
 			t.Fatalf("moveDir() error = %v", err)
 		}
 		content, err := os.ReadFile(filepath.Join(dstDir, "f.txt"))
@@ -575,7 +593,7 @@ func TestMoveDir(t *testing.T) {
 		dstDir := filepath.Join(tmpDir, "dst")
 		writeDir(t, dstDir, "existing")
 
-		if err := moveDir(srcDir, dstDir); err != nil {
+		if err := runMoveDir(t, tmpDir, srcDir, dstDir); err != nil {
 			t.Fatalf("moveDir() error = %v", err)
 		}
 		content, err := os.ReadFile(filepath.Join(dstDir, "f.txt"))
@@ -630,7 +648,7 @@ func TestMoveDir(t *testing.T) {
 				if err := os.WriteFile(filepath.Join(srcDir, "f.txt"), []byte("payload"), 0o644); err != nil {
 					return
 				}
-				_ = moveDir(srcDir, dstDir)
+				_ = runMoveDir(t, tmpDir, srcDir, dstDir)
 			}(i)
 		}
 
