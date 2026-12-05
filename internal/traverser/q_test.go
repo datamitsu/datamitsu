@@ -362,3 +362,27 @@ func writeFakeHg(t *testing.T, script string) {
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
+
+func TestNewBuildsMatcherForSelectedGitRoot(t *testing.T) {
+	root := initRepo(t)
+	target := filepath.Join(root, "packages", "app")
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte("generated\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := New(context.Background(), target)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	if got.rootPath != root || got.cwdPath != target || !got.git.isCompiled || !got.git.IsIgnored("generated", false) {
+		t.Fatalf("New() = root %q, cwd %q, compiled %v, ignored %v", got.rootPath, got.cwdPath, got.git.isCompiled, got.git.IsIgnored("generated", false))
+	}
+}
+
+func TestNewRejectsDirectoryOutsideRepository(t *testing.T) {
+	if _, err := New(context.Background(), t.TempDir()); err == nil || !strings.Contains(err.Error(), "no repository root found") {
+		t.Fatalf("New() error = %v, want no-repository error", err)
+	}
+}
