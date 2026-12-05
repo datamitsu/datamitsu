@@ -65,6 +65,7 @@ pub(crate) fn recorded() -> Vec<(&'static str, crate::contract::Sample)> {
 		pair!("protolint"),
 		pair!("tsc"),
 		pair!("vale"),
+		pair!("swiftlint"),
 		pair!("yamllint"),
 	]
 	.concat()
@@ -106,6 +107,7 @@ fn clean_output_yields_nothing() {
 		("protolint", recording!("protolint", "clean")),
 		("tsc", recording!("tsc", "clean")),
 		("vale", recording!("vale", "clean")),
+		("swiftlint", recording!("swiftlint", "clean")),
 		("yamllint", recording!("yamllint", "clean")),
 	];
 	for (key, r) in &clean {
@@ -632,6 +634,55 @@ fn ktlint_recording_preserves_utf16_positions_and_rule_identity() {
 				severity: Some(severity::ERROR),
 				code: Some("standard:function-naming".to_string()),
 				source: Some("ktlint".to_string()),
+				..RawDiagnostic::default()
+			},
+		],
+	);
+}
+
+#[test]
+fn swiftlint_recording_preserves_utf16_columns_and_file_paths() {
+	assert_findings(
+		"swiftlint",
+		&recording!("swiftlint", "findings"),
+		&[
+			RawDiagnostic {
+				message: "Force casts should be avoided".to_string(),
+				file: Some("/work/swiftlint/First.swift".to_string()),
+				row: Some(1),
+				col: Some(19),
+				severity: Some(severity::ERROR),
+				code: Some("force_cast".to_string()),
+				source: Some("swiftlint".to_string()),
+				..RawDiagnostic::default()
+			},
+			RawDiagnostic {
+				message: "Lines should not have trailing whitespace".to_string(),
+				file: Some("/work/swiftlint/First.swift".to_string()),
+				row: Some(1),
+				col: Some(29),
+				severity: Some(severity::WARNING),
+				code: Some("trailing_whitespace".to_string()),
+				source: Some("swiftlint".to_string()),
+				..RawDiagnostic::default()
+			},
+			RawDiagnostic {
+				message: "Files should have a single trailing newline".to_string(),
+				file: Some("/work/swiftlint/NoFinalNewline.swift".to_string()),
+				row: Some(1),
+				severity: Some(severity::WARNING),
+				code: Some("trailing_newline".to_string()),
+				source: Some("swiftlint".to_string()),
+				..RawDiagnostic::default()
+			},
+			RawDiagnostic {
+				message: "Force casts should be avoided".to_string(),
+				file: Some("/work/swiftlint/Second.swift".to_string()),
+				row: Some(1),
+				col: Some(39),
+				severity: Some(severity::ERROR),
+				code: Some("force_cast".to_string()),
+				source: Some("swiftlint".to_string()),
 				..RawDiagnostic::default()
 			},
 		],
