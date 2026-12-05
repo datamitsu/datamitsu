@@ -459,3 +459,23 @@ func TestReadHgHgrcReportsPermissionError(t *testing.T) {
 		t.Skip("filesystem permits reads despite zero mode")
 	}
 }
+
+// cspell:words hgrc
+func TestEnsureHgAIExcludeSeparatesPartialIgnoreFile(t *testing.T) {
+	root := t.TempDir()
+	hgDir := filepath.Join(root, ".hg")
+	if err := os.Mkdir(hgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ignore := filepath.Join(hgDir, "datamitsu-ai.ignore")
+	if err := os.WriteFile(ignore, []byte("user pattern"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := ensureHgAIExclude(root); err != nil || !changed {
+		t.Fatalf("ensureHgAIExclude() = %v, %v; want true, nil", changed, err)
+	}
+	got, err := os.ReadFile(ignore)
+	if err != nil || !bytes.HasPrefix(got, []byte("user pattern\n")) || !bytes.Contains(got, []byte("syntax: rootglob\n")) {
+		t.Fatalf("ignore file = %q, %v; want user rule, separator, and managed block", got, err)
+	}
+}
