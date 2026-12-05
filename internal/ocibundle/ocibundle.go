@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/datamitsu/datamitsu/internal/binmanager"
 	"github.com/datamitsu/datamitsu/internal/logger"
 	"github.com/datamitsu/datamitsu/internal/prepare"
 
@@ -60,19 +61,35 @@ type pythonReadyRecord struct {
 	Executable string `json:"executable"`
 }
 
-func subtreeReady(storeRoot, subtree string) bool {
-	dest := filepath.Join(storeRoot, filepath.FromSlash(subtree))
+func (index subtreeIndex) subtreeReady(storeRoot, subtree string) bool {
+	if _, legacy := index.legacyOwner(subtree); legacy {
+		// A configured app's target in the single-file layout of an older core is never an
+		// installation of this one, whatever sits on disk there, so neither a seed marker that
+		// recorded it nor `store status` may count it as present.
+		return false
+	}
 	switch {
+	case index[subtree].executable:
+		// A known single-file target is ready only in its exact shape, by the
+		// same rule the tool runner applies, so an entry that appeared beside
+		// the executable makes the target missing for both, and the next seed
+		// replaces the whole directory under its lock.
+		return binmanager.CheckSingleFileInstallation(dest(storeRoot, subtree), index[subtree].relPath) == nil
 	case strings.HasPrefix(subtree, ".prepared/"):
-		return prepare.Ready(dest)
+		return prepare.Ready(dest(storeRoot, subtree))
 	case strings.HasPrefix(subtree, ".apps/"):
-		return appTreeReady(dest)
+		return appTreeReady(dest(storeRoot, subtree))
 	case strings.HasPrefix(subtree, ".runtime-data/"):
-		return pythonTreeReady(subtree, dest)
+		return pythonTreeReady(subtree, dest(storeRoot, subtree))
 	default:
-		_, err := os.Stat(dest)
+		_, err := os.Stat(dest(storeRoot, subtree))
 		return err == nil
 	}
+}
+
+// dest is the absolute store path of a store-relative subtree.
+func dest(storeRoot, subtree string) string {
+	return filepath.Join(storeRoot, filepath.FromSlash(subtree))
 }
 
 func appTreeReady(appRoot string) bool {
@@ -240,13 +257,15 @@ func markerExists(storeRoot, digest string) bool {
 // describes the store. The marker records the subtrees it laid down, so this
 // can be checked rather than assumed: if any of them has since gone — a manual
 // rm, a partially restored cache, a store the core has since laid out
-// differently — the marker is stale and the pull must run again.
+// differently — the marker is stale and the pull must run again. A marker that
+// recorded a configured app's target in the older single-file layout is stale
+// by the same rule: subtreeReady never counts such a target.
 //
 // Bare existence was the previous check, which made `store seed` a silent
 // no-op in precisely the situation that prompts someone to re-run it. Only
 // subtrees this bundle actually recorded are checked, so a partial bundle (a
 // deliberate, supported case) never triggers an endless re-pull.
-func markerSatisfied(storeRoot, digest string) bool {
+func (index subtreeIndex) markerSatisfied(storeRoot, digest string) bool {
 	data, err := os.ReadFile(markerPath(storeRoot, digest))
 	if err != nil {
 		return false
@@ -257,11 +276,7 @@ func markerSatisfied(storeRoot, digest string) bool {
 		return false
 	}
 	for _, subtree := range marker.Subtrees {
-		// subtreeReady, not a bare stat: a recorded prepared state whose
-		// marker was deleted is an incomplete store, exactly like a missing
-		// subtree — re-running the full seed must repair it, and `store
-		// status` must not call the store fully seeded.
-		if !subtreeReady(storeRoot, subtree) {
+		if !index.subtreeReady(storeRoot, subtree) {
 			log.Debug("seed marker is stale: recorded subtree is missing or incomplete",
 				zap.String("digest", digest), zap.String("subtree", subtree))
 			return false
@@ -271,7 +286,7 @@ func markerSatisfied(storeRoot, digest string) bool {
 }
 
 // writeMarker records a completed FULL pull. Demand-driven pulls never write
-// it — their idempotence is the per-subtree stat.
+// it; demand-driven pulls check readiness directly.
 func writeMarker(storeRoot, ref, digest string, subtrees []string) error {
 	data, err := json.MarshalIndent(seedMarker{
 		Ref:      ref,

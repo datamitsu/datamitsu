@@ -26,7 +26,7 @@ func TestDeletedDependencyIsRepaired(t *testing.T) {
 			if err != nil || len(entries) != 1 {
 				t.Fatalf("dependency entries = %v, error = %v", entries, err)
 			}
-			dep := filepath.Join(depDir, entries[0].Name())
+			dep := filepath.Join(depDir, entries[0].Name(), "git")
 			if err := os.Remove(dep); err != nil {
 				t.Fatal(err)
 			}

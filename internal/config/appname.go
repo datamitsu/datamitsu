@@ -52,6 +52,8 @@ func validateAppName(name string) error {
 		return fmt.Errorf("app name %q must not start with a hyphen (it would parse as a command-line flag); %s", name, appNameConstraintReason)
 	case windowsReservedNames[strings.ToLower(windowsNameStem(name))]:
 		return fmt.Errorf("app name %q is a reserved device name on Windows; %s", name, appNameConstraintReason)
+	case strings.HasSuffix(name, "."):
+		return fmt.Errorf("app name %q must not end with a dot (Windows can strip it); %s", name, appNameConstraintReason)
 	case !appNamePattern.MatchString(name):
 		return fmt.Errorf("app name %q must match %s (start with a letter or digit, then letters, digits, dots, underscores or hyphens, at most 64 characters); %s",
 			name, appNamePattern, appNameConstraintReason)

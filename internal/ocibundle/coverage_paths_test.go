@@ -130,7 +130,7 @@ func TestPlaceSubtree_DestinationAlreadyExistsDropsStaged(t *testing.T) {
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := placeSubtree(staged, dest, identity, root); err != nil {
+	if err := placeSubtree(staged, dest, identity, root, nil); err != nil {
 		t.Fatalf("placeSubtree: %v", err)
 	}
 	if _, err := os.Stat(staged); !os.IsNotExist(err) {
@@ -152,7 +152,7 @@ func TestPlaceSubtree_RenamesIntoFreshDest(t *testing.T) {
 		t.Fatal(err)
 	}
 	dest := filepath.Join(root, filepath.FromSlash(identity))
-	if err := placeSubtree(staged, dest, identity, root); err != nil {
+	if err := placeSubtree(staged, dest, identity, root, nil); err != nil {
 		t.Fatalf("placeSubtree: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dest, "f")); err != nil {
@@ -297,11 +297,11 @@ func binaryReVerifyConfig(t *testing.T) *config.Config {
 	}
 }
 
-func TestBuildReVerifyIndex_IndexesBinaryApp(t *testing.T) {
+func TestBuildSubtreeIndex_IndexesBinaryApp(t *testing.T) {
 	storeRoot := testStore(t)
 	cfg := binaryReVerifyConfig(t)
 
-	index := buildReVerifyIndex(cfg, storeRoot)
+	index := buildSubtreeIndex(cfg, storeRoot)
 	if len(index) != 1 {
 		t.Fatalf("index entries = %d, want 1 (the single-file binary)", len(index))
 	}
@@ -312,8 +312,8 @@ func TestBuildReVerifyIndex_IndexesBinaryApp(t *testing.T) {
 		if spec.sha256 != sha256Hex([]byte("tool payload")) {
 			t.Errorf("sha256 = %q, want the published hash", spec.sha256)
 		}
-		if spec.relPath != "" {
-			t.Errorf("relPath = %q, want empty for a single-file binary", spec.relPath)
+		if !spec.executable || !spec.verifyHash || spec.relPath != singleFileCommand("tool") {
+			t.Errorf("unexpected readiness and verification requirements: %+v", spec)
 		}
 	}
 }

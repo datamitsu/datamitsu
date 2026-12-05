@@ -29,8 +29,10 @@ func TestExecDependencyToolCacheUsesCheckoutRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The wrapper records the name it was started under: the real installed executable, not a
+	// mocked report.
 	bodies := map[string]string{
-		"wrapper":      "#!/bin/sh\nprintf 'processed\\n' > \"$1\"\n",
+		"wrapper":      "#!/bin/sh\nprintf 'processed by %s\\n' \"${0##*/}\" > \"$1\"\n",
 		"cache-helper": "#!/bin/sh\nexit 0\n",
 	}
 	apps := make(binmanager.MapOfApps, len(bodies))
@@ -91,14 +93,21 @@ globalThis.getMinVersion = () => "0.0.0";
 	bm := binmanager.New(apps, nil, nil)
 	bm.SetToolCacheRoot(p.Dir)
 	for name, body := range bodies {
-		path, err := bm.ComputeInstallPath(name)
+		install, err := bm.ComputeInstallPath(name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		resolved, _, err := bm.ResolveCommandInfo(name)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+		if filepath.Dir(resolved.Command) != install || filepath.Base(resolved.Command) != name {
+			t.Fatalf("%s command = %q, want the executable named after the app inside %q", name, resolved.Command, install)
+		}
+		if err := os.MkdirAll(install, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(resolved.Command, []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -118,8 +127,8 @@ globalThis.getMinVersion = () => "0.0.0";
 		if res.ExitCode != 0 {
 			t.Fatalf("exec from %s failed: %s", subdir, res.Stderr)
 		}
-		if content, err := os.ReadFile(output); err != nil || string(content) != "processed\n" {
-			t.Fatalf("wrapper did not process its output: %q, %v", content, err)
+		if content, err := os.ReadFile(output); err != nil || string(content) != "processed by wrapper\n" {
+			t.Fatalf("wrapper did not run under its own name: %q, %v", content, err)
 		}
 		currentCache, err := os.Stat(filepath.Join(info.ToolCacheDir, "providers"))
 		if err != nil || !currentCache.IsDir() {

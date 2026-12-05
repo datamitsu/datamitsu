@@ -32,6 +32,45 @@ func TestCalculateConfigHashSpellingStability(t *testing.T) {
 	}
 }
 
+// The single-file layout is versioned: its key never equals the identity older cores published a
+// bare file at, keeps the store-identity shape, and still ignores pin spelling. An extractDir
+// tree keeps its existing identity.
+func TestBinaryLayoutKeyVersionsOnlySingleFileInstallations(t *testing.T) {
+	binaryPath := "bin/app"
+	resolved := makeResolvedTarget("linux", "amd64", target.LibcGlibc)
+	single := BinaryOsArchInfo{Auth: nil, ExtractDir: false, URL: "https://example.com/a", Hash: "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", ContentType: BinContentTypeTarGz, BinaryPath: &binaryPath}
+	singleBare := single
+	singleBare.Hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+	tree := single
+	tree.ExtractDir = true
+
+	key := calculateBinaryLayoutKey(single, resolved)
+	if !isStoreIdentity(key) {
+		t.Fatalf("single-file layout key %q is not 32 lowercase hex characters", key)
+	}
+	if key == calculateConfigHash(single, resolved) {
+		t.Fatal("single-file layout reuses the identity older cores published a bare file at")
+	}
+	if got := calculateBinaryLayoutKey(singleBare, resolved); got != key {
+		t.Fatalf("pin spelling moved the single-file layout key: %s != %s", got, key)
+	}
+	if got, want := calculateBinaryLayoutKey(tree, resolved), calculateConfigHash(tree, resolved); got != want {
+		t.Fatalf("extractDir identity moved: %s, want %s", got, want)
+	}
+}
+
+func isStoreIdentity(s string) bool {
+	if len(s) != 32 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
 // The archive pin folds the same way: an external archive's bundle and
 // runtime-app identities survive the canonical migration in place.
 func TestHashFilesAndArchivesSpellingStability(t *testing.T) {

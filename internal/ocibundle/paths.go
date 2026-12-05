@@ -180,40 +180,37 @@ func runtimeAppKind(app binmanager.App) (kind config.RuntimeKind, runtimeRef str
 	}
 }
 
-// reVerifySpec describes a published-hash re-verification for one subtree:
-// the file (relative to the subtree root; empty = the subtree itself is the
-// file) and its expected SHA-256.
-type reVerifySpec struct {
-	relPath string
-	sha256  string
-	owner   string
+type subtreeIndex map[string]subtreeSpec
+
+type subtreeSpec struct {
+	relPath    string
+	sha256     string
+	owner      string
+	executable bool
+	verifyHash bool
+	// legacyRel is, for a configured single-file binary app, the store target older cores
+	// published it at (a bare file .bin/<app>/<configHash>). It is never an installation of this
+	// core; see legacyOwner.
+	legacyRel string
 }
 
-// buildReVerifyIndex maps subtrees to their published-SHA-256 checks. Only
-// artifacts whose stored bytes equal the verified download are re-verifiable:
-// single-file binaries (contentType "binary", stored verbatim) and JVM jars
-// (stored verbatim as <app>.jar). Archive-typed binaries store the EXTRACTED
-// payload while the published hash covers the archive, so the digest chain is
-// their boundary — same as runtime app directories.
-func buildReVerifyIndex(cfg *config.Config, storeRoot string) map[string]reVerifySpec {
+// buildSubtreeIndex describes known single-file installs and artifacts whose
+// published hash covers the installed bytes. For an extracted executable the
+// published hash covers the archive, so only the OCI digest chain verifies it.
+// A single-file install also records the target the older single-file layout
+// used for the same configuration, so that layout is recognized, not seeded.
+func buildSubtreeIndex(cfg *config.Config, storeRoot string) subtreeIndex {
 	mgrs := newStoreManagers(cfg)
-	index := make(map[string]reVerifySpec)
+	index := make(subtreeIndex)
 
-	names := make([]string, 0, len(cfg.Apps))
-	for name := range cfg.Apps {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-
-	for _, name := range names {
-		app := cfg.Apps[name]
+	for name, app := range cfg.Apps {
 		switch {
 		case app.Binary != nil:
 			info, err := mgrs.bm.ResolvedBinaryInfo(name)
 			if err != nil {
 				continue
 			}
-			if info.ContentType != binmanager.BinContentTypeBinary || info.ExtractDir {
+			if info.ExtractDir {
 				continue
 			}
 			abs, err := mgrs.bm.ComputeInstallPath(name)
@@ -224,7 +221,13 @@ func buildReVerifyIndex(cfg *config.Config, storeRoot string) map[string]reVerif
 			if err != nil {
 				continue
 			}
-			index[rel] = reVerifySpec{relPath: "", sha256: info.Hash, owner: name}
+			spec := subtreeSpec{relPath: singleFileCommand(name), sha256: info.Hash, owner: name, executable: true, verifyHash: info.ContentType == binmanager.BinContentTypeBinary, legacyRel: ""}
+			if legacyAbs, ok, err := mgrs.bm.LegacySingleFileStorePath(name); err == nil && ok {
+				if legacy, err := subtreeRel(storeRoot, legacyAbs); err == nil && legacy != rel {
+					spec.legacyRel = legacy
+				}
+			}
+			index[rel] = spec
 		case app.Jvm != nil:
 			abs, err := mgrs.bm.ComputeInstallPath(name)
 			if err != nil {
@@ -234,7 +237,7 @@ func buildReVerifyIndex(cfg *config.Config, storeRoot string) map[string]reVerif
 			if err != nil {
 				continue
 			}
-			index[rel] = reVerifySpec{relPath: name + ".jar", sha256: app.Jvm.JarHash, owner: name}
+			index[rel] = subtreeSpec{relPath: name + ".jar", sha256: app.Jvm.JarHash, owner: name, executable: false, verifyHash: true, legacyRel: ""}
 		}
 	}
 
@@ -255,7 +258,22 @@ func buildReVerifyIndex(cfg *config.Config, storeRoot string) map[string]reVerif
 		if err != nil {
 			continue
 		}
-		index[rel] = reVerifySpec{relPath: parsermanager.WASMFileName, sha256: p.Hash, owner: "parser " + name}
+		index[rel] = subtreeSpec{relPath: parsermanager.WASMFileName, sha256: p.Hash, owner: "parser " + name, executable: false, verifyHash: true, legacyRel: ""}
 	}
 	return index
+}
+
+// legacyOwner reports the configured single-file binary app that older cores published at
+// subtree, as a bare file named by its configuration hash. Such a target is never an installation
+// of this core: it is never ready, and a bundle layer for it is never placed.
+func (index subtreeIndex) legacyOwner(subtree string) (string, bool) {
+	if subtree == "" {
+		return "", false
+	}
+	for _, spec := range index {
+		if spec.legacyRel == subtree {
+			return spec.owner, true
+		}
+	}
+	return "", false
 }

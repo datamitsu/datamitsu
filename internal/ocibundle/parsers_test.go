@@ -172,7 +172,7 @@ func TestBuildReVerifyIndex_IndexesParser(t *testing.T) {
 		Parsers:        config.MapOfParsers{"core": {OCI: nil, URL: "https://example.invalid/m.wasm", Hash: hash}},
 	}
 
-	index := buildReVerifyIndex(cfg, storeRoot)
+	index := buildSubtreeIndex(cfg, storeRoot)
 	if len(index) != 1 {
 		t.Fatalf("index entries = %d, want 1 (the parser module)", len(index))
 	}

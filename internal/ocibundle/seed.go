@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -170,17 +171,17 @@ func seedFromLayout(ctx context.Context, cfg *config.Config, dir, digest string,
 
 func seedFromChanged(ctx context.Context, cfg *config.Config, src blobSource, refLabel, digest string, signer *config.OCISigner, opts Options) (changed bool, retErr error) {
 	storeRoot := env.GetStorePath()
+	index := buildSubtreeIndex(cfg, storeRoot)
 
-	// Fast no-op without touching the network: demand-driven runs are
-	// satisfied by the same per-subtree stat binmanager performs anyway; full
-	// pulls by the seed marker written after the last layer landed.
+	// Demand-driven pulls check the requested targets; full pulls check the
+	// targets recorded in their seed marker. Neither needs the network when ready.
 	var expected map[string]string
 	if opts.demandDriven() {
 		expected = expectedSubtrees(cfg, storeRoot, opts.Needed, opts.NeededRuntimes)
-		if len(expected) == 0 || allSubtreesPresent(storeRoot, expected) {
+		if len(expected) == 0 || allSubtreesPresent(storeRoot, expected, index) {
 			return false, nil
 		}
-	} else if markerSatisfied(storeRoot, digest) {
+	} else if index.markerSatisfied(storeRoot, digest) {
 		log.Debug("bundle already fully seeded", zap.String("digest", digest))
 		return false, nil
 	}
@@ -196,18 +197,25 @@ func seedFromChanged(ctx context.Context, cfg *config.Config, src blobSource, re
 	if builderRoot == "" || !path.IsAbs(builderRoot) {
 		return false, fmt.Errorf("%w: bundle manifest is missing a valid %s annotation (got %q)", errIntegrity, AnnotationStoreRoot, builderRoot)
 	}
-	jobs, allSubtrees, err := classifyLayers(manifest, storeRoot, expected)
+	jobs, allSubtrees, err := classifyLayers(manifest, storeRoot, expected, index)
 	if err != nil {
 		return false, err
 	}
+	// A full pull is what an offline store is prepared with, and it records a marker that the
+	// whole bundle is in the store. A bundle built for the older single-file layout cannot be
+	// that, so it stops here: before any blob is fetched, anything is placed or a marker written.
+	if !opts.demandDriven() {
+		if err := legacyLayoutError(allSubtrees, index); err != nil {
+			return false, err
+		}
+	}
 	if len(jobs) > 0 {
-		reVerify := buildReVerifyIndex(cfg, storeRoot)
 		group, groupCtx := errgroup.WithContext(ctx)
 		group.SetLimit(env.GetConcurrency())
 		var completed atomic.Int64
 		for _, job := range jobs {
 			group.Go(func() error {
-				placed, err := seedLayer(groupCtx, src, job, builderRoot, storeRoot, reVerify)
+				placed, err := seedLayer(groupCtx, src, job, builderRoot, storeRoot, index)
 				if err != nil {
 					return err
 				}
@@ -223,7 +231,7 @@ func seedFromChanged(ctx context.Context, cfg *config.Config, src blobSource, re
 		changed = completed.Load() > 0
 	}
 	if opts.RequireRequested {
-		if err := verifyRequested(storeRoot, expected, manifest); err != nil {
+		if err := verifyRequested(storeRoot, expected, manifest, index); err != nil {
 			return changed, err
 		}
 	}
@@ -233,6 +241,29 @@ func seedFromChanged(ctx context.Context, cfg *config.Config, src blobSource, re
 		}
 	}
 	return changed, nil
+}
+
+// legacyLayoutError refuses a full pull of a bundle that carries a configured single-file binary
+// app in the store layout older cores used: a bare file at .bin/<app>/<configHash>. This core
+// never installs that target. Placing it would put content in the store that no readiness or
+// published-hash check of this core covers; skipping it would write a marker claiming the bundle
+// is seeded while the app still needs the network. The error names every such layer and the way
+// out. It is errIncomplete, not an integrity violation: the bundle is genuine, only built for an
+// older core.
+func legacyLayoutError(subtrees []string, index subtreeIndex) error {
+	details := make([]string, 0)
+	for _, subtree := range subtrees {
+		if owner, legacy := index.legacyOwner(subtree); legacy {
+			details = append(details, fmt.Sprintf("%s: %s", owner, subtree))
+		}
+	}
+	if len(details) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%w: the bundle was built for the single-file binary store layout of an older datamitsu core, which this core never installs:\n  %s\n"+
+		"nothing was downloaded or written; rebuild the bundle with this datamitsu version and re-pin oci.digest "+
+		"(or the digest of the rebuilt layout you import). See `datamitsu llms guides/oci-bundles`",
+		errIncomplete, strings.Join(details, "\n  "))
 }
 
 // resolvePlatformManifest fetches the pinned manifest; when it is an index,
@@ -285,7 +316,7 @@ type layerJob struct {
 // annotated layer with a malformed subtree or an unknown media type is fatal;
 // covered/unneeded subtrees are skipped. Returns the download queue and the
 // full list of annotated subtrees (for the seed marker).
-func classifyLayers(manifest *ocispec.Manifest, storeRoot string, expected map[string]string) ([]layerJob, []string, error) {
+func classifyLayers(manifest *ocispec.Manifest, storeRoot string, expected map[string]string, index subtreeIndex) ([]layerJob, []string, error) {
 	seen := make(map[string]struct{}, len(manifest.Layers))
 	var jobs []layerJob
 	var allSubtrees []string
@@ -311,10 +342,17 @@ func classifyLayers(manifest *ocispec.Manifest, storeRoot string, expected map[s
 
 		if expected != nil {
 			if _, needed := expected[subtree]; !needed {
+				// A configured app's layer in the older single-file layout is never needed:
+				// expected names the current target only, so a demand-driven pull leaves the
+				// app to its current layer or to the network.
+				if owner, legacy := index.legacyOwner(subtree); legacy {
+					log.Debug("ignoring bundle layer in the single-file layout of an older core",
+						zap.String("app", owner), zap.String("subtree", subtree))
+				}
 				continue
 			}
 		}
-		if subtreeReady(storeRoot, subtree) {
+		if index.subtreeReady(storeRoot, subtree) {
 			log.Debug("subtree already in store, skipping layer", zap.String("subtree", subtree))
 			continue
 		}
@@ -332,7 +370,19 @@ func classifyLayers(manifest *ocispec.Manifest, storeRoot string, expected map[s
 	return jobs, allSubtrees, nil
 }
 
-func seedLayer(ctx context.Context, src blobSource, job layerJob, builderRoot, storeRoot string, reVerify map[string]reVerifySpec) (bool, error) {
+// singleFileCommand is the file a single-file binary app's installation directory holds: the
+// app's own name, with .exe on Windows. Bundles are per platform, so the host decides.
+func singleFileCommand(app string) string {
+	return binmanager.BinaryCommandFileName(app, runtime.GOOS)
+}
+
+func seedLayer(ctx context.Context, src blobSource, job layerJob, builderRoot, storeRoot string, index subtreeIndex) (bool, error) {
+	// A configured app's target in the older single-file layout is never placed, whatever
+	// queued it; seedFromChanged already refuses a full pull carrying one.
+	if _, legacy := index.legacyOwner(job.subtree); legacy {
+		return false, legacyLayoutError([]string{job.subtree}, index)
+	}
+
 	// A parser module the consumer's config does not declare has no hash to be
 	// checked against, and a full seed (`store seed <ref>@<digest>` with no
 	// --apps) queues every annotated layer the bundle carries. Placing it would
@@ -344,7 +394,7 @@ func seedLayer(ctx context.Context, src blobSource, job layerJob, builderRoot, s
 	// the modules of several config variants, and "a partial bundle is a valid
 	// partial seed" is a deliberate property of this seeder. Skipping costs the
 	// consumer nothing — it cannot load a module its config does not declare.
-	if _, ok := reVerify[job.subtree]; !ok && strings.HasPrefix(job.subtree, parsersSubtreeRoot) {
+	if _, ok := index[job.subtree]; !ok && strings.HasPrefix(job.subtree, parsersSubtreeRoot) {
 		log.Warn("skipping bundle parser layer that the config does not declare (nothing could verify it)",
 			zap.String("subtree", job.subtree),
 			zap.String("digest", job.desc.Digest.String()))
@@ -365,7 +415,7 @@ func seedLayer(ctx context.Context, src blobSource, job layerJob, builderRoot, s
 	}
 	defer release()
 
-	if subtreeReady(storeRoot, job.subtree) {
+	if index.subtreeReady(storeRoot, job.subtree) {
 		return false, nil // another process seeded it while we waited for the lock
 	}
 
@@ -398,31 +448,48 @@ func seedLayer(ctx context.Context, src blobSource, job layerJob, builderRoot, s
 	if strings.HasPrefix(job.subtree, preparedSubtreeRoot) && !prepare.Ready(staged) {
 		return false, fmt.Errorf("%w: staged prepared target %q is not ready", errIntegrity, job.subtree)
 	}
-	if spec, ok := reVerify[job.subtree]; ok {
-		file := staged
-		if spec.relPath != "" {
-			file = filepath.Join(staged, filepath.FromSlash(spec.relPath))
+	if spec, ok := index[job.subtree]; ok {
+		file := filepath.Join(staged, filepath.FromSlash(spec.relPath))
+		if spec.executable {
+			// A configured single-file binary target is exactly one regular
+			// app-named file: the shape the installed readiness rule requires.
+			// The layer digest covers whatever else the directory carries, but
+			// nothing in the config does, so an extra entry is refused before any
+			// hash check could make the layer look trusted. The executable bit is
+			// set only after verification, below.
+			if _, err := binmanager.SingleFileInstallationShape(staged, spec.relPath); err != nil {
+				return false, fmt.Errorf("%w: seeded content for %q must hold only the regular executable %q: %w", errIntegrity, spec.owner, spec.relPath, err)
+			}
+		} else if info, err := os.Lstat(file); err != nil || !info.Mode().IsRegular() {
+			return false, fmt.Errorf("%w: seeded content for %q does not contain regular file %q", errIntegrity, spec.owner, spec.relPath)
 		}
-		if err := binmanager.VerifyFileHashPublic(file, spec.sha256); err != nil {
-			return false, fmt.Errorf("%w: seeded content for %q does not match the published SHA-256 from the config: %w", errIntegrity, spec.owner, err)
+		if spec.verifyHash {
+			if err := binmanager.VerifyFileHashPublic(file, spec.sha256); err != nil {
+				return false, fmt.Errorf("%w: seeded content for %q does not match the published SHA-256 from the config: %w", errIntegrity, spec.owner, err)
+			}
+			log.Debug("re-verified seeded artifact against published hash",
+				zap.String("subtree", job.subtree), zap.String("owner", spec.owner))
 		}
-		log.Debug("re-verified seeded artifact against published hash",
-			zap.String("subtree", job.subtree), zap.String("owner", spec.owner))
+		if spec.executable {
+			if err := os.Chmod(file, 0o755); err != nil {
+				return false, fmt.Errorf("make seeded %q executable: %w", spec.owner, err)
+			}
+		}
 	}
 	dest := filepath.Join(storeRoot, filepath.FromSlash(job.subtree))
-	if err := placeSubtree(staged, dest, job.subtree, storeRoot); err != nil {
+	if err := placeSubtree(staged, dest, job.subtree, storeRoot, index); err != nil {
 		return false, fmt.Errorf("place subtree %q: %w", job.subtree, err)
 	}
 	log.Info("seeded store subtree from oci bundle", zap.String("subtree", job.subtree))
 	return true, nil
 }
 
-func placeSubtree(staged, dest, subtree, storeRoot string) error {
+func placeSubtree(staged, dest, subtree, storeRoot string, index subtreeIndex) error {
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return fmt.Errorf("create destination parent: %w", err)
 	}
 	if _, err := os.Lstat(dest); err == nil {
-		if subtreeReady(storeRoot, subtree) {
+		if index.subtreeReady(storeRoot, subtree) {
 			return removeStaged(staged)
 		}
 		if err := os.RemoveAll(dest); err != nil {
@@ -432,7 +499,7 @@ func placeSubtree(staged, dest, subtree, storeRoot string) error {
 		return fmt.Errorf("inspect destination: %w", err)
 	}
 	if err := os.Rename(staged, dest); err != nil {
-		if subtreeReady(storeRoot, subtree) {
+		if index.subtreeReady(storeRoot, subtree) {
 			return removeStaged(staged)
 		}
 		return fmt.Errorf("rename staged subtree: %w", err)
@@ -460,14 +527,16 @@ func removeStaged(staged string) error {
 // between the two causes visible: absent from the bundle, or present under
 // another identity. It only ever sharpens the message — a layer whose hash
 // disagrees is never accepted, since an app name identifies the tool, not the
-// configured build of it.
-func verifyRequested(storeRoot string, expected map[string]string, manifest *ocispec.Manifest) error {
+// configured build of it. A layer at the exact target the older single-file
+// layout used for the same configuration is named as such, with the rebuild
+// it needs.
+func verifyRequested(storeRoot string, expected map[string]string, manifest *ocispec.Manifest, index subtreeIndex) error {
 	missing := make([]string, 0)
 	for subtree, owner := range expected {
 		if strings.HasPrefix(owner, parserOwnerPrefix) {
 			continue
 		}
-		if !subtreeReady(storeRoot, subtree) {
+		if !index.subtreeReady(storeRoot, subtree) {
 			missing = append(missing, subtree)
 		}
 	}
@@ -477,8 +546,15 @@ func verifyRequested(storeRoot string, expected map[string]string, manifest *oci
 	sort.Strings(missing)
 
 	carried := bundleSubtreesByApp(manifest)
+	legacyCarried := legacySubtreesByOwner(manifest, index)
 	details := make([]string, 0, len(missing))
 	for _, subtree := range missing {
+		if legacy, ok := legacyCarried[expected[subtree]]; ok && strings.HasPrefix(subtree, ".bin/") {
+			details = append(details, fmt.Sprintf(
+				"%s: expected %s, but the bundle carries %s, the single-file layout of an older datamitsu core, which this core never installs — rebuild the bundle with this core and re-pin it",
+				expected[subtree], subtree, legacy))
+			continue
+		}
 		// The bundle annotates a layer with the same name this path segment
 		// carries, so the expected path yields the key to look up. Prepared
 		// states compare only against prepared layers of the same app —
@@ -497,6 +573,22 @@ func verifyRequested(storeRoot string, expected map[string]string, manifest *oci
 			"%s: expected %s, which the bundle does not carry", expected[subtree], subtree))
 	}
 	return fmt.Errorf("%w:\n  %s", errIncomplete, strings.Join(details, "\n  "))
+}
+
+// legacySubtreesByOwner indexes the bundle's layers that sit at a configured single-file app's
+// target in the older layout, by app, for diagnostics only.
+func legacySubtreesByOwner(manifest *ocispec.Manifest, index subtreeIndex) map[string]string {
+	byOwner := make(map[string]string)
+	for _, desc := range manifest.Layers {
+		subtree, ok := desc.Annotations[AnnotationSubtree]
+		if !ok {
+			continue
+		}
+		if owner, legacy := index.legacyOwner(subtree); legacy {
+			byOwner[owner] = subtree
+		}
+	}
+	return byOwner
 }
 
 // sameRootSubtrees filters a bundle's subtree list down to those sharing the
@@ -535,9 +627,9 @@ func bundleSubtreesByApp(manifest *ocispec.Manifest) map[string][]string {
 	return byApp
 }
 
-func allSubtreesPresent(storeRoot string, expected map[string]string) bool {
+func allSubtreesPresent(storeRoot string, expected map[string]string, index subtreeIndex) bool {
 	for subtree := range expected {
-		if !subtreeReady(storeRoot, subtree) {
+		if !index.subtreeReady(storeRoot, subtree) {
 			return false
 		}
 	}

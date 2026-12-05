@@ -117,7 +117,7 @@ func TestPlaceSubtreeDestinationConflictPreservesPayloadAndStaging(t *testing.T)
 	if err := os.WriteFile(filepath.Join(staged, "payload"), []byte("staged"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := placeSubtree(staged, dest, subtree, root); err != nil {
+	if err := placeSubtree(staged, dest, subtree, root, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dest, "payload"))

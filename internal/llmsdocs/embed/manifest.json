@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "e130d250b99fa7338c9a47a731daf906",
+  "pageSetHash": "3b74d875fb7ad8fd323f02009f3a766c",
   "pages": [
     {
       "slug": "about",
@@ -87,8 +87,8 @@
       "url": "https://datamitsu.com/docs/getting-started/core-concepts.md",
       "title": "Core Concepts",
       "description": "Understanding the key concepts behind datamitsu",
-      "bytes": 9154,
-      "contentHash": "3470f52d6f54f270258619925c5e8032"
+      "bytes": 9212,
+      "contentHash": "690eb88df2ddd813ba684928bc98633c"
     },
     {
       "slug": "getting-started/installation/docker",
@@ -271,8 +271,8 @@
       "url": "https://datamitsu.com/docs/guides/binary-management.md",
       "title": "Binary Management",
       "description": "How datamitsu downloads, verifies, and stores binary apps",
-      "bytes": 11276,
-      "contentHash": "c6df1c7b3ef02dec798038bbdbfe57c4"
+      "bytes": 14669,
+      "contentHash": "ab0d4f4edf4c252e318115e5079dba8c"
     },
     {
       "slug": "guides/config-inspector",
@@ -316,8 +316,8 @@
       "url": "https://datamitsu.com/docs/guides/oci-bundles.md",
       "title": "OCI Bundles",
       "description": "An OCI bundle packages the datamitsu tool store as a standard OCI image: one layer per store subtree (a binary, a runtime, a runtime-managed app, or a WASM output-parser module), annotated so datamitsu can pull exactly the pieces it needs — **without docker or podman**. The bundle is a cache accelerator and an airgap seed, not a replacement for resolution: whatever is in the bundle is taken from it, whatever is not gets downloaded the usual way.",
-      "bytes": 14397,
-      "contentHash": "51d8c672ac71962a0aa25180931150ba"
+      "bytes": 17826,
+      "contentHash": "4289800b75164f8024fd30bae4d94d3d"
     },
     {
       "slug": "guides/reports",
@@ -343,8 +343,8 @@
       "url": "https://datamitsu.com/docs/guides/source-mode.md",
       "title": "Source Mode",
       "description": "Put a project's declared toolchain on PATH for the current shell, so every tool runs at the version the repository pins — with lazy downloads and invisible branch switching",
-      "bytes": 17101,
-      "contentHash": "fcc844f961ba6a335c1c4738b0c0406f"
+      "bytes": 17033,
+      "contentHash": "f27f35bb49630f817d134d8569724e42"
     },
     {
       "slug": "guides/supply-chain-security",
@@ -370,8 +370,8 @@
       "url": "https://datamitsu.com/docs/guides/using-wrappers.md",
       "title": "Using Wrapper Packages",
       "description": "How to install and use datamitsu wrapper packages in your projects",
-      "bytes": 14866,
-      "contentHash": "b89f75d01a5826eab995e0a8f49cfb38"
+      "bytes": 22628,
+      "contentHash": "cf1c650cf626890294e7703e360b4553"
     },
     {
       "slug": "how-to/add-new-tool",
@@ -478,8 +478,8 @@
       "url": "https://datamitsu.com/docs/reference/configuration-api.md",
       "title": "Configuration API",
       "description": "Complete reference for the datamitsu configuration API",
-      "bytes": 97967,
-      "contentHash": "4255bc255f90734570dae47ff69a5702"
+      "bytes": 98203,
+      "contentHash": "a095505e035d05a54c4cd20b1fd206ef"
     },
     {
       "slug": "reference/ignore-rules",

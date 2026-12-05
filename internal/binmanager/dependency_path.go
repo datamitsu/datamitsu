@@ -23,34 +23,31 @@ type dependencyLink struct {
 	target string
 }
 
-// dependencyLinks lists the single-executable apps in appName's dependsOn
-// closure as PATH entries.
-//
-// The store names a binary by its config hash, so without this directory a tool that looks a
-// helper up by name (a linter running `shellcheck`) cannot find it at all.
-//
-// The whole closure, not only direct dependencies: a dependency invoked by name through this
-// directory runs straight from the store, not through datamitsu, so it never gets a PATH
-// directory of its own and would miss its own helpers. Native binary apps qualify, the same
-// targets `${APP_BIN:…}` accepts, and so do uv and go apps: both have one
-// executable entry point (a venv script with an absolute shebang, a built
-// binary), which a PATH entry can carry. Node, bun and jvm apps need a
-// launcher that does not exist yet, and a shell app already resolves through
-// the inherited PATH.
-func (bm *BinManager) dependencyLinks(appName string, resolve func(string) (string, error)) ([]dependencyLink, error) {
-	closure, err := AppDependencyClosure(bm.mapOfApps, []string{appName})
+// DependencyPathApps returns the apps that share the root's PATH directory,
+// including transitive helpers that run without a PATH directory of their own.
+func DependencyPathApps(apps MapOfApps, root string) ([]string, error) {
+	closure, err := AppDependencyClosure(apps, []string{root})
 	if err != nil {
 		return nil, err
 	}
-	var links []dependencyLink
-	for _, dep := range slices.Sorted(slices.Values(closure)) {
-		if dep == appName {
-			continue
+	members := closure[:0]
+	for _, name := range closure {
+		app := apps[name]
+		if name != root && (app.Binary != nil || app.Uv != nil || app.Go != nil) {
+			members = append(members, name)
 		}
-		app := bm.mapOfApps[dep]
-		if app.Binary == nil && app.Uv == nil && app.Go == nil {
-			continue
-		}
+	}
+	slices.Sort(members)
+	return members, nil
+}
+
+func (bm *BinManager) dependencyLinks(appName string, resolve func(string) (string, error)) ([]dependencyLink, error) {
+	members, err := DependencyPathApps(bm.mapOfApps, appName)
+	if err != nil || len(members) == 0 {
+		return nil, err
+	}
+	links := make([]dependencyLink, 0, len(members))
+	for _, dep := range members {
 		path, err := resolve(dep)
 		if err != nil {
 			return nil, fmt.Errorf("dependency %q: %w", dep, err)
@@ -68,10 +65,7 @@ func (bm *BinManager) dependencyLinks(appName string, resolve func(string) (stri
 // commandName is the file name under which a dependency is found on PATH. Windows resolves a bare
 // command through PATHEXT, so the entry carries .exe, like the store file it links to.
 func commandName(app string) string {
-	if runtime.GOOS == "windows" && !strings.EqualFold(filepath.Ext(app), ".exe") {
-		return app + ".exe"
-	}
-	return app
+	return BinaryCommandFileName(app, runtime.GOOS)
 }
 
 // linkDependency creates one PATH entry. Windows creates symlinks only under Developer Mode or with

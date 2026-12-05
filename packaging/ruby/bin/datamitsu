@@ -34,9 +34,12 @@ unless File.exist?(cmd)
         "Please reinstall the gem: gem install datamitsu"
 end
 
-# Pass --binary-command datamitsu unless already present
+# The arguments after "--" belong to the tool that datamitsu runs.
 args = ARGV.dup
-unless args.include?("--binary-command")
+separator = args.index("--")
+own_args = separator ? args[0...separator] : args
+has_binary_command = own_args.any? { |arg| arg == "--binary-command" || arg.start_with?("--binary-command=") }
+unless has_binary_command
   args.unshift("--binary-command", "datamitsu")
 end
 

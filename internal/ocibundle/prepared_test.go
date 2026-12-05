@@ -39,7 +39,7 @@ func TestSubtreeReadyPlainRootsNeedOnlyExist(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if !subtreeReady(storeRoot, ".bin/tool/abc123") {
+	if !subtreeIndex(nil).subtreeReady(storeRoot, ".bin/tool/abc123") {
 		t.Fatal("a plain content-addressed subtree must count as ready by stat alone")
 	}
 }
@@ -51,13 +51,13 @@ func TestSubtreeReadyPreparedNeedsMarker(t *testing.T) {
 		t.Fatal(err)
 	}
 	subtree := ".prepared/tool/abc123"
-	if subtreeReady(storeRoot, subtree) {
+	if subtreeIndex(nil).subtreeReady(storeRoot, subtree) {
 		t.Fatal("a prepared state without its marker must not count as ready")
 	}
 	if err := os.WriteFile(filepath.Join(filepath.Dir(state), prepare.MarkerName), []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if !subtreeReady(storeRoot, subtree) {
+	if !subtreeIndex(nil).subtreeReady(storeRoot, subtree) {
 		t.Fatal("a prepared state with its marker must count as ready")
 	}
 }
@@ -70,13 +70,13 @@ func TestAllSubtreesPresentMarkerlessStateForcesSeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	expected := map[string]string{".prepared/tool/abc123": "prepared tool"}
-	if allSubtreesPresent(storeRoot, expected) {
+	if allSubtreesPresent(storeRoot, expected, nil) {
 		t.Fatal("allSubtreesPresent accepted a markerless prepared state")
 	}
 	if err := os.WriteFile(filepath.Join(storeRoot, ".prepared", "tool", "abc123", prepare.MarkerName), []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if !allSubtreesPresent(storeRoot, expected) {
+	if !allSubtreesPresent(storeRoot, expected, nil) {
 		t.Fatal("allSubtreesPresent rejected a marked prepared state")
 	}
 }
@@ -105,7 +105,7 @@ func TestPlaceSubtreeReplacesMarkerlessPreparedState(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := placeSubtree(staged, dest, ".prepared/tool/abc123", storeRoot); err != nil {
+	if err := placeSubtree(staged, dest, ".prepared/tool/abc123", storeRoot, nil); err != nil {
 		t.Fatalf("placeSubtree: %v", err)
 	}
 	if !prepare.Ready(dest) {
@@ -137,7 +137,7 @@ func TestPlaceSubtreeKeepsExistingCompleteState(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(staged, "kept.txt"), []byte("staged"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := placeSubtree(staged, dest, ".bin/tool/abc123", storeRoot); err != nil {
+	if err := placeSubtree(staged, dest, ".bin/tool/abc123", storeRoot, nil); err != nil {
 		t.Fatalf("placeSubtree: %v", err)
 	}
 	data, err := os.ReadFile(filepath.Join(dest, "kept.txt"))
@@ -202,7 +202,7 @@ func TestVerifyRequestedSameRootComparison(t *testing.T) {
 		{subtree: ".bin/tool/999888", app: "tool"},
 		{subtree: ".prepared/tool/otherkey", app: "tool"},
 	})
-	err := verifyRequested(storeRoot, expected, manifest)
+	err := verifyRequested(storeRoot, expected, manifest, nil)
 	if err == nil {
 		t.Fatal("verifyRequested accepted missing subtrees")
 	}
@@ -324,7 +324,7 @@ func TestSeed_FullPullRepairsMarkerDeletion(t *testing.T) {
 	if !prepare.Ready(state) {
 		t.Fatal("first full pull did not leave a ready prepared state")
 	}
-	if !markerSatisfied(storeRoot, digest) {
+	if !subtreeIndex(nil).markerSatisfied(storeRoot, digest) {
 		t.Fatal("bundle marker not satisfied right after the full pull")
 	}
 
@@ -332,7 +332,7 @@ func TestSeed_FullPullRepairsMarkerDeletion(t *testing.T) {
 	if err := os.Remove(filepath.Join(state, prepare.MarkerName)); err != nil {
 		t.Fatal(err)
 	}
-	if markerSatisfied(storeRoot, digest) {
+	if subtreeIndex(nil).markerSatisfied(storeRoot, digest) {
 		t.Fatal("markerSatisfied accepted a store whose recorded prepared state lost its marker")
 	}
 
