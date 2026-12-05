@@ -37,6 +37,7 @@ import (
 	"github.com/datamitsu/datamitsu/internal/report"
 	"github.com/datamitsu/datamitsu/internal/report/render"
 	"github.com/datamitsu/datamitsu/internal/report/render/patch"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/runtimeconfig"
 	"github.com/datamitsu/datamitsu/internal/runtimemanager"
 	"github.com/datamitsu/datamitsu/internal/term"
@@ -119,6 +120,7 @@ type toolEnsurer interface {
 type sharedContext struct {
 	cfg             *config.Config
 	rootPath        string
+	repoContext     repository.Context
 	cwdPath         string
 	selection       tooling.Selection
 	opts            Options
@@ -208,6 +210,7 @@ func initSharedContext(
 ) (*sharedContext, error) {
 	ctx := context.Background()
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		cfg:                  nil,
 		rootPath:             "",
 		cwdPath:              "",
@@ -305,23 +308,20 @@ func initSharedContext(
 		return nil, fmt.Errorf("failed to get cwd: %w", err)
 	}
 
-	// Get root path.
-	//
-	// facts.GetGitRoot, not traverser.GetGitRoot: both answer the same question
-	// — the topmost repository in a submodule hierarchy — but facts memoizes the
-	// answer per cwd for the process and resolves it from the filesystem,
-	// forking git only for layouts its walk refuses to decide. traverser's
-	// resolver always forks, two processes per hierarchy level, and the config
-	// load a few lines below has already computed the identical value.
-	//
-	// It reads os.Getwd() itself rather than taking a cwd; sc.cwdPath came from
-	// the same call above and nothing changes directory in between.
-	rootSpan := trace.Start(trace.CatCLI, "runner.gitRoot")
-	sc.rootPath, err = facts.GetGitRoot(ctx)
-	rootSpan.EndWith(trace.A("root", sc.rootPath))
+	rootSpan := trace.Start(trace.CatCLI, "runner.repoRoot")
+	repoContext, err := facts.GetRepoContextAt(ctx, sc.cwdPath)
+	rootSpan.EndWith(trace.A("root", repoContext.Root), trace.A("kind", repoContext.Kind))
 	if err != nil {
-		return nil, fmt.Errorf("failed to get git root: %w", err)
+		if errors.Is(err, repository.ErrGitRootResolution) {
+			return nil, fmt.Errorf("failed to get git root: %w", err)
+		}
+		return nil, fmt.Errorf("failed to determine repository root: %w", err)
 	}
+	if repoContext.Root == "" {
+		return nil, errors.New("failed to get git root or repository root: no repository found")
+	}
+	sc.repoContext = repoContext
+	sc.rootPath = repoContext.Root
 	if err := refuseNarrowedReports(opts, tooling.NewSelection(sc.rootPath, sc.cwdPath, args, fileScoped), fileScoped, sc.selectedTools); err != nil {
 		return nil, err
 	}
@@ -1975,6 +1975,7 @@ func runSequential(
 			elapsedMs := time.Since(started).Milliseconds()
 			if len(operations) > 1 {
 				(&sharedContext{
+					repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 					cfg:                  nil,
 					rootPath:             "",
 					cwdPath:              "",
@@ -2019,6 +2020,7 @@ func runSequential(
 			}
 			omitReports(opts.Reports, err)
 			(&sharedContext{
+				repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 				cfg:                  nil,
 				rootPath:             "",
 				cwdPath:              "",

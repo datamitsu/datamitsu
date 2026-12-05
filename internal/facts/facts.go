@@ -5,6 +5,7 @@ package facts
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,8 +19,8 @@ import (
 	"github.com/datamitsu/datamitsu/internal/gitenv"
 	"github.com/datamitsu/datamitsu/internal/ldflags"
 	"github.com/datamitsu/datamitsu/internal/managedconfig"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/target"
-	"github.com/datamitsu/datamitsu/internal/traverser"
 
 	"golang.org/x/sync/errgroup"
 )
@@ -110,35 +111,28 @@ func CollectWithOptions(ctx context.Context, binaryCommandOverride string, opts 
 		return nil, "", fmt.Errorf("determine working directory: %w", err)
 	}
 
-	// Try to get git root (non-fatal if not in git repo)
-	gitRoot, err := GetGitRoot(ctx)
-	if err == nil {
-		facts.IsInGitRepo = true
-
-		// Check if we're in a monorepo (CWD is different from git root).
-		// Both sides are resolved first: git reports the real path, while Getwd
-		// reports the path as entered, so under a symlinked directory (on macOS
-		// /tmp and /var are symlinks into /private) the two spellings of the same
-		// directory differ and every repository there would look like a monorepo.
+	repoContext, err := GetRepoContextAt(ctx, cwd)
+	if err != nil {
+		if !opts.TolerateGitFailure {
+			if errors.Is(err, repository.ErrGitRootResolution) {
+				return nil, "", fmt.Errorf("failed to determine git root (a .git directory exists but git command failed): %w", err)
+			}
+			return nil, "", fmt.Errorf("failed to determine repository root: %w", err)
+		}
+		repoContext = repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""}
+	}
+	gitRoot := repoContext.GitRoot
+	facts.IsInGitRepo = repoContext.Kind == repository.KindGit || repoContext.GitWorktreeRoot != ""
+	if facts.IsInGitRepo && gitRoot != "" {
 		relPath, err := filepath.Rel(resolveSymlinks(gitRoot), resolveSymlinks(cwd))
 		if err == nil && relPath != "." && relPath != "" {
 			facts.IsMonorepo = true
 		}
-	} else {
-		// If a .git directory exists but git command failed (broken install,
-		// permissions), surface the error rather than silently falling back
-		// to CWD with a wrong cache key — unless the caller opted into the
-		// degraded mode (the cmd layer warns about the skipped project config).
-		if !opts.TolerateGitFailure && traverser.HasGitDir(cwd) {
-			return nil, "", fmt.Errorf("failed to determine git root (a .git directory exists but git command failed): %w", err)
-		}
-		facts.IsInGitRepo = false
-		gitRoot = ""
 	}
 
 	// Set binary command (override, env, the launcher marker init wrote, or
 	// the executable itself)
-	facts.BinaryCommand, facts.BinaryPath = ResolveBinaryCommand(binaryCommandOverride, gitRoot)
+	facts.BinaryCommand, facts.BinaryPath = ResolveBinaryCommand(binaryCommandOverride, repoContext.Root)
 
 	// Collect all environment variables
 	facts.Env = collectAllEnv()
@@ -197,12 +191,8 @@ func ResolveBinaryCommandForInit(override string) (command, binaryPath string) {
 	return binaryPath, binaryPath
 }
 
-// ResolveBinaryCommand returns the command that should invoke this binary and
-// the absolute path of the running executable: the --binary-command flag
-// (wrappers inject it), then DATAMITSU_BINARY_COMMAND, then the launcher
-// marker init wrote to <gitRoot>/.datamitsu/launcher.json, then the
-// executable path itself.
-func ResolveBinaryCommand(override, gitRoot string) (command, binaryPath string) {
+// ResolveBinaryCommand selects the launcher command from the overrides and the selected project root.
+func ResolveBinaryCommand(override, repoRoot string) (command, binaryPath string) {
 	ex, err := os.Executable()
 	if err != nil {
 		return override, ""
@@ -214,8 +204,8 @@ func ResolveBinaryCommand(override, gitRoot string) (command, binaryPath string)
 	if envOverride := env.GetBinaryCommandOverride(); envOverride != "" {
 		return envOverride, binaryPath
 	}
-	if gitRoot != "" {
-		if marker, ok := managedconfig.ReadLauncherMarker(gitRoot); ok {
+	if repoRoot != "" {
+		if marker, ok := managedconfig.ReadLauncherMarker(repoRoot); ok {
 			return marker.Command, binaryPath
 		}
 	}
@@ -232,6 +222,66 @@ func resolveSymlinks(path string) string {
 		return path
 	}
 	return resolved
+}
+
+type repoContextEntry struct {
+	once  sync.Once
+	value repository.Context
+	err   error
+}
+
+var (
+	repoContextMu    sync.RWMutex
+	repoContextCache = map[string]*repoContextEntry{}
+)
+
+var repoContextLookup = func(ctx context.Context, cwd string) (repository.Context, error) {
+	return repository.Resolve(ctx, cwd, resolveGitRoot)
+}
+
+func resetRepoContextCache() {
+	repoContextMu.Lock()
+	repoContextCache = map[string]*repoContextEntry{}
+	repoContextMu.Unlock()
+}
+
+// GetRepoContext resolves the current project's nearest independent VCS workspace.
+func GetRepoContext(ctx context.Context) (repository.Context, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return repository.Context{}, fmt.Errorf("determine working directory: %w", err)
+	}
+	return GetRepoContextAt(ctx, cwd)
+}
+
+// GetRepoContextAt resolves the project workspace containing cwd.
+func GetRepoContextAt(ctx context.Context, cwd string) (repository.Context, error) {
+	cwd, err := filepath.Abs(cwd)
+	if err != nil {
+		return repository.Context{}, fmt.Errorf("resolve working directory: %w", err)
+	}
+	repoContextMu.RLock()
+	entry := repoContextCache[cwd]
+	repoContextMu.RUnlock()
+	if entry == nil {
+		repoContextMu.Lock()
+		if entry = repoContextCache[cwd]; entry == nil {
+			entry = &repoContextEntry{once: sync.Once{}, value: repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""}, err: nil}
+			repoContextCache[cwd] = entry
+		}
+		repoContextMu.Unlock()
+	}
+	entry.once.Do(func() {
+		entry.value, entry.err = repoContextLookup(ctx, cwd)
+		if entry.err != nil && ctx.Err() != nil {
+			repoContextMu.Lock()
+			if repoContextCache[cwd] == entry {
+				delete(repoContextCache, cwd)
+			}
+			repoContextMu.Unlock()
+		}
+	})
+	return entry.value, entry.err
 }
 
 // gitRootEntry is one memoized lookup. once collapses concurrent callers for
@@ -258,6 +308,7 @@ func resetGitRootCache() {
 	gitRootMu.Lock()
 	gitRootCache = map[string]*gitRootEntry{}
 	gitRootMu.Unlock()
+	resetRepoContextCache()
 }
 
 // GetGitRoot returns the root of the topmost repository in the submodules

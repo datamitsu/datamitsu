@@ -10,6 +10,7 @@ import (
 	"github.com/datamitsu/datamitsu/internal/config"
 	"github.com/datamitsu/datamitsu/internal/gitutil"
 	"github.com/datamitsu/datamitsu/internal/report"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/tooling"
 )
 
@@ -46,6 +47,7 @@ func TestStepCallbackStopsObservingOnAFailedSnapshot(t *testing.T) {
 			acc := report.NewAccumulator(report.Options{Root: "", Tools: nil, Apps: nil, FailOn: "", Parsers: nil, Secrets: nil})
 			rec := acc.BeginOperation(string(config.OpFix), plan, nil)
 			sc := &sharedContext{
+				repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 				preparedTools:        false,
 				parserPrewarmed:      false,
 				bundledFixFindings:   nil,
@@ -151,6 +153,7 @@ func TestSnapshotBoundedAfterAnInterruption(t *testing.T) {
 	rec := report.NewAccumulator(report.Options{Root: "", Tools: nil, Apps: nil, FailOn: "", Parsers: nil, Secrets: nil}).BeginOperation(string(config.OpFix), plan, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	cb := (&sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		preparedTools:        false,
 		parserPrewarmed:      false,
 		bundledFixFindings:   nil,

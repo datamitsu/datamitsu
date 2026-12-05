@@ -24,12 +24,12 @@ import (
 	"github.com/datamitsu/datamitsu/internal/logger"
 	"github.com/datamitsu/datamitsu/internal/project"
 	"github.com/datamitsu/datamitsu/internal/remotecfg"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/sourcefarm"
 	"github.com/datamitsu/datamitsu/internal/timing"
 	"github.com/datamitsu/datamitsu/internal/trace"
 	"github.com/datamitsu/datamitsu/internal/traverser"
 	"github.com/datamitsu/datamitsu/internal/version"
-
 	"github.com/dop251/goja"
 	"go.uber.org/zap"
 )
@@ -306,27 +306,32 @@ func loadConfigImpl(ctx context.Context, beforeConfigPaths []string, noAutoConfi
 		return nil, nil, nil, fmt.Errorf("failed to determine working directory: %w", cwdErr)
 	}
 	rootPath := cwdPath
-	gitRootPath := ""
-
-	// Discover the auto-loaded config from git root (unless --no-auto-config).
 	var autoConfigPath string
-	if !noAutoConfig {
-		endGitRoot := timing.StartStartupPhase(timing.PhaseGitRoot)
-		gitRoot, gitErr := facts.GetGitRoot(ctx)
-		endGitRoot()
-		if gitErr != nil {
-			if traverser.HasGitDir(cwdPath) {
-				if !opts.tolerateGitRootFailure {
-					return nil, nil, nil, fmt.Errorf("failed to determine git root: %w", gitErr)
-				}
-				logger.Logger.Warn("cannot determine the git root; proceeding without the project config",
-					zap.Error(gitErr))
+	var repoContext repository.Context
+	var repoErr error
+	if noAutoConfig {
+		repoContext, repoErr = facts.GetRepoContextAt(ctx, cwdPath)
+	} else {
+		endRepoRoot := timing.StartStartupPhase(timing.PhaseGitRoot)
+		repoContext, repoErr = facts.GetRepoContextAt(ctx, cwdPath)
+		endRepoRoot()
+	}
+	if repoErr != nil {
+		if !opts.tolerateGitRootFailure {
+			if errors.Is(repoErr, repository.ErrGitRootResolution) {
+				return nil, nil, nil, fmt.Errorf("failed to determine git root: %w", repoErr)
 			}
+			return nil, nil, nil, fmt.Errorf("failed to determine repository root: %w", repoErr)
 		}
-		if gitErr == nil && gitRoot != "" {
-			rootPath = gitRoot
-			gitRootPath = gitRoot
-			discovered, autoErr := discoverAutoConfig(gitRoot)
+		if errors.Is(repoErr, repository.ErrGitRootResolution) {
+			logger.Logger.Warn("cannot determine the git root; proceeding without the project config", zap.Error(repoErr))
+		} else {
+			logger.Logger.Warn("cannot determine the repository root; proceeding without the project config", zap.Error(repoErr))
+		}
+	} else if repoContext.Root != "" {
+		rootPath = repoContext.Root
+		if !noAutoConfig {
+			discovered, autoErr := discoverAutoConfig(repoContext.Root)
 			if autoErr != nil {
 				return nil, nil, nil, autoErr
 			}
@@ -357,10 +362,11 @@ func loadConfigImpl(ctx context.Context, beforeConfigPaths []string, noAutoConfi
 	}
 
 	cache := newConfigCache(ctx, configCacheParams{
+		gitRoot:       repoContext.GitRoot,
 		sources:       sources,
 		explicitChain: append(append([]string(nil), beforeConfigPaths...), configPaths...),
 		noAutoConfig:  noAutoConfig,
-		gitRoot:       gitRootPath,
+		repoContext:   repoContext,
 		cwd:           cwdPath,
 		prior:         priorChain,
 		opts:          opts,

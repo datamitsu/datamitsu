@@ -11,6 +11,7 @@ import (
 
 	"github.com/datamitsu/datamitsu/internal/config"
 	"github.com/datamitsu/datamitsu/internal/configcache"
+	"github.com/datamitsu/datamitsu/internal/repository"
 
 	"github.com/dop251/goja"
 	"go.uber.org/zap/zapcore"
@@ -352,6 +353,7 @@ func TestConfigCacheRefusesAChainEditedMidEvaluation(t *testing.T) {
 	path := writeStandaloneConfig(t, `return { ignoreRules: ["before: eslint"] };`)
 
 	c := newConfigCache(context.Background(), configCacheParams{
+		repoContext:   repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		gitRoot:       "",
 		prior:         nil,
 		opts:          loadConfigOptions{skipLockfileValidation: false, tolerateGitRootFailure: false, detectProjectLocations: false, evaluateManagedConfigContent: false, retainManagedConfigLayers: false, requireVM: false},
@@ -392,6 +394,7 @@ function getMinVersion() { return "0.0.0"; }
 function getConfig(input) { return { version: "1.0.0", ignoreRules: ["after: eslint"] }; }`)
 
 	c := newConfigCache(context.Background(), configCacheParams{
+		repoContext:   repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		gitRoot:       "",
 		opts:          loadConfigOptions{skipLockfileValidation: false, tolerateGitRootFailure: false, detectProjectLocations: false, evaluateManagedConfigContent: false, retainManagedConfigLayers: false, requireVM: false},
 		sources:       []configSource{{content: "", isDefault: false, isRemote: false, name: path, path: path}},
@@ -521,8 +524,9 @@ func TestConfigCacheInputsRecordTheGitRootUnderNoAutoConfig(t *testing.T) {
 	root := initGitRepo(t)
 	t.Chdir(root)
 	cfgPath := writeStandaloneConfig(t, `return { ignoreRules: ["no-auto: eslint"] };`)
-
+	var zeroRepo repository.Context
 	inputs, _, err := configCacheInputs(context.Background(), configCacheParams{
+		repoContext:   zeroRepo,
 		prior:         nil,
 		opts:          loadConfigOptions{skipLockfileValidation: false, tolerateGitRootFailure: false, detectProjectLocations: false, evaluateManagedConfigContent: false, retainManagedConfigLayers: false, requireVM: false},
 		sources:       []configSource{{content: "", isDefault: false, isRemote: false, name: cfgPath, path: cfgPath}},

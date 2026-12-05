@@ -11,7 +11,128 @@ import (
 	"testing"
 
 	"github.com/datamitsu/datamitsu/internal/digest"
+	"github.com/datamitsu/datamitsu/internal/repository"
 )
+
+func aiGitContext(root string) repository.Context {
+	return repository.Context{Root: root, Kind: repository.KindGit, GitRoot: root, GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""}
+}
+
+func TestAIProtectsJJTrackedProfile(t *testing.T) {
+	if _, err := exec.LookPath("jj"); err != nil {
+		t.Skip("jj is not available")
+	}
+	home := t.TempDir()
+	configHome := filepath.Join(home, ".config")
+	if err := os.MkdirAll(filepath.Join(configHome, "jj"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	jjConfig := filepath.Join(configHome, "jj", "config.toml")
+	if err := os.WriteFile(jjConfig, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", configHome)
+	t.Setenv("JJ_CONFIG", jjConfig)
+	root := t.TempDir()
+	path := filepath.Join(root, ".codex", "agents", "dm-review.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("user profile"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command(args[0], args[1:]...)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s %v: %v: %s", args[0], args[1:], err, out)
+		}
+	}
+	run("jj", "git", "init", "--no-colocate")
+	run("jj", "status")
+	repoContext, err := repository.Resolve(context.Background(), root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracked, err := trackedPaths(context.Background(), repoContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tracked[".codex/agents/dm-review.toml"] {
+		t.Fatalf("trackedPaths() omitted JJ file list entry: %v", tracked)
+	}
+
+	desired := map[string]aiArtifact{".codex/agents/dm-review.toml": {path: ".codex/agents/dm-review.toml", data: []byte("replacement"), files: nil}}
+	if _, err := applyAI(context.Background(), repoContext, desired, nil, nil); err == nil {
+		t.Fatal("replacement accepted a JJ-tracked AI profile")
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "user profile" {
+		t.Fatalf("tracked profile = %q, %v", data, err)
+	}
+}
+
+func TestTrackedPathsUnionsColocatedJJGitIndex(t *testing.T) {
+	if _, err := exec.LookPath("jj"); err != nil {
+		t.Skip("jj is not available")
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not available")
+	}
+	home := t.TempDir()
+	configHome := filepath.Join(home, ".config")
+	if err := os.MkdirAll(filepath.Join(configHome, "jj"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	jjConfig := filepath.Join(configHome, "jj", "config.toml")
+	if err := os.WriteFile(jjConfig, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", configHome)
+	t.Setenv("JJ_CONFIG", jjConfig)
+	root := t.TempDir()
+	run := func(binary string, args ...string) []byte {
+		t.Helper()
+		cmd := exec.Command(binary, args...)
+		cmd.Dir = root
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s %v: %v: %s", binary, args, err, out)
+		}
+		return out
+	}
+	run("git", "init", "-q")
+	run("jj", "git", "init")
+	path := ".codex/agents/dm-index-only.toml"
+	if err := os.MkdirAll(filepath.Join(root, filepath.Dir(path)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, path), []byte("staged in Git only"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("git", "add", "-f", "--", path)
+	jjFiles := string(run("jj", "--ignore-working-copy", "file", "list", "--template", `path ++ "\n"`))
+	if strings.Contains(jjFiles, path) {
+		t.Fatalf("fixture path unexpectedly appears in JJ tree: %q", jjFiles)
+	}
+	repoContext, err := repository.Resolve(context.Background(), root, func(ctx context.Context, cwd string) (string, error) {
+		cmd := exec.CommandContext(ctx, "git", "-C", cwd, "rev-parse", "--show-toplevel")
+		out, err := cmd.Output()
+		return strings.TrimSpace(string(out)), err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracked, err := trackedPaths(context.Background(), repoContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tracked[path] {
+		t.Fatalf("trackedPaths() omitted Git-index-only file %q: %v", path, tracked)
+	}
+}
 
 func TestAIProfileMarkerFailureRestoresProfile(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
@@ -76,10 +197,10 @@ func TestAIProtectsTrackedCaseAliases(t *testing.T) {
 		t.Fatal(err)
 	}
 	desired := map[string]aiArtifact{path: {path: path, files: map[string]aiFile{"SKILL.md": {data: []byte("replacement"), mode: 0o644}}, data: nil}}
-	if _, err := applyAI(context.Background(), dir, desired, nil, nil); err == nil {
+	if _, err := applyAI(context.Background(), aiGitContext(dir), desired, nil, nil); err == nil {
 		t.Fatal("replacement accepted a tracked descendant through a case alias")
 	}
-	if changed, err := applyAI(context.Background(), dir, nil, nil, nil); err != nil || changed {
+	if changed, err := applyAI(context.Background(), aiGitContext(dir), nil, nil, nil); err != nil || changed {
 		t.Fatalf("prune changed tracked tree: changed=%v, err=%v", changed, err)
 	}
 	if got, err := os.ReadFile(filepath.Join(dir, path, "SKILL.md")); err != nil || string(got) != "tracked" {
@@ -112,7 +233,7 @@ func TestAIRejectsCaseAliasesBeforePublication(t *testing.T) {
 				t.Fatal(err)
 			}
 			desired := map[string]aiArtifact{target: {path: target, data: []byte("replacement"), files: nil}}
-			changed, err := applyAI(t.Context(), dir, desired, func() (bool, error) {
+			changed, err := applyAI(t.Context(), aiGitContext(dir), desired, func() (bool, error) {
 				t.Error("publication started despite a case alias")
 				return false, nil
 			}, nil)
@@ -133,7 +254,7 @@ func TestAIRejectsCaseAliasedParentBeforePublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	called := false
-	changed, err := applyAI(t.Context(), dir, map[string]aiArtifact{target: {path: target, data: []byte("new"), files: nil}}, func() (bool, error) {
+	changed, err := applyAI(t.Context(), aiGitContext(dir), map[string]aiArtifact{target: {path: target, data: []byte("new"), files: nil}}, func() (bool, error) {
 		called = true
 		return false, nil
 	}, nil)
@@ -153,7 +274,7 @@ func TestAIRejectsCaseAliasedDirectoryMarker(t *testing.T) {
 		t.Fatal(err)
 	}
 	called := false
-	changed, err := applyAI(t.Context(), dir, map[string]aiArtifact{target: {path: target, files: map[string]aiFile{"SKILL.md": {data: []byte("new"), mode: 0o644}}, data: nil}}, func() (bool, error) {
+	changed, err := applyAI(t.Context(), aiGitContext(dir), map[string]aiArtifact{target: {path: target, files: map[string]aiFile{"SKILL.md": {data: []byte("new"), mode: 0o644}}, data: nil}}, func() (bool, error) {
 		called = true
 		return false, nil
 	}, nil)
@@ -173,7 +294,7 @@ func TestAIPruneRequiresExactDirectoryMarker(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, path, marker), nil, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			changed, err := applyAI(t.Context(), dir, nil, nil, nil)
+			changed, err := applyAI(t.Context(), aiGitContext(dir), nil, nil, nil)
 			if changed || err != nil {
 				t.Fatalf("applyAI = %v, %v; want preserve unowned tree", changed, err)
 			}
@@ -200,7 +321,7 @@ func TestAIPruneRevalidatesEditedProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	var diagnostics []string
-	changed, err := applyAI(t.Context(), dir, nil, func() (bool, error) {
+	changed, err := applyAI(t.Context(), aiGitContext(dir), nil, func() (bool, error) {
 		return false, os.WriteFile(profile, []byte("user edit"), 0o644)
 	}, func(format string, args ...any) { diagnostics = append(diagnostics, fmt.Sprintf(format, args...)) })
 	if changed || err != nil {

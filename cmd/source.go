@@ -296,13 +296,14 @@ type sourceTarget struct {
 	// Origin is the origin recorded in the manifest this target writes.
 	Origin sourcefarm.Origin
 
-	// Root is the authoritative git root, and is empty for an explicit-config
-	// target. Nothing synthetic is put here; see sourcefarm.Manifest.Root.
-	Root string
+	// Root is the selected repository root, and is empty for an explicit-config target.
+	Root                string
+	RepositoryKind      string
+	RepositoryStatePath string
+	GitWorktreeRoot     string
 
 	// ConfigPaths is the resolved, absolute, ordered config chain an
-	// explicit-config target is identified by, and is empty for a git-root
-	// target.
+	// explicit-config target is identified by, and is empty for a repository target.
 	ConfigPaths []string
 
 	// FarmDir and ManifestPath are derived from the identity above.
@@ -341,6 +342,10 @@ func resolveSourceTarget(ctx context.Context) (sourceTarget, error) {
 		return explicitConfigTarget()
 	}
 
+	repoContext, err := facts.GetRepoContext(ctx)
+	if err != nil {
+		return sourceTarget{}, err
+	}
 	root, err := sourceProjectRoot(ctx)
 	if err != nil {
 		return sourceTarget{}, err
@@ -354,11 +359,14 @@ func resolveSourceTarget(ctx context.Context) (sourceTarget, error) {
 		return sourceTarget{}, fmt.Errorf("determine the farm manifest path: %w", err)
 	}
 	return sourceTarget{
-		ConfigPaths:  nil,
-		Origin:       sourcefarm.OriginGitRoot,
-		Root:         root,
-		FarmDir:      farmDir,
-		ManifestPath: manifestPath,
+		Origin:              sourcefarm.OriginGitRoot,
+		ConfigPaths:         nil,
+		Root:                root,
+		RepositoryKind:      string(repoContext.Kind),
+		RepositoryStatePath: repoContext.StatePath,
+		GitWorktreeRoot:     repoContext.GitWorktreeRoot,
+		FarmDir:             farmDir,
+		ManifestPath:        manifestPath,
 	}, nil
 }
 
@@ -386,11 +394,14 @@ func explicitConfigTarget() (sourceTarget, error) {
 		return sourceTarget{}, fmt.Errorf("determine the farm manifest path: %w", err)
 	}
 	return sourceTarget{
-		Root:         "",
-		Origin:       sourcefarm.OriginExplicitConfig,
-		ConfigPaths:  resolved,
-		FarmDir:      farmDir,
-		ManifestPath: manifestPath,
+		Root:                "",
+		RepositoryKind:      "",
+		RepositoryStatePath: "",
+		GitWorktreeRoot:     "",
+		Origin:              sourcefarm.OriginExplicitConfig,
+		ConfigPaths:         resolved,
+		FarmDir:             farmDir,
+		ManifestPath:        manifestPath,
 	}, nil
 }
 
@@ -410,7 +421,7 @@ func explicitConfigTarget() (sourceTarget, error) {
 // it deliberately keeps resolving.
 func freshSourcePlan(target sourceTarget) (sourcefarm.Plan, bool) {
 	if !sourceManifestDecides(target) {
-		return sourcefarm.Plan{Root: "", FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil}, false
+		return sourcefarm.Plan{Root: "", RepositoryKind: "", FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil}, false
 	}
 	return freshSourcePlanFor(target)
 }
@@ -454,29 +465,30 @@ func previousSourcePlan(target sourceTarget) (sourcefarm.Plan, bool) {
 // could correct it.
 func loadSourcePlan(target sourceTarget, requireFresh bool) (sourcefarm.Plan, bool) {
 	if target.ManifestPath == "" {
-		return sourcefarm.Plan{Root: "", FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil}, false
+		return sourcefarm.Plan{Root: "", RepositoryKind: "", FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil}, false
 	}
 	m, err := sourcefarm.Load(target.ManifestPath)
 	if err != nil || m.Origin != target.Origin || !manifestChainMatches(m, target) {
-		return sourcefarm.Plan{Root: "", FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil}, false
+		return sourcefarm.Plan{Root: "", RepositoryKind: "", FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil}, false
 	}
 	if requireFresh {
 		if !sourcefarm.Validate(m) {
-			return sourcefarm.Plan{Root: "", FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil}, false
+			return sourcefarm.Plan{Root: "", RepositoryKind: "", FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil}, false
 		}
 	} else if !sourcefarm.UsableStale(m) {
-		return sourcefarm.Plan{Root: "", FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil}, false
+		return sourcefarm.Plan{Root: "", RepositoryKind: "", FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil}, false
 	}
 	if !sourcefarm.FarmUsable(m.FarmDir, "") || !farmEntriesPresent(m) {
-		return sourcefarm.Plan{Root: "", FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil}, false
+		return sourcefarm.Plan{Root: "", RepositoryKind: "", FarmDir: "", Entries: nil, Excluded: nil, Shadowed: nil}, false
 	}
 
 	return sourcefarm.Plan{
-		Root:     m.Root,
-		FarmDir:  m.FarmDir,
-		Entries:  m.Entries,
-		Excluded: m.Excluded,
-		Shadowed: m.Shadowed,
+		Root:           m.Root,
+		RepositoryKind: m.RepositoryKind,
+		FarmDir:        m.FarmDir,
+		Entries:        m.Entries,
+		Excluded:       m.Excluded,
+		Shadowed:       m.Shadowed,
 	}, true
 }
 
@@ -546,7 +558,10 @@ func sourceManifestDecides(target sourceTarget) bool {
 // the two sides commensurable: both go through configChainArgs, so the recorded
 // absolute paths are compared against absolute paths.
 func manifestChainMatches(m sourcefarm.Manifest, target sourceTarget) bool {
-	return slices.Equal(m.ConfigArgs, sourceConfigArgs(target))
+	if !slices.Equal(m.ConfigArgs, sourceConfigArgs(target)) {
+		return false
+	}
+	return target.explicitConfig() || m.RepositoryKind == target.RepositoryKind
 }
 
 // sourceConfigArgs is the argv fragment recorded in the manifest this target
@@ -723,7 +738,7 @@ func targetWatchPaths(target sourceTarget, configFiles []string) []string {
 	if target.explicitConfig() {
 		return sourcefarm.ConfigWatchPaths(target.ConfigPaths)
 	}
-	return sourcefarm.WatchPaths(target.Root, configFiles)
+	return sourcefarm.WatchRepositoryPaths(target.Root, target.RepositoryKind, target.RepositoryStatePath, target.GitWorktreeRoot, configFiles)
 }
 
 // watchSetSince returns current, with any tuple prior recorded differently
@@ -833,7 +848,9 @@ func resolveSourcePlanFor(ctx context.Context, target sourceTarget) (sourcefarm.
 
 	b := binmanager.New(cfg.Apps, cfg.Bundles, runtimemanager.New(cfg.Runtimes))
 	b.SetToolCacheRoot(pin)
-	return sourcefarm.BuildPlan(target.Root, target.FarmDir, cfg.Apps, b, sourcefarm.SystemLookPath(target.FarmDir)), nil
+	plan := sourcefarm.BuildPlan(target.Root, target.FarmDir, cfg.Apps, b, sourcefarm.SystemLookPath(target.FarmDir))
+	plan.RepositoryKind = target.RepositoryKind
+	return plan, nil
 }
 
 // pinDir moves the working directory to dir for the duration of a config
@@ -896,26 +913,16 @@ func absPaths(paths []string) []string {
 	return out
 }
 
-// sourceProjectRoot returns the git root whose config the farm is built from, or
-// an actionable error.
-//
-// It is reached only when no --config was given, which is what makes every
-// error here point at that flag: config discovery is git-root-only — datamitsu
-// stats three filenames at the git root and nowhere else — so outside a
-// repository, or inside one that declares no config, a load would silently
-// succeed against the embedded default config and activate a handful of
-// built-in apps. That looks like it worked and is not anybody's toolchain.
-// Naming a config explicitly is the answer, and resolveSourceTarget takes it
-// before this function runs.
+// sourceProjectRoot returns the selected repository root for a project farm.
 func sourceProjectRoot(ctx context.Context) (string, error) {
-	root, err := facts.GetGitRoot(ctx)
-	if err != nil || root == "" {
-		return "", fmt.Errorf("%s source needs a project: no git repository was found from this directory.\n"+
+	repoContext, err := facts.GetRepoContext(ctx)
+	if err != nil || repoContext.Root == "" {
+		return "", fmt.Errorf("%s source needs a project: no supported repository was found from this directory.\n"+
 			"Run it inside a repository that has a %s config, or pass one explicitly:\n"+
 			"  %s --config /path/to/%s.config.ts source bash",
 			ldflags.PackageName, ldflags.PackageName, ldflags.PackageName, ldflags.PackageName)
 	}
-
+	root := repoContext.Root
 	// --no-auto-config with nothing to replace it does not mean "activate the
 	// embedded default config". It would bake five built-in apps into the farm
 	// this root's real config owns, replacing it at the same path — every

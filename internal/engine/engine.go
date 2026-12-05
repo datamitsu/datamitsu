@@ -63,14 +63,21 @@ func NewWithOptions(ctx context.Context, binaryCommandOverride string, opts Opti
 
 	// Collect facts about the environment
 	factsSpan := trace.Start(trace.CatEngine, "facts.Collect")
-	projectFacts, gitRoot, err := facts.CollectWithOptions(ctx, binaryCommandOverride,
+	projectFacts, _, err := facts.CollectWithOptions(ctx, binaryCommandOverride,
 		facts.CollectOptions{TolerateGitFailure: opts.TolerateGitRootFailure})
 	factsSpan.End()
 	if err != nil {
 		return nil, err
 	}
-
-	rootPath, err := computeRootPath(gitRoot)
+	repoContext, repoErr := facts.GetRepoContext(ctx)
+	if repoErr != nil && !opts.TolerateGitRootFailure {
+		return nil, repoErr
+	}
+	repoRoot := ""
+	if repoErr == nil {
+		repoRoot = repoContext.Root
+	}
+	rootPath, err := computeRootPath(repoRoot)
 	if err != nil {
 		return nil, fmt.Errorf("failed to compute root path: %w", err)
 	}

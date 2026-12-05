@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,14 +16,15 @@ import (
 	clr "github.com/datamitsu/datamitsu/internal/color"
 	"github.com/datamitsu/datamitsu/internal/config"
 	enginetools "github.com/datamitsu/datamitsu/internal/engine/tools"
+	"github.com/datamitsu/datamitsu/internal/facts"
 	"github.com/datamitsu/datamitsu/internal/install"
 	"github.com/datamitsu/datamitsu/internal/ldflags"
 	"github.com/datamitsu/datamitsu/internal/managedconfig"
 	"github.com/datamitsu/datamitsu/internal/project"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/runner"
 	"github.com/datamitsu/datamitsu/internal/term"
 	"github.com/datamitsu/datamitsu/internal/tooling"
-	"github.com/datamitsu/datamitsu/internal/traverser"
 	"github.com/datamitsu/datamitsu/internal/ui"
 
 	"github.com/dop251/goja"
@@ -132,9 +134,16 @@ func runConfigReconcile(_ *cobra.Command, _ []string) error {
 		return fmt.Errorf("failed to get cwd: %w", err)
 	}
 
-	rootPath, err := traverser.GetGitRoot(ctx, cwdPath)
+	repoContext, err := facts.GetRepoContextAt(ctx, cwdPath)
 	if err != nil {
-		return fmt.Errorf("failed to get git root: %w", err)
+		if errors.Is(err, repository.ErrGitRootResolution) {
+			return fmt.Errorf("failed to get git root: %w", err)
+		}
+		return fmt.Errorf("failed to determine repository root: %w", err)
+	}
+	rootPath := repoContext.Root
+	if rootPath == "" {
+		return errors.New("failed to get git root or repository root: no repository found")
 	}
 
 	// When generating an opt-in ignore file, fail fast before reconciliation if a

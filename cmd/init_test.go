@@ -15,41 +15,41 @@ import (
 	"github.com/datamitsu/datamitsu/internal/ui"
 )
 
-func TestCheckInitGitRoot(t *testing.T) {
+func TestCheckInitRepoRoot(t *testing.T) {
 	t.Run("same path returns nil", func(t *testing.T) {
-		err := checkInitGitRoot("/home/user/project", "/home/user/project")
+		err := checkInitRepoRoot("/home/user/project", "/home/user/project")
 		if err != nil {
 			t.Errorf("expected nil, got %v", err)
 		}
 	})
 
 	t.Run("cleaned paths match", func(t *testing.T) {
-		err := checkInitGitRoot("/home/user/project/", "/home/user/project")
+		err := checkInitRepoRoot("/home/user/project/", "/home/user/project")
 		if err != nil {
 			t.Errorf("expected nil for trailing slash difference, got %v", err)
 		}
 	})
 
 	t.Run("subdirectory returns error", func(t *testing.T) {
-		err := checkInitGitRoot("/home/user/project/src", "/home/user/project")
+		err := checkInitRepoRoot("/home/user/project/src", "/home/user/project")
 		if err == nil {
 			t.Fatal("expected error when cwd is a subdirectory")
 		}
-		if !strings.Contains(err.Error(), "init must be run from git root") {
-			t.Errorf("error should mention git root requirement, got: %v", err)
+		if !strings.Contains(err.Error(), "init must be run from repository root") {
+			t.Errorf("error should mention repository root requirement, got: %v", err)
 		}
 		if !strings.Contains(err.Error(), "/home/user/project/src") {
 			t.Errorf("error should contain cwd path, got: %v", err)
 		}
 		if !strings.Contains(err.Error(), "/home/user/project") {
-			t.Errorf("error should contain git root path, got: %v", err)
+			t.Errorf("error should contain repository root path, got: %v", err)
 		}
 	})
 
 	t.Run("completely different paths return error", func(t *testing.T) {
-		err := checkInitGitRoot("/tmp/other", "/home/user/project")
+		err := checkInitRepoRoot("/tmp/other", "/home/user/project")
 		if err == nil {
-			t.Fatal("expected error when cwd differs from git root")
+			t.Fatal("expected error when cwd differs from repository root")
 		}
 	})
 }

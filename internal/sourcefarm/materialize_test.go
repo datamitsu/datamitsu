@@ -81,7 +81,7 @@ func (fx farmFixture) manifestPath() string {
 // plan builds a plan whose symlink entries point at freshly created store files.
 func (fx farmFixture) plan(t *testing.T, symlinked []string, shimmed []string) Plan {
 	t.Helper()
-	plan := Plan{Entries: nil, Excluded: nil, Shadowed: nil, Root: "/repo", FarmDir: fx.farmDir}
+	plan := Plan{RepositoryKind: "", Entries: nil, Excluded: nil, Shadowed: nil, Root: "/repo", FarmDir: fx.farmDir}
 	for _, name := range symlinked {
 		plan.Entries = append(plan.Entries, Entry{
 			Provider:       "",
@@ -107,6 +107,7 @@ func (fx farmFixture) plan(t *testing.T, symlinked []string, shimmed []string) P
 
 func manifestFor(plan Plan, key string) Manifest {
 	return Manifest{
+		RepositoryKind:   "",
 		ConfigPaths:      nil,
 		ShimTarget:       "",
 		Watch:            nil,
@@ -399,7 +400,7 @@ func TestMaterializeRejectsPathOutsideCacheRoot(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			plan := Plan{Entries: nil, Excluded: nil, Shadowed: nil, Root: "/repo", FarmDir: tt.farmDir}
+			plan := Plan{RepositoryKind: "", Entries: nil, Excluded: nil, Shadowed: nil, Root: "/repo", FarmDir: tt.farmDir}
 			if err := MaterializeWithOptions(plan, manifestFor(plan, "k1"), fx.options()); err == nil {
 				t.Errorf("Materialize(%q) = nil, want an error", tt.farmDir)
 			}
@@ -423,7 +424,7 @@ func TestMaterializeUsesDefaultCacheRoot(t *testing.T) {
 		t.Fatalf("write shim target: %v", err)
 	}
 
-	plan := Plan{Excluded: nil, Shadowed: nil, Root: "/repo", FarmDir: farmDir, Entries: []Entry{{Provider: "", Command: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Installed: false, Name: "prettier", Kind: "node", Strategy: StrategyShim}}}
+	plan := Plan{RepositoryKind: "", Excluded: nil, Shadowed: nil, Root: "/repo", FarmDir: farmDir, Entries: []Entry{{Provider: "", Command: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Installed: false, Name: "prettier", Kind: "node", Strategy: StrategyShim}}}
 	opts := Options{CacheRoot: "", ManifestPath: "", LockPath: "", ShimTarget: shim, LockTimeout: time.Second, PollInterval: time.Millisecond, Warn: func(string) {}}
 	if err := MaterializeWithOptions(plan, manifestFor(plan, "k1"), opts); err != nil {
 		t.Fatalf("Materialize() error = %v", err)
@@ -749,11 +750,12 @@ func TestMaterializeRejectsMissingShimTarget(t *testing.T) {
 func TestMaterializeRejectsEntryNameEscapingFarm(t *testing.T) {
 	fx := newFarmFixture(t)
 	plan := Plan{
-		Excluded: nil,
-		Shadowed: nil,
-		Root:     "/repo",
-		FarmDir:  fx.farmDir,
-		Entries:  []Entry{{Provider: "", Command: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Installed: false, Name: "../escaped", Kind: "node", Strategy: StrategyShim}},
+		RepositoryKind: "",
+		Excluded:       nil,
+		Shadowed:       nil,
+		Root:           "/repo",
+		FarmDir:        fx.farmDir,
+		Entries:        []Entry{{Provider: "", Command: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Installed: false, Name: "../escaped", Kind: "node", Strategy: StrategyShim}},
 	}
 	if err := MaterializeWithOptions(plan, manifestFor(plan, "k1"), fx.options()); err == nil {
 		t.Fatal("Materialize() = nil, want an error for an escaping entry name")

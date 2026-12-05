@@ -10,6 +10,7 @@ import (
 
 	zerovalue_cienv "github.com/datamitsu/datamitsu/internal/cienv"
 	"github.com/datamitsu/datamitsu/internal/config"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	zerovalue_tooling "github.com/datamitsu/datamitsu/internal/tooling"
 	"github.com/datamitsu/datamitsu/internal/ui"
 	"github.com/datamitsu/datamitsu/internal/uievent"
@@ -71,6 +72,7 @@ func TestPrintRunClosing(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			sc := &sharedContext{
+				repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 				preparedTools:        false,
 				parserPrewarmed:      false,
 				bundledFixFindings:   nil,
@@ -186,6 +188,7 @@ func TestEmitRunDone(t *testing.T) {
 			defer ui.SetEventSink(nil, false)
 
 			sc := &sharedContext{
+				repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 				preparedTools:        false,
 				parserPrewarmed:      false,
 				bundledFixFindings:   nil,

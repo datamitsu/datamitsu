@@ -66,7 +66,7 @@ datamitsu config lockfile <appName>
 
 ## Managed Configs
 
-datamitsu can distribute configuration files from runtime-managed apps to your project via symlinks in a `.datamitsu/` directory at your git root.
+datamitsu can distribute configuration files from runtime-managed apps to your project via symlinks in a `.datamitsu/` directory at the selected repository root.
 
 Apps declare what files they expose through `Links`:
 
@@ -102,7 +102,7 @@ datamitsu runs **fix** and **lint** operations on your code. Tools are configure
 
 - **per-file** — Tool runs once per matched file (e.g., `hadolint {file}`)
 - **per-project** — Tool runs once per detected project in a monorepo (e.g., `eslint {files}`)
-- **repository** — Tool runs once from git root (e.g., `golangci-lint` with `scope: repository`)
+- **repository** — Tool runs once from the selected repository root (e.g., `golangci-lint` with `scope: repository`)
 
 ### Operations
 
@@ -137,13 +137,13 @@ Tool arguments support placeholders that resolve at execution time:
 | ------------- | ------------------------------------- |
 | `{file}`      | Single file path (per-file scope)     |
 | `{files}`     | Separate arguments per file           |
-| `{root}`      | Git repository root                   |
+| `{root}`      | Selected repository root              |
 | `{cwd}`       | Per-project working directory         |
 | `{toolCache}` | Per-project, per-tool cache directory |
 
 ### Ignore Rules
 
-Use the `.datamitsuignore` file at your git root to disable specific tools for matching file patterns:
+Use the `.datamitsuignore` file at your selected repository root to disable specific tools for matching file patterns:
 
 ```
 vendor/**/*: golangci-lint, gofmt

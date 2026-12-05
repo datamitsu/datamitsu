@@ -8,6 +8,7 @@ import (
 	"github.com/datamitsu/datamitsu/internal/config"
 	"github.com/datamitsu/datamitsu/internal/gitutil"
 	"github.com/datamitsu/datamitsu/internal/report"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/tooling"
 )
 
@@ -56,6 +57,16 @@ func (sc *sharedContext) snapshotAfterWrite(ctx context.Context, env []string) (
 func (sc *sharedContext) stepCallback(ctx context.Context, operation config.OperationType, rec *report.OperationRecord) tooling.StepCallback {
 	if operation != config.OpFix || rec == nil {
 		return nil
+	}
+	if sc.repoContext.Kind != "" && sc.repoContext.Kind != repository.KindGit {
+		rec.ChangesNotObserved(report.ChangesSnapshotFailed, "change snapshots are unavailable for "+string(sc.repoContext.Kind))
+		return func(step int, tasks []tooling.Task) {
+			ids := make([]string, len(tasks))
+			for i, task := range tasks {
+				ids[i] = task.ID
+			}
+			rec.Step(step, ids)
+		}
 	}
 	env := gitutil.Environ()
 	snapshot := func() (gitutil.Snapshot, error) {

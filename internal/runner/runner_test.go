@@ -15,6 +15,7 @@ import (
 	"github.com/datamitsu/datamitsu/internal/config"
 	"github.com/datamitsu/datamitsu/internal/env"
 	"github.com/datamitsu/datamitsu/internal/report"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/timing"
 	"github.com/datamitsu/datamitsu/internal/tooling"
 
@@ -2988,6 +2989,7 @@ func TestPrepareToolsUnionsPlansAndRunsOnce(t *testing.T) {
 		order:  &order,
 	}
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		cfg:                  nil,
 		rootPath:             "",
 		cwdPath:              "",
@@ -3053,6 +3055,7 @@ func TestPrepareToolsFailureDoesNotMarkPrepared(t *testing.T) {
 		order:  &order, err: errors.New("download boom"),
 	}
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		cfg:                  nil,
 		rootPath:             "",
 		cwdPath:              "",
@@ -3111,6 +3114,7 @@ func TestPrepareToolsCancelledDoesNotEnsure(t *testing.T) {
 		order:  &order,
 	}
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		cfg:                  nil,
 		rootPath:             "",
 		cwdPath:              "",
@@ -3192,6 +3196,7 @@ func TestRunOperationsReplansLintAfterBundledFix(t *testing.T) {
 	}
 	order := []string{}
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		opts:                 Options{WidenTo: "", RequireCoverage: "", FailFast: nil, FailOn: "", Reports: nil, AllowPartial: false, AllDiagnostics: false, Annotations: "", Output: "", Baseline: nil},
 		files:                nil,
 		selectedTools:        nil,
@@ -3336,6 +3341,7 @@ func TestRunOperationsPreflightFailureStopsBundledFix(t *testing.T) {
 	}
 	order := []string{}
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		opts:                 Options{WidenTo: "", RequireCoverage: "", FailFast: nil, FailOn: "", Reports: nil, AllowPartial: false, AllDiagnostics: false, Annotations: "", Output: "", Baseline: nil},
 		files:                nil,
 		selectedTools:        nil,
@@ -3471,6 +3477,7 @@ func TestRunSingleOperationEnsuresToolsBeforeExecute(t *testing.T) {
 		order:    &order,
 	}
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		cfg:                  nil,
 		rootPath:             "",
 		cwdPath:              "",
@@ -3625,6 +3632,7 @@ func TestRunSingleOperationEnsuresAppNamesNotToolNames(t *testing.T) {
 		}},
 	}
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		cfg:                  nil,
 		rootPath:             "",
 		cwdPath:              "",
@@ -3698,6 +3706,7 @@ func TestRunSingleOperationEnsureToolsFailureAbortsExecute(t *testing.T) {
 		order:    &order,
 	}
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		cfg:                  nil,
 		rootPath:             "",
 		cwdPath:              "",
@@ -3772,6 +3781,7 @@ func TestRunSingleOperationExplainModeSkipsEnsureTools(t *testing.T) {
 		order:    &order,
 	}
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		cfg:                  nil,
 		rootPath:             "",
 		cwdPath:              "",

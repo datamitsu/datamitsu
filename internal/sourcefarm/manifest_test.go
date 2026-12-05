@@ -25,11 +25,12 @@ func fixtureRoot(t *testing.T) (string, Manifest) {
 	mustWrite(t, filepath.Join(root, "before.config.ts"), "export default {}\n")
 
 	plan := Plan{
-		Excluded: nil,
-		Shadowed: nil,
-		Root:     root,
-		FarmDir:  filepath.Join(root, "farm"),
-		Entries:  []Entry{{Provider: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Name: "tofu", Kind: "binary", Strategy: StrategySymlink, Command: "/store/.bin/tofu/abc", Installed: true}},
+		RepositoryKind: "",
+		Excluded:       nil,
+		Shadowed:       nil,
+		Root:           root,
+		FarmDir:        filepath.Join(root, "farm"),
+		Entries:        []Entry{{Provider: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Name: "tofu", Kind: "binary", Strategy: StrategySymlink, Command: "/store/.bin/tofu/abc", Installed: true}},
 	}
 	// Exactly what cmd.ConfigChainFiles() yields: the discovered config plus the
 	// resolved before-config files, and nothing else. The undiscovered
@@ -447,7 +448,7 @@ func BenchmarkValidate(b *testing.B) {
 			b.Fatalf("write: %v", err)
 		}
 	}
-	plan := Plan{Entries: nil, Excluded: nil, Shadowed: nil, Root: root, FarmDir: filepath.Join(root, "farm")}
+	plan := Plan{RepositoryKind: "", Entries: nil, Excluded: nil, Shadowed: nil, Root: root, FarmDir: filepath.Join(root, "farm")}
 	m := BuildManifest(plan, OriginGitRoot, WatchSet(WatchPaths(root, []string{
 		filepath.Join(root, "datamitsu.config.ts"),
 		filepath.Join(root, "before.config.ts"),
@@ -699,7 +700,7 @@ func TestManifestMatchesRejectsADifferentConfigChain(t *testing.T) {
 	dir := t.TempDir()
 	manifestPath := filepath.Join(dir, "manifest.json")
 
-	existing := Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", Watch: nil, Entries: nil, Excluded: nil, Shadowed: nil, StalenessKey: "k1", ConfigArgs: []string{"--config", "/abs/a.ts"}}
+	existing := Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", Watch: nil, Entries: nil, Excluded: nil, Shadowed: nil, StalenessKey: "k1", ConfigArgs: []string{"--config", "/abs/a.ts"}}
 	data, err := Encode(existing)
 	if err != nil {
 		t.Fatalf("Encode() error = %v", err)
@@ -711,10 +712,10 @@ func TestManifestMatchesRejectsADifferentConfigChain(t *testing.T) {
 	if !manifestMatches(manifestPath, existing) {
 		t.Fatal("manifestMatches = false for an identical bake, want true")
 	}
-	if manifestMatches(manifestPath, Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil, StalenessKey: "k1"}) {
+	if manifestMatches(manifestPath, Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil, StalenessKey: "k1"}) {
 		t.Error("a plain bake accepted a peer's flagged manifest")
 	}
-	if manifestMatches(manifestPath, Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", Watch: nil, Entries: nil, Excluded: nil, Shadowed: nil, StalenessKey: "k1", ConfigArgs: []string{"--config", "/abs/b.ts"}}) {
+	if manifestMatches(manifestPath, Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", Watch: nil, Entries: nil, Excluded: nil, Shadowed: nil, StalenessKey: "k1", ConfigArgs: []string{"--config", "/abs/b.ts"}}) {
 		t.Error("a bake accepted a peer's manifest from a different config chain")
 	}
 }
