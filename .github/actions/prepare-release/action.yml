@@ -60,7 +60,7 @@ runs:
       shell: bash
       working-directory: product
     - name: Install syft
-      uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
     - name: Install the Rust toolchain parsers/rust-toolchain.toml pins
       run: rustup toolchain install
       shell: bash
@@ -223,7 +223,7 @@ runs:
       shell: bash
       working-directory: product
     - name: Install uv for wheel preparation
-      uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       with:
         enable-cache: false
     - name: Set up Ruby for gem preparation
