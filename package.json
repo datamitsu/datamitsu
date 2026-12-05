@@ -32,10 +32,10 @@
   },
   "devDependencies": {
     "@shibanet0/datamitsu-config": "catalog:",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "tsdown": "0.23.7"
   },
-  "packageManager": "pnpm@12.19.0",
+  "packageManager": "pnpm@12.24.0",
   "engines": {
     "node": ">=22.12.0"
   },
