@@ -379,6 +379,9 @@ func TestNewBuildsMatcherForSelectedGitRoot(t *testing.T) {
 	if got.rootPath != root || got.cwdPath != target || !got.git.isCompiled || !got.git.IsIgnored("generated", false) {
 		t.Fatalf("New() = root %q, cwd %q, compiled %v, ignored %v", got.rootPath, got.cwdPath, got.git.isCompiled, got.git.IsIgnored("generated", false))
 	}
+	if err := got.Walk(context.Background()); err != nil {
+		t.Fatalf("Walk() error = %v", err)
+	}
 }
 
 func TestNewRejectsDirectoryOutsideRepository(t *testing.T) {
