@@ -820,14 +820,80 @@ func (bm *BinManager) ResolveCommandInfo(appName string) (*CommandInfo, bool, er
 	return nil, false, fmt.Errorf("app '%s' not found in registry", appName)
 }
 
-// pathExists reports whether path names an existing filesystem entry. A
-// symlink is followed, matching what execve does.
+// pathExists follows the same symlink semantics as execve. Managed paths stay
+// under the store root; explicit system-runtime paths may be outside it.
 func pathExists(path string) bool {
 	if path == "" {
 		return false
 	}
-	_, err := os.Stat(path)
-	return err == nil
+	root, err := os.OpenRoot(env.GetStorePath())
+	if err == nil {
+		rel, relErr := filepath.Rel(root.Name(), path)
+		if relErr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			exists := pathExistsInRoot(root, rel)
+			closeErr := root.Close()
+			return exists && closeErr == nil
+		}
+		_ = root.Close()
+	}
+	return pathExistsOutsideStore(path)
+}
+
+func pathExistsOutsideStore(path string) bool {
+	for range 40 {
+		root, err := os.OpenRoot(filepath.Dir(path))
+		if err != nil {
+			return false
+		}
+		name := filepath.Base(path)
+		info, err := root.Lstat(name)
+		if err != nil {
+			_ = root.Close()
+			return false
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			_, statErr := root.Stat(name)
+			return statErr == nil && root.Close() == nil
+		}
+		target, readErr := root.Readlink(name)
+		closeErr := root.Close()
+		if readErr != nil || closeErr != nil {
+			return false
+		}
+		if filepath.IsAbs(target) {
+			path = target
+		} else {
+			path = filepath.Join(filepath.Dir(path), target)
+		}
+	}
+	return false
+}
+
+func pathExistsInRoot(root *os.Root, path string) bool {
+	for range 40 {
+		info, err := root.Lstat(path)
+		if err != nil {
+			return false
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			_, err := root.Stat(path)
+			return err == nil
+		}
+		target, err := root.Readlink(path)
+		if err != nil {
+			return false
+		}
+		if filepath.IsAbs(target) {
+			target, err = filepath.Rel(root.Name(), target)
+			if err != nil {
+				return false
+			}
+		} else {
+			target = filepath.Join(filepath.Dir(path), target)
+		}
+		path = target
+	}
+	return false
 }
 
 // allPathsExist reports whether every path exists. An empty list is false: an
@@ -2015,7 +2081,17 @@ func (bm *BinManager) downloadInternal(ctx context.Context, name string) (retErr
 			return fmt.Errorf("remove incomplete binary target %q (%w): %w", binPath, notReady, err)
 		}
 	}
-	if err := moveDir(staged, binPath); err != nil {
+	publishRoot, err := os.OpenRoot(storeRoot)
+	if err != nil {
+		return fmt.Errorf("open binary store for publish: %w", err)
+	}
+	source, relErr := filepath.Rel(publishRoot.Name(), staged)
+	moveErr := error(nil)
+	if relErr == nil {
+		moveErr = moveDir(publishRoot, source, storeTarget)
+	}
+	closeErr := publishRoot.Close()
+	if err := errors.Join(relErr, moveErr, closeErr); err != nil {
 		return fmt.Errorf("publish binary installation: %w", err)
 	}
 	if err := checkInstalledBinary(name, binPath, binaryInfo); err != nil {

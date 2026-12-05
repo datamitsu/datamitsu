@@ -37,7 +37,10 @@ func dependencyPathFixture(t *testing.T, cacheDir string) (*BinManager, map[stri
 	apps["sh"] = App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Shell: &AppConfigShell{Args: nil, Name: "sh"}}
 	apps["runtime"] = App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &AppConfigUV{PackageName: "", Version: "", Runtime: "", LockFile: "", RequiresPython: ""}}
 	apps["root"] = App{Required: false, Lazy: false, Description: "", VersionCheck: nil, OfficialURL: "", OfficialURLDerived: false, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Binary: binary, DependsOn: edges("a", "sh", "runtime")}
-	runtimeTool := filepath.Join(t.TempDir(), "runtime-tool")
+	runtimeTool := filepath.Join(env.GetStorePath(), "runtime-tool")
+	if err := os.MkdirAll(filepath.Dir(runtimeTool), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(runtimeTool, []byte("stub"), 0o755); err != nil {
 		t.Fatal(err)
 	}

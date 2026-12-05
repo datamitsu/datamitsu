@@ -61,6 +61,11 @@ func extractBinary(archivePath string, contentType BinContentType, binaryPath *s
 }
 
 func extractBinaryFile(srcPath string, destDir string) (string, error) {
+	root, err := os.OpenRoot(filepath.Dir(srcPath))
+	if err != nil {
+		return "", fmt.Errorf("open binary staging root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
 	tmpFile, err := os.CreateTemp(destDir, "binary-*")
 	if err != nil {
 		return "", fmt.Errorf("failed to create temp file: %w", err)
@@ -69,8 +74,7 @@ func extractBinaryFile(srcPath string, destDir string) (string, error) {
 	if err := tmpFile.Close(); err != nil {
 		log.Warn("failed to close temp file", zap.String("path", tmpPath), zap.Error(err))
 	}
-
-	src, err := os.Open(srcPath)
+	src, err := root.Open(filepath.Base(srcPath))
 	if err != nil {
 		_ = os.Remove(tmpPath)
 		return "", fmt.Errorf("failed to open source file: %w", err)
@@ -103,14 +107,18 @@ func extractBinaryFile(srcPath string, destDir string) (string, error) {
 	}
 
 	log.Debug("binary file copied", zap.String("dst", tmpPath))
-
 	return tmpPath, nil
 }
 
 // binaryPath is unused here (single-file decompression has no member to select)
 // but kept for the uniform extractBinary dispatch signature.
 func extractGz(gzPath string, _ *string, destDir string) (string, error) {
-	gzFile, err := os.Open(gzPath)
+	root, err := os.OpenRoot(filepath.Dir(gzPath))
+	if err != nil {
+		return "", fmt.Errorf("open gzip staging root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	gzFile, err := root.Open(filepath.Base(gzPath))
 	if err != nil {
 		return "", fmt.Errorf("failed to open gz file: %w", err)
 	}
@@ -161,7 +169,12 @@ func extractTarGz(tarGzPath string, binaryPath *string, destDir string) (string,
 		return "", errors.New("binaryPath is required for tar.gz archives")
 	}
 
-	file, err := os.Open(tarGzPath)
+	root, err := os.OpenRoot(filepath.Dir(tarGzPath))
+	if err != nil {
+		return "", fmt.Errorf("open tar.gz staging root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	file, err := root.Open(filepath.Base(tarGzPath))
 	if err != nil {
 		return "", fmt.Errorf("failed to open tar.gz file: %w", err)
 	}
@@ -189,7 +202,12 @@ func extractTarXz(tarXzPath string, binaryPath *string, destDir string) (string,
 		return "", errors.New("binaryPath is required for tar.xz archives")
 	}
 
-	file, err := os.Open(tarXzPath)
+	root, err := os.OpenRoot(filepath.Dir(tarXzPath))
+	if err != nil {
+		return "", fmt.Errorf("open tar.xz staging root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	file, err := root.Open(filepath.Base(tarXzPath))
 	if err != nil {
 		return "", fmt.Errorf("failed to open tar.xz file: %w", err)
 	}
@@ -290,7 +308,12 @@ func extractTarBz2(tarBz2Path string, binaryPath *string, destDir string) (strin
 		return "", errors.New("binaryPath is required for tar.bz2 archives")
 	}
 
-	file, err := os.Open(tarBz2Path)
+	root, err := os.OpenRoot(filepath.Dir(tarBz2Path))
+	if err != nil {
+		return "", fmt.Errorf("open tar.bz2 source root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	file, err := root.Open(filepath.Base(tarBz2Path))
 	if err != nil {
 		return "", fmt.Errorf("failed to open tar.bz2 file: %w", err)
 	}
@@ -309,7 +332,12 @@ func extractTarZst(tarZstPath string, binaryPath *string, destDir string) (strin
 		return "", errors.New("binaryPath is required for tar.zst archives")
 	}
 
-	file, err := os.Open(tarZstPath)
+	root, err := os.OpenRoot(filepath.Dir(tarZstPath))
+	if err != nil {
+		return "", fmt.Errorf("open tar.zst source root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	file, err := root.Open(filepath.Base(tarZstPath))
 	if err != nil {
 		return "", fmt.Errorf("failed to open tar.zst file: %w", err)
 	}
@@ -333,7 +361,12 @@ func extractTar(tarPath string, binaryPath *string, destDir string) (string, err
 		return "", errors.New("binaryPath is required for tar archives")
 	}
 
-	file, err := os.Open(tarPath)
+	root, err := os.OpenRoot(filepath.Dir(tarPath))
+	if err != nil {
+		return "", fmt.Errorf("open tar source root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	file, err := root.Open(filepath.Base(tarPath))
 	if err != nil {
 		return "", fmt.Errorf("failed to open tar file: %w", err)
 	}
@@ -443,7 +476,12 @@ func copyTarEntryToTemp(tarReader *tar.Reader, destDir string) (string, error) {
 }
 
 func extractBz2(bz2Path string, _ *string, destDir string) (string, error) {
-	file, err := os.Open(bz2Path)
+	root, err := os.OpenRoot(filepath.Dir(bz2Path))
+	if err != nil {
+		return "", fmt.Errorf("open bz2 source root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	file, err := root.Open(filepath.Base(bz2Path))
 	if err != nil {
 		return "", fmt.Errorf("failed to open bz2 file: %w", err)
 	}
@@ -458,7 +496,12 @@ func extractBz2(bz2Path string, _ *string, destDir string) (string, error) {
 }
 
 func extractXz(xzPath string, _ *string, destDir string) (string, error) {
-	file, err := os.Open(xzPath)
+	root, err := os.OpenRoot(filepath.Dir(xzPath))
+	if err != nil {
+		return "", fmt.Errorf("open xz source root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	file, err := root.Open(filepath.Base(xzPath))
 	if err != nil {
 		return "", fmt.Errorf("failed to open xz file: %w", err)
 	}
@@ -477,7 +520,12 @@ func extractXz(xzPath string, _ *string, destDir string) (string, error) {
 }
 
 func extractZst(zstPath string, _ *string, destDir string) (string, error) {
-	file, err := os.Open(zstPath)
+	root, err := os.OpenRoot(filepath.Dir(zstPath))
+	if err != nil {
+		return "", fmt.Errorf("open zst source root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	file, err := root.Open(filepath.Base(zstPath))
 	if err != nil {
 		return "", fmt.Errorf("failed to open zst file: %w", err)
 	}
@@ -546,7 +594,12 @@ func extractBinaryToDir(archivePath string, contentType BinContentType, destDir 
 }
 
 func extractTarGzToDir(archivePath, destDir string) (string, error) {
-	file, err := os.Open(archivePath)
+	root, err := os.OpenRoot(filepath.Dir(archivePath))
+	if err != nil {
+		return "", fmt.Errorf("open tar.gz source root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	file, err := root.Open(filepath.Base(archivePath))
 	if err != nil {
 		return "", fmt.Errorf("failed to open tar.gz file: %w", err)
 	}
@@ -570,7 +623,12 @@ func extractTarGzToDir(archivePath, destDir string) (string, error) {
 }
 
 func extractTarXzToDir(archivePath, destDir string) (string, error) {
-	file, err := os.Open(archivePath)
+	root, err := os.OpenRoot(filepath.Dir(archivePath))
+	if err != nil {
+		return "", fmt.Errorf("open tar.xz source root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	file, err := root.Open(filepath.Base(archivePath))
 	if err != nil {
 		return "", fmt.Errorf("failed to open tar.xz file: %w", err)
 	}
@@ -589,7 +647,12 @@ func extractTarXzToDir(archivePath, destDir string) (string, error) {
 }
 
 func extractTarBz2ToDir(archivePath, destDir string) (string, error) {
-	file, err := os.Open(archivePath)
+	root, err := os.OpenRoot(filepath.Dir(archivePath))
+	if err != nil {
+		return "", fmt.Errorf("open tar.bz2 source root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	file, err := root.Open(filepath.Base(archivePath))
 	if err != nil {
 		return "", fmt.Errorf("failed to open tar.bz2 file: %w", err)
 	}
@@ -604,7 +667,12 @@ func extractTarBz2ToDir(archivePath, destDir string) (string, error) {
 }
 
 func extractTarZstToDir(archivePath, destDir string) (string, error) {
-	file, err := os.Open(archivePath)
+	root, err := os.OpenRoot(filepath.Dir(archivePath))
+	if err != nil {
+		return "", fmt.Errorf("open tar.zst source root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	file, err := root.Open(filepath.Base(archivePath))
 	if err != nil {
 		return "", fmt.Errorf("failed to open tar.zst file: %w", err)
 	}
@@ -624,7 +692,12 @@ func extractTarZstToDir(archivePath, destDir string) (string, error) {
 }
 
 func extractTarPlainToDir(archivePath, destDir string) (string, error) {
-	file, err := os.Open(archivePath)
+	root, err := os.OpenRoot(filepath.Dir(archivePath))
+	if err != nil {
+		return "", fmt.Errorf("open tar source root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	file, err := root.Open(filepath.Base(archivePath))
 	if err != nil {
 		return "", fmt.Errorf("failed to open tar file: %w", err)
 	}
@@ -647,13 +720,18 @@ func extractZipToDir(zipPath, destDir string) (string, error) {
 			log.Warn("failed to close zip reader", zap.Error(err))
 		}
 	}()
+	root, err := os.OpenRoot(destDir)
+	if err != nil {
+		return "", fmt.Errorf("open zip extraction parent: %w", err)
+	}
+	defer func() { _ = root.Close() }()
 
 	tmpDir, err := os.MkdirTemp(destDir, "extractdir-*")
 	if err != nil {
 		return "", fmt.Errorf("failed to create temp directory: %w", err)
 	}
 	if err := extractZipEntries(reader.File, tmpDir); err != nil {
-		_ = os.RemoveAll(tmpDir)
+		_ = root.RemoveAll(filepath.Base(tmpDir))
 		return "", err
 	}
 	return tmpDir, nil
@@ -724,12 +802,21 @@ func extractZipEntries(files []*zip.File, destDir string) error {
 }
 
 func extractTarToDir(tarReader *tar.Reader, destDir string) (string, error) {
+	root, err := os.OpenRoot(destDir)
+	if err != nil {
+		return "", fmt.Errorf("open tar extraction parent: %w", err)
+	}
+	defer func() { _ = root.Close() }()
 	tmpDir, err := os.MkdirTemp(destDir, "extractdir-*")
 	if err != nil {
 		return "", fmt.Errorf("failed to create temp directory: %w", err)
 	}
+	tmpName, err := filepath.Rel(root.Name(), tmpDir)
+	if err != nil {
+		return "", fmt.Errorf("resolve temporary extraction directory: %w", err)
+	}
 	if err := extractTarEntries(tarReader, tmpDir); err != nil {
-		_ = os.RemoveAll(tmpDir)
+		_ = root.RemoveAll(tmpName)
 		return "", err
 	}
 	return tmpDir, nil

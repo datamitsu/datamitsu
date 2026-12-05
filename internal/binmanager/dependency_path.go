@@ -2,6 +2,8 @@ package binmanager
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -68,24 +70,6 @@ func commandName(app string) string {
 	return BinaryCommandFileName(app, runtime.GOOS)
 }
 
-// linkDependency creates one PATH entry. Windows creates symlinks only under Developer Mode or with
-// elevation, which source mode may ask of a user but a plain `datamitsu exec` must not, so a hard
-// link stands in there: it needs no privilege, the entry lives on the store's own volume, and the
-// target never changes under a content-addressed name.
-func linkDependency(target, entry string) error {
-	err := os.Symlink(target, entry)
-	if err == nil {
-		return nil
-	}
-	if runtime.GOOS != "windows" {
-		return fmt.Errorf("symlink %s: %w", entry, err)
-	}
-	if linkErr := os.Link(target, entry); linkErr != nil {
-		return fmt.Errorf("link %s: %w", entry, errors.Join(err, linkErr))
-	}
-	return nil
-}
-
 // dependencyPathDir is content-addressed by every name and target it holds, so a dependency bump
 // produces a new directory instead of rewriting one that a running process may still be using.
 func dependencyPathDir(links []dependencyLink) (string, error) {
@@ -117,50 +101,82 @@ func dependencyPathEntries(dir string, links []dependencyLink) []string {
 // started from it may still be running, and a second process repairing the same directory would
 // otherwise delete the copy the first had just finished. The name fixes the content, so the missing
 // entries are added in place instead, and one another process created meanwhile counts as done.
-func ensureDependencyPathDir(dir string, links []dependencyLink) error {
-	entries := dependencyPathEntries(dir, links)
-	if allPathsExist(entries) {
-		return nil
-	}
-	if _, err := os.Stat(dir); err == nil {
-		return repairDependencyPathDir(dir, links)
-	}
+func ensureDependencyPathDir(dir string, links []dependencyLink) (err error) {
 	parent := filepath.Dir(dir)
-	if err := os.MkdirAll(parent, 0o755); err != nil {
-		return fmt.Errorf("create %s: %w", parent, err)
-	}
-	staged, err := os.MkdirTemp(parent, ".staging-")
+	store, err := os.OpenRoot(filepath.Dir(parent))
 	if err != nil {
+		return fmt.Errorf("open dependency PATH store: %w", err)
+	}
+	defer func() { err = errors.Join(err, store.Close()) }()
+	parentName := filepath.Base(parent)
+	if err := store.MkdirAll(parentName, 0o755); err != nil {
+		return fmt.Errorf("create dependency PATH parent: %w", err)
+	}
+	root, err := store.OpenRoot(parentName)
+	if err != nil {
+		return fmt.Errorf("open dependency PATH parent: %w", err)
+	}
+	defer func() { err = errors.Join(err, root.Close()) }()
+	dirName := filepath.Base(dir)
+	if _, err := root.Stat(dirName); err == nil {
+		return repairDependencyPathRoot(store, root, parentName, dirName, links)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("inspect dependency PATH directory: %w", err)
+	}
+	var id [12]byte
+	if _, err := rand.Read(id[:]); err != nil {
 		return fmt.Errorf("stage dependency PATH directory: %w", err)
 	}
-	// After a successful rename the staged path no longer exists, so this only cleans up failures.
-	defer func() { _ = os.RemoveAll(staged) }()
-	// MkdirTemp creates 0700; the store is shared with other users of the same group (an image
-	// run under an arbitrary UID in group 0), so the directory gets the store's usual mode.
-	if err := os.Chmod(staged, 0o755); err != nil {
+	stageName := ".staging-" + hex.EncodeToString(id[:])
+	if err := root.Mkdir(stageName, 0o700); err != nil {
+		return fmt.Errorf("stage dependency PATH directory: %w", err)
+	}
+	defer func() { _ = root.RemoveAll(stageName) }()
+	if err := root.Chmod(stageName, 0o755); err != nil {
 		return fmt.Errorf("stage dependency PATH directory: %w", err)
 	}
 	for _, link := range links {
-		if err := linkDependency(link.target, filepath.Join(staged, link.name)); err != nil {
+		entry := filepath.Join(parentName, stageName, link.name)
+		if err := linkDependencyAt(store, link.target, entry); err != nil {
 			return fmt.Errorf("link dependency %q: %w", link.name, err)
 		}
 	}
-	if os.Rename(staged, dir) == nil {
+	if root.Rename(stageName, dirName) == nil {
 		return nil
 	}
-	// Another run created the directory between the check above and the rename.
-	return repairDependencyPathDir(dir, links)
+	return repairDependencyPathRoot(store, root, parentName, dirName, links)
 }
 
-func repairDependencyPathDir(dir string, links []dependencyLink) error {
+func repairDependencyPathRoot(store, parent *os.Root, parentName, dirName string, links []dependencyLink) error {
+	if _, err := parent.Stat(dirName); err != nil {
+		return fmt.Errorf("inspect dependency PATH directory: %w", err)
+	}
 	for _, link := range links {
-		entry := filepath.Join(dir, link.name)
-		if pathExists(entry) {
+		entry := filepath.Join(parentName, dirName, link.name)
+		if pathExistsInRoot(store, entry) {
 			continue
 		}
-		if err := linkDependency(link.target, entry); err != nil && !pathExists(entry) {
-			return fmt.Errorf("repair dependency %q in %s: %w", link.name, dir, err)
+		if err := linkDependencyAt(store, link.target, entry); err != nil && !pathExistsInRoot(store, entry) {
+			return fmt.Errorf("repair dependency %q: %w", link.name, err)
 		}
+	}
+	return nil
+}
+
+func linkDependencyAt(store *os.Root, target, entry string) error {
+	err := store.Symlink(target, entry)
+	if err == nil {
+		return nil
+	}
+	if runtime.GOOS != "windows" {
+		return fmt.Errorf("symlink %s: %w", entry, err)
+	}
+	relTarget, err := filepath.Rel(store.Name(), target)
+	if err != nil {
+		return fmt.Errorf("relative dependency target: %w", err)
+	}
+	if err := store.Link(relTarget, entry); err != nil {
+		return fmt.Errorf("link %s: %w", entry, err)
 	}
 	return nil
 }

@@ -119,14 +119,20 @@ func installedCommandPath(app, installPath string, info BinaryOsArchInfo, goos s
 // The executable bit is not part of the shape: a staged OCI payload gets it only after its
 // content is verified. CheckSingleFileInstallation is the readiness of an installed target.
 func SingleFileInstallationShape(dir, command string) (fs.FileInfo, error) {
-	root, err := os.Lstat(dir)
+	parent, err := os.OpenRoot(filepath.Dir(dir))
+	if err != nil {
+		return nil, fmt.Errorf("binary installation %s is not present: %w", dir, err)
+	}
+	defer func() { _ = parent.Close() }()
+	name := filepath.Base(dir)
+	root, err := parent.Lstat(name)
 	if err != nil {
 		return nil, fmt.Errorf("binary installation %s is not present: %w", dir, err)
 	}
 	if !root.IsDir() {
 		return nil, fmt.Errorf("binary installation %s is not a directory; remove it and retry", dir)
 	}
-	f, err := os.Open(dir)
+	f, err := parent.Open(name)
 	if err != nil {
 		return nil, fmt.Errorf("open binary installation %s: %w", dir, err)
 	}

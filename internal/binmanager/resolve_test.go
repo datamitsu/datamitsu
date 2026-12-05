@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/datamitsu/datamitsu/internal/env"
 	"github.com/datamitsu/datamitsu/internal/syslist"
 )
 
@@ -279,7 +280,10 @@ func TestResolveCommandInfo_MergesAppEnv(t *testing.T) {
 func TestResolveCommandInfo_RequiredPathsDecideInstalled(t *testing.T) {
 	t.Setenv("DATAMITSU_CACHE_DIR", t.TempDir())
 
-	store := t.TempDir()
+	store := filepath.Join(env.GetStorePath(), "resolve-test")
+	if err := os.MkdirAll(store, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	command := filepath.Join(store, "yamllint")
 	interpreter := filepath.Join(store, "python")
 	if err := os.WriteFile(command, []byte("#!/bin/sh\n"), 0o755); err != nil {
