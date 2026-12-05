@@ -471,3 +471,14 @@ func TestResolveRejectsNonDirectoryMercurialMarker(t *testing.T) {
 		t.Fatalf("Resolve() error = %v; want invalid Mercurial marker error", err)
 	}
 }
+
+func TestResolveReportsWorkingDirectoryFailure(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	if err := os.Remove(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Resolve(context.Background(), "relative", nil); err == nil || !strings.Contains(err.Error(), "resolve working directory") {
+		t.Fatalf("Resolve() error = %v; want working-directory failure", err)
+	}
+}

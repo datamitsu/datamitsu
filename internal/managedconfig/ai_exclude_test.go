@@ -380,3 +380,28 @@ func TestUpdateAIExcludePreservesSuccessorLock(t *testing.T) {
 		t.Fatalf("successor lock did not survive publication cleanup: %v", err)
 	}
 }
+
+func TestMercurialContentBuildersValidateAndAppend(t *testing.T) {
+	block := []byte("managed\n")
+	gotIgnore := appendHgAIExclude([]byte("user"), block)
+	if string(gotIgnore) != "user\nmanaged\n" {
+		t.Fatalf("appendHgAIExclude() = %q; want preserved content and separator", gotIgnore)
+	}
+	if gotIgnore := appendHgAIExclude(gotIgnore, block); string(gotIgnore) != "user\nmanaged\n" {
+		t.Fatalf("appendHgAIExclude() duplicated its block: %q", gotIgnore)
+	}
+
+	entry := "ignore.datamitsu = .hg/datamitsu-ai.ignore"
+	updated, err := appendHgAISetting([]byte("[ui]\nusername = user"), entry)
+	if err != nil || !bytes.Contains(updated, []byte("username = user\n\n[ui]\n"+entry+"\n")) {
+		t.Fatalf("appendHgAISetting() = %q, %v; want retained settings and managed entry", updated, err)
+	}
+	for _, current := range [][]byte{
+		[]byte("[ui]\nignore.datamitsu = .hg/other.ignore\n"),
+		[]byte("[ui]\nignore.datamitsu = .hg/one\nignore.datamitsu = .hg/two\n"),
+	} {
+		if _, err := appendHgAISetting(current, entry); err == nil {
+			t.Errorf("appendHgAISetting(%q) accepted a conflicting setting", current)
+		}
+	}
+}

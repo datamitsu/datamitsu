@@ -512,3 +512,14 @@ func TestGetRepoContextAtDoesNotCacheCanceledResolution(t *testing.T) {
 		t.Fatalf("second lookup = %+v after %d calls; want root %q after retry", got, calls, root)
 	}
 }
+
+func TestGetRepoContextAtReportsWorkingDirectoryFailure(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	if err := os.Remove(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetRepoContextAt(context.Background(), "relative"); err == nil {
+		t.Fatal("GetRepoContextAt() succeeded when cwd was removed")
+	}
+}

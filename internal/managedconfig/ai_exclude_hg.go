@@ -41,14 +41,7 @@ func ensureHgAIExclude(root string) (bool, error) {
 	ignoreFile := filepath.Join(root, filepath.FromSlash(hgAIIgnorePath))
 	block := []byte("# datamitsu managed AI artifacts\nsyntax: rootglob\n" + strings.Join(aiExcludePatterns(), "\n") + "\n")
 	ignoreChanged, err := updateAIManagedFile(ignoreFile, "Mercurial AI ignore", os.Rename, func(current []byte) ([]byte, error) {
-		if bytes.Contains(current, block) {
-			return current, nil
-		}
-		updated := append([]byte(nil), current...)
-		if len(updated) > 0 && updated[len(updated)-1] != '\n' {
-			updated = append(updated, '\n')
-		}
-		return append(updated, block...), nil
+		return appendHgAIExclude(current, block), nil
 	})
 	if err != nil {
 		return false, err
@@ -56,30 +49,45 @@ func ensureHgAIExclude(root string) (bool, error) {
 
 	entry := "ignore.datamitsu = " + filepath.ToSlash(hgAIIgnorePath)
 	hgrcChanged, err := updateAIManagedFile(hgrc, "Mercurial local config", os.Rename, func(current []byte) ([]byte, error) {
-		value, found, err := hgAISetting(current)
-		if err != nil {
-			return nil, err
-		}
-		if found {
-			if value != filepath.ToSlash(hgAIIgnorePath) {
-				return nil, fmt.Errorf("mercurial ui.ignore.datamitsu already points to %q", value)
-			}
-			return current, nil
-		}
-		updated := append([]byte(nil), current...)
-		if len(updated) > 0 && updated[len(updated)-1] != '\n' {
-			updated = append(updated, '\n')
-		}
-		if len(updated) > 0 {
-			updated = append(updated, '\n')
-		}
-		updated = append(updated, []byte("[ui]\n"+entry+"\n")...)
-		return updated, nil
+		return appendHgAISetting(current, entry)
 	})
 	if err != nil {
 		return false, err
 	}
 	return ignoreChanged || hgrcChanged, nil
+}
+
+func appendHgAIExclude(current, block []byte) []byte {
+	if bytes.Contains(current, block) {
+		return current
+	}
+	updated := append([]byte(nil), current...)
+	if len(updated) > 0 && updated[len(updated)-1] != '\n' {
+		updated = append(updated, '\n')
+	}
+	return append(updated, block...)
+}
+
+func appendHgAISetting(current []byte, entry string) ([]byte, error) {
+	value, found, err := hgAISetting(current)
+	if err != nil {
+		return nil, err
+	}
+	if found {
+		if value != filepath.ToSlash(hgAIIgnorePath) {
+			return nil, fmt.Errorf("mercurial ui.ignore.datamitsu already points to %q", value)
+		}
+		return current, nil
+	}
+	updated := append([]byte(nil), current...)
+	if len(updated) > 0 && updated[len(updated)-1] != '\n' {
+		updated = append(updated, '\n')
+	}
+	if len(updated) > 0 {
+		updated = append(updated, '\n')
+	}
+	updated = append(updated, []byte("[ui]\n"+entry+"\n")...)
+	return updated, nil
 }
 
 func readHgHgrc(path string) ([]byte, error) {
