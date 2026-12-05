@@ -386,3 +386,17 @@ func TestNewRejectsDirectoryOutsideRepository(t *testing.T) {
 		t.Fatalf("New() error = %v, want no-repository error", err)
 	}
 }
+
+func TestNewRepositoryIgnoreCompilesForGit(t *testing.T) {
+	root := initRepo(t)
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte("generated\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	matcher, err := NewRepositoryIgnore(context.Background(), root, root)
+	if err != nil {
+		t.Fatalf("NewRepositoryIgnore() error = %v", err)
+	}
+	if !matcher.IsIgnored("generated", false) {
+		t.Error("NewRepositoryIgnore() did not apply the root .gitignore")
+	}
+}
