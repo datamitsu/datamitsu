@@ -184,8 +184,8 @@ settings:
 catalogs:
   default:
     '@shibanet0/datamitsu-config':
-      specifier: 0.0.0-unstable.20261205.cb213a5
-      version: 0.0.0-unstable.20261205.cb213a5
+      specifier: 0.7.1
+      version: 0.7.1
 
 overrides:
   '@docusaurus/plugin-ideal-image': 3.10.2
@@ -196,7 +196,7 @@ importers:
     devDependencies:
       '@shibanet0/datamitsu-config':
         specifier: 'catalog:'
-        version: 0.0.0-unstable.20261205.cb213a5
+        version: 0.7.1
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
@@ -208,7 +208,7 @@ importers:
     devDependencies:
       '@shibanet0/datamitsu-config':
         specifier: 'catalog:'
-        version: 0.0.0-unstable.20261205.cb213a5
+        version: 0.7.1
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
@@ -235,7 +235,7 @@ importers:
     devDependencies:
       '@shibanet0/datamitsu-config':
         specifier: 'catalog:'
-        version: 0.0.0-unstable.20261205.cb213a5
+        version: 0.7.1
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.3.2
         version: 7.3.2(svelte@5.59.2)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -268,7 +268,7 @@ importers:
         version: 4.0.0
       '@shibanet0/datamitsu-config':
         specifier: 'catalog:'
-        version: 0.0.0-unstable.20261205.cb213a5
+        version: 0.7.1
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
@@ -290,7 +290,7 @@ importers:
         version: link:../../packaging/npm/datamitsu
       '@shibanet0/datamitsu-config':
         specifier: 'catalog:'
-        version: 0.0.0-unstable.20261205.cb213a5
+        version: 0.7.1
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
@@ -357,7 +357,7 @@ importers:
         version: 3.10.2(@swc/core@1.16.22)(@swc/html@1.16.22)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.33))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.33)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sharp@0.32.6(bare-buffer@3.7.2))(supports-color@8.1.1)(svgo@3.3.5)
       '@shibanet0/datamitsu-config':
         specifier: 'catalog:'
-        version: 0.0.0-unstable.20261205.cb213a5
+        version: 0.7.1
       '@types/react':
         specifier: 19.3.3
         version: 19.3.3
@@ -1118,10 +1118,10 @@ packages:
     resolution: {integrity: sha512-ooWCrlZP11i8GImSjTHYHLkvFDP48nS4+204nGb1RiX/WXYHmJA2III9/e2DWVabCESdW7hBAEzHRqUn9OUVvQ==}
     engines: {node: '>=0.1.90'}
 
-  '@commander-js/extra-typings@15.1.0':
-    resolution: {integrity: sha512-FsI7l5tFON52RyyDKyCkvwFl+peHZuP5TZ7AhxbDFGo/5T6KQd4+KE48aJ8jrDSSAQDvZ8hYKX47fmwZ5bGFNw==}
+  '@commander-js/extra-typings@15.0.0':
+    resolution: {integrity: sha512-yeJlba62xqmkgELUsn7356MEnzLLu/fw2x4lofFqGnXh6YysRdEs2BaLeLtg1+KU0AXvMeqQvTTp+3hBEBK+EA==}
     peerDependencies:
-      commander: ~15.1.0
+      commander: ~15.0.0
 
   '@csstools/cascade-layer-name-parser@2.0.5':
     resolution: {integrity: sha512-p1ko5eHgV+MgXFVa4STPKpvPxr6ReS8oS2jzTukjR74i5zJNyWO1ZM1m8YKBXnzDKWfBN1ztLYlHxbVemDD88A==}
@@ -1423,48 +1423,48 @@ packages:
     peerDependencies:
       postcss: ^8.4
 
-  '@datamitsu/datamitsu-darwin-arm64@0.0.0-unstable.202612050024.47454086560.1':
-    resolution: {integrity: sha512-RJRKfs6scB24Rj8tXuowoiPkpZ3TyWaq2J4irFjeTRehs87JbB8KBQtQXjXy+Y8d8WkKV5zzvtfQH0LZ6Ac39g==}
+  '@datamitsu/datamitsu-darwin-arm64@0.6.0':
+    resolution: {integrity: sha512-n9u8ncGgH/JyhL7I9WXlqWSXncksptWaTC2TZDNcGlfs/PrHk6oKxXbomsrNiTsh+g0QJ3LG9e0+eob+50tWpQ==}
     cpu: [arm64]
     os: [darwin]
 
-  '@datamitsu/datamitsu-darwin-x64@0.0.0-unstable.202612050024.47454086560.1':
-    resolution: {integrity: sha512-eoAWN0CDzrpLMG/a177PSBtu4nxShQergh+YE5NShUcaNay57wnZur+3ffXFeLJUJXs9H6oicwfeEx3GnhtxZQ==}
+  '@datamitsu/datamitsu-darwin-x64@0.6.0':
+    resolution: {integrity: sha512-AKQJeAoLyV8v6c5N8kcKvNaXzJkH6tQeEDWLMORxy9BdYp12jEQzROCsLq3heWfN7/+vH48N468o+QKVbjJR3A==}
     cpu: [x64]
     os: [darwin]
 
-  '@datamitsu/datamitsu-freebsd-arm64@0.0.0-unstable.202612050024.47454086560.1':
-    resolution: {integrity: sha512-RQMDmy4vWKrQQULKNDxTtQGFf3SwzTbbQqc9j369mt6Dq9rFJkhW7BgE59ATBsKMAz6xUkGOYmaLkj1eVsaYmw==}
+  '@datamitsu/datamitsu-freebsd-arm64@0.6.0':
+    resolution: {integrity: sha512-GUMAIM/LIHoOvRfFcnQZssoLDo0Ji65BPX3oDZmvCf2lk5+ytzG1ZV2GE/whoPcMj96eIFgE4UTgv5VPrsCWMA==}
     cpu: [arm64]
     os: [freebsd]
 
-  '@datamitsu/datamitsu-freebsd-x64@0.0.0-unstable.202612050024.47454086560.1':
-    resolution: {integrity: sha512-P4xSqyhCWFiARc8IYh/htseREwJWJhUtcZbVIaqDyFKIPsnkxFAMkeKC5e1auXdLWKtvVugn3ht32jFpQLslqw==}
+  '@datamitsu/datamitsu-freebsd-x64@0.6.0':
+    resolution: {integrity: sha512-UIMJ1iWCAEsVsj247O88/2xT5WCVXB9JMVhiskqoLtHr4ghXYjanKl9jG9F73KJdMNSOvlNPMzKf/nlO+OP+HQ==}
     cpu: [x64]
     os: [freebsd]
 
-  '@datamitsu/datamitsu-linux-arm64@0.0.0-unstable.202612050024.47454086560.1':
-    resolution: {integrity: sha512-0XhxJLH5890ZmGGgSwSuKTJnrNn6jhAIhK1ypoQ3Xxmw18dUPNZmP/SpIqxYe5WH+GALx/4eVKpv0hczEWbw4Q==}
+  '@datamitsu/datamitsu-linux-arm64@0.6.0':
+    resolution: {integrity: sha512-zwm0OVlAHW2rY90m9jimhoP+gSS59na6b7grnamcpIN3GhdYkBzXd7ssV1jVhpowwrbjHa/8AinZbQMQDEE5SQ==}
     cpu: [arm64]
     os: [linux]
 
-  '@datamitsu/datamitsu-linux-x64@0.0.0-unstable.202612050024.47454086560.1':
-    resolution: {integrity: sha512-4q6E/1jbamheQC3dRS6FTEPk7SbhDj9DLCQ+lF6kHdf+WwTZMVyl3kx9SzbqTwTLjMVuMD7J5GQDVsUNLiN37g==}
+  '@datamitsu/datamitsu-linux-x64@0.6.0':
+    resolution: {integrity: sha512-i0I3OM1DxTtpNK38ztRChXOc7cblVrC2d0rJg8RyndA6ERqwJpRDH0obkZ/94KTpDVQP/U47aeGC39IfRCHCag==}
     cpu: [x64]
     os: [linux]
 
-  '@datamitsu/datamitsu-win32-arm64@0.0.0-unstable.202612050024.47454086560.1':
-    resolution: {integrity: sha512-LYkZp4Q9pUPHEzCyrCrFkADgbpfzflPo24z4MUA04DAJccYoAp7TKejpy12uxZ3zjg7QdO51zHAtQCdIo+O3bg==}
+  '@datamitsu/datamitsu-win32-arm64@0.6.0':
+    resolution: {integrity: sha512-IqPcWcIRHi6aNvtMOI1VMgAyl2lOPKXdMYXojYbBaKBpF8rNAieE9tAHIcoecBfUZNuTPbG4OjDURo7tY3jSYA==}
     cpu: [arm64]
     os: [win32]
 
-  '@datamitsu/datamitsu-win32-x64@0.0.0-unstable.202612050024.47454086560.1':
-    resolution: {integrity: sha512-LNat+lmJtqRv//8edxBpMahvKeXY8aI9j70tnBeGjaFDssdzZu72v+UAJ7Pa9rDynkFN7QanQ9f5sUMLaE6DSQ==}
+  '@datamitsu/datamitsu-win32-x64@0.6.0':
+    resolution: {integrity: sha512-gE5Bdj6ZkQnSkG4yc/FsjT8Nforo3DtnoI+LepukuZZru970lqdyqj8STcW7oiH7KKbFvIX9CXWrL//iLzK9+A==}
     cpu: [x64]
     os: [win32]
 
-  '@datamitsu/datamitsu@0.0.0-unstable.202612050024.47454086560.1':
-    resolution: {integrity: sha512-2t74Qcx3+OMLO6zY7tdSa1jzPMAr/rB0EHuP2e23PdjDiza7jv3K1uAUrJo4RAElvwNBUrnUHa+bT4e3JSLiKg==}
+  '@datamitsu/datamitsu@0.6.0':
+    resolution: {integrity: sha512-O+7MLKGvMiPwyZejZUq8sBBxL0r5ZRJCSDdrFw4416Xv3V/IxYmJ3xQIH0gTcJdSb6bNCY+n5gIRk/9hnbPQEw==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -2696,9 +2696,9 @@ packages:
     resolution: {integrity: sha512-Nqc90v4lWCXyakD6xNyNACBJNJ0tNCwj2WNk/7ivyacYHxiITVgmLUFXTBOeCdy79iz6HtN9Y31uw/jbLrdOAg==}
     engines: {node: '>=20.0.0'}
 
-  '@shibanet0/datamitsu-config@0.0.0-unstable.20261205.cb213a5':
-    resolution: {integrity: sha512-zTnPNKMb/cD00SL3Jxh06nxexD0/CRrtxlv5u5wsafzcQthwIPMm8OcdT3iyFuKL28GztqO7k5NsRVL1alp8lQ==}
-    engines: {node: '>=22.13.0 <23 || >=24.0.0'}
+  '@shibanet0/datamitsu-config@0.7.1':
+    resolution: {integrity: sha512-zgxtQ5IUnke45xozO/Zq9LPJP/KlwD2Gwjn8TVHspSmqbslA3z1a39odcBIUOkFj1Pky9ELOd/xJREE0PDnKFA==}
+    engines: {node: '>=22.12.0'}
     hasBin: true
 
   '@sideway/address@4.1.5':
@@ -3906,6 +3906,10 @@ packages:
     resolution: {integrity: sha512-H+y0Jo/T1RZ9qPP4Eh1pkcQcLRglraJaSLoyOtHxu6AapkjWVCy2Sit1QQ4x3Dng8qDlSsZEet7g5Pq06MvTgw==}
     engines: {node: '>=20'}
 
+  commander@15.0.0:
+    resolution: {integrity: sha512-z67u4ZhzCL/Tydu1lJARtEZYWbWaN7oYLHbsuzocr6y4N6WZAagG3RQ4FW61V1/0+jImpj293XfrcYnd1qxtPg==}
+    engines: {node: '>=22.12.0'}
+
   commander@15.1.0:
     resolution: {integrity: sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ==}
     engines: {node: '>=22.12.0'}
@@ -4655,8 +4659,8 @@ packages:
     resolution: {integrity: sha512-mQw+2fkQbALzQ7V0MY0IqdnXNOeTtP4r0lN9z7AAawCXgqea7bDii20AYrIBrFd/Hx0M2Ocz6S111CaFkUcb0Q==}
     engines: {node: '>=0.8.x'}
 
-  execa@10.2.1:
-    resolution: {integrity: sha512-/Bofl3ZBh2Q4/PG0W63qFzP5vDAypi8Zc90UWTBzaDNIYiX7apPOd0N6L8hG8CojUdq4V51adu8BObP+iVsSTw==}
+  execa@10.1.1:
+    resolution: {integrity: sha512-yJAC9ulsE6fU0K6wzJBIH+wI+KAtMeu6Ck8rs23OVzvEhqXjGADdI6K+YNIDAjcQQ6AwXTD96cKExJo6xFJXyg==}
     engines: {node: '>=22'}
 
   execa@5.1.1:
@@ -8976,9 +8980,9 @@ snapshots:
   '@colors/colors@1.5.0':
     optional: true
 
-  '@commander-js/extra-typings@15.1.0(commander@15.1.0)':
+  '@commander-js/extra-typings@15.0.0(commander@15.0.0)':
     dependencies:
-      commander: 15.1.0
+      commander: 15.0.0
 
   '@csstools/cascade-layer-name-parser@2.0.5(@csstools/css-parser-algorithms@3.0.5(@csstools/css-tokenizer@3.0.4))(@csstools/css-tokenizer@3.0.4)':
     dependencies:
@@ -9289,42 +9293,42 @@ snapshots:
     dependencies:
       postcss: 8.5.33
 
-  '@datamitsu/datamitsu-darwin-arm64@0.0.0-unstable.202612050024.47454086560.1':
+  '@datamitsu/datamitsu-darwin-arm64@0.6.0':
     optional: true
 
-  '@datamitsu/datamitsu-darwin-x64@0.0.0-unstable.202612050024.47454086560.1':
+  '@datamitsu/datamitsu-darwin-x64@0.6.0':
     optional: true
 
-  '@datamitsu/datamitsu-freebsd-arm64@0.0.0-unstable.202612050024.47454086560.1':
+  '@datamitsu/datamitsu-freebsd-arm64@0.6.0':
     optional: true
 
-  '@datamitsu/datamitsu-freebsd-x64@0.0.0-unstable.202612050024.47454086560.1':
+  '@datamitsu/datamitsu-freebsd-x64@0.6.0':
     optional: true
 
-  '@datamitsu/datamitsu-linux-arm64@0.0.0-unstable.202612050024.47454086560.1':
+  '@datamitsu/datamitsu-linux-arm64@0.6.0':
     optional: true
 
-  '@datamitsu/datamitsu-linux-x64@0.0.0-unstable.202612050024.47454086560.1':
+  '@datamitsu/datamitsu-linux-x64@0.6.0':
     optional: true
 
-  '@datamitsu/datamitsu-win32-arm64@0.0.0-unstable.202612050024.47454086560.1':
+  '@datamitsu/datamitsu-win32-arm64@0.6.0':
     optional: true
 
-  '@datamitsu/datamitsu-win32-x64@0.0.0-unstable.202612050024.47454086560.1':
+  '@datamitsu/datamitsu-win32-x64@0.6.0':
     optional: true
 
-  '@datamitsu/datamitsu@0.0.0-unstable.202612050024.47454086560.1':
+  '@datamitsu/datamitsu@0.6.0':
     dependencies:
       tinyexec: 1.4.0
     optionalDependencies:
-      '@datamitsu/datamitsu-darwin-arm64': 0.0.0-unstable.202612050024.47454086560.1
-      '@datamitsu/datamitsu-darwin-x64': 0.0.0-unstable.202612050024.47454086560.1
-      '@datamitsu/datamitsu-freebsd-arm64': 0.0.0-unstable.202612050024.47454086560.1
-      '@datamitsu/datamitsu-freebsd-x64': 0.0.0-unstable.202612050024.47454086560.1
-      '@datamitsu/datamitsu-linux-arm64': 0.0.0-unstable.202612050024.47454086560.1
-      '@datamitsu/datamitsu-linux-x64': 0.0.0-unstable.202612050024.47454086560.1
-      '@datamitsu/datamitsu-win32-arm64': 0.0.0-unstable.202612050024.47454086560.1
-      '@datamitsu/datamitsu-win32-x64': 0.0.0-unstable.202612050024.47454086560.1
+      '@datamitsu/datamitsu-darwin-arm64': 0.6.0
+      '@datamitsu/datamitsu-darwin-x64': 0.6.0
+      '@datamitsu/datamitsu-freebsd-arm64': 0.6.0
+      '@datamitsu/datamitsu-freebsd-x64': 0.6.0
+      '@datamitsu/datamitsu-linux-arm64': 0.6.0
+      '@datamitsu/datamitsu-linux-x64': 0.6.0
+      '@datamitsu/datamitsu-win32-arm64': 0.6.0
+      '@datamitsu/datamitsu-win32-x64': 0.6.0
 
   '@discoveryjs/json-ext@0.5.7': {}
 
@@ -11391,12 +11395,12 @@ snapshots:
 
   '@secretlint/types@10.2.2': {}
 
-  '@shibanet0/datamitsu-config@0.0.0-unstable.20261205.cb213a5':
+  '@shibanet0/datamitsu-config@0.7.1':
     dependencies:
-      '@commander-js/extra-typings': 15.1.0(commander@15.1.0)
-      '@datamitsu/datamitsu': 0.0.0-unstable.202612050024.47454086560.1
-      commander: 15.1.0
-      execa: 10.2.1
+      '@commander-js/extra-typings': 15.0.0(commander@15.0.0)
+      '@datamitsu/datamitsu': 0.6.0
+      commander: 15.0.0
+      execa: 10.1.1
       fast-glob: 3.3.3
       tsx: 4.23.15
       type-fest: 5.10.0
@@ -12661,6 +12665,8 @@ snapshots:
 
   commander@14.0.3: {}
 
+  commander@15.0.0: {}
+
   commander@15.1.0: {}
 
   commander@2.20.3: {}
@@ -13448,7 +13454,7 @@ snapshots:
 
   events@3.3.0: {}
 
-  execa@10.2.1:
+  execa@10.1.1:
     dependencies:
       '@sindresorhus/merge-streams': 4.0.0
       figures: 6.1.0
