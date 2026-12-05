@@ -341,6 +341,14 @@ func TestPhysicalPathHandlesEmptyAndMissingPaths(t *testing.T) {
 	if got := physicalPath(want); got != filepath.Clean(want) {
 		t.Fatalf("physicalPath(missing) = %q, want %q", got, filepath.Clean(want))
 	}
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	if err := os.Remove(cwd); err != nil {
+		t.Fatal(err)
+	}
+	if got := physicalPath("relative"); got != "relative" {
+		t.Fatalf("physicalPath(relative) after cwd removal = %q, want relative", got)
+	}
 }
 
 func TestKindOrderUnknown(t *testing.T) {
@@ -480,5 +488,11 @@ func TestResolveReportsWorkingDirectoryFailure(t *testing.T) {
 	}
 	if _, err := Resolve(context.Background(), "relative", nil); err == nil || !strings.Contains(err.Error(), "resolve working directory") {
 		t.Fatalf("Resolve() error = %v; want working-directory failure", err)
+	}
+}
+
+func TestRequireDirectoryMarkerReportsMissingPath(t *testing.T) {
+	if err := requireDirectoryMarker(t.TempDir(), ".jj"); err == nil {
+		t.Fatal("requireDirectoryMarker() accepted a missing marker")
 	}
 }

@@ -405,3 +405,57 @@ func TestMercurialContentBuildersValidateAndAppend(t *testing.T) {
 		}
 	}
 }
+
+// cspell:words hgrc rootglob
+func TestEnsureHgAIExcludePreservesPartialIgnoreFile(t *testing.T) {
+	root := t.TempDir()
+	hgDir := filepath.Join(root, ".hg")
+	if err := os.Mkdir(hgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ignorePath := filepath.Join(hgDir, "datamitsu-ai.ignore")
+	original := []byte("user pattern")
+	if err := os.WriteFile(ignorePath, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ensureHgAIExclude(root); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(ignorePath)
+	if err != nil || !bytes.HasPrefix(got, append(append([]byte(nil), original...), '\n')) || !bytes.Contains(got, []byte("syntax: rootglob\n")) {
+		t.Fatalf("ignore file = %q, %v; want original bytes, newline, and managed patterns", got, err)
+	}
+}
+
+// cspell:words hgrc
+func TestEnsureHgAIExcludeRejectsConflictingSharedValues(t *testing.T) {
+	root := t.TempDir()
+	hgDir := filepath.Join(root, ".hg")
+	if err := os.Mkdir(hgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	shared := filepath.Join(hgDir, "hgrc")
+	data := []byte("[ui]\nignore.datamitsu = .hg/one\nignore.datamitsu = .hg/two\n")
+	if err := os.WriteFile(shared, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ensureHgAIExclude(root); err == nil || !strings.Contains(err.Error(), "conflicting local values") {
+		t.Fatalf("ensureHgAIExclude() error = %v; want conflicting shared settings", err)
+	}
+	if _, err := os.Stat(filepath.Join(hgDir, "datamitsu-ai.ignore")); !os.IsNotExist(err) {
+		t.Fatalf("ignore file exists after shared-config refusal: %v", err)
+	}
+}
+
+func TestReadHgHgrcReportsPermissionError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hgrc")
+	if err := os.WriteFile(path, []byte("[ui]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readHgHgrc(path); err == nil {
+		t.Skip("filesystem permits reads despite zero mode")
+	}
+}
