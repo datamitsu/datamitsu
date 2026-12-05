@@ -1,0 +1,38 @@
+[
+  {
+    "character" : 19,
+    "file" : "/work/swiftlint/First.swift",
+    "line" : 1,
+    "reason" : "Force casts should be avoided",
+    "rule_id" : "force_cast",
+    "severity" : "Error",
+    "type" : "Force Cast"
+  },
+  {
+    "character" : 29,
+    "file" : "/work/swiftlint/First.swift",
+    "line" : 1,
+    "reason" : "Lines should not have trailing whitespace",
+    "rule_id" : "trailing_whitespace",
+    "severity" : "Warning",
+    "type" : "Trailing Whitespace"
+  },
+  {
+    "character" : null,
+    "file" : "/work/swiftlint/NoFinalNewline.swift",
+    "line" : 1,
+    "reason" : "Files should have a single trailing newline",
+    "rule_id" : "trailing_newline",
+    "severity" : "Warning",
+    "type" : "Trailing Newline"
+  },
+  {
+    "character" : 39,
+    "file" : "/work/swiftlint/Second.swift",
+    "line" : 1,
+    "reason" : "Force casts should be avoided",
+    "rule_id" : "force_cast",
+    "severity" : "Error",
+    "type" : "Force Cast"
+  }
+]

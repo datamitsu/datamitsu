@@ -14,7 +14,7 @@ pub const DESCRIPTOR: ToolCapability = ToolCapability {
 	description: "A tool to enforce Swift style and conventions.",
 	url: "https://github.com/realm/SwiftLint",
 	severities: &[Level("Error", severity::ERROR), Level("Warning", severity::WARNING)],
-	column_unit: "",
+	column_unit: "utf-16",
 	category: "",
 	kind: "tool",
 	operations: &[Operation {
@@ -34,7 +34,11 @@ pub fn parse(stdout: &[u8], _stderr: &[u8], _exit_code: i32) -> Vec<RawDiagnosti
 		severity: "severity",
 		..Attrs::defaults()
 	};
-	json_diag::from_json(stdout, &attrs, severity_of)
+	let mut diagnostics = json_diag::from_json(stdout, &attrs, severity_of);
+	for diagnostic in &mut diagnostics {
+		diagnostic.source = Some("swiftlint".to_string());
+	}
+	diagnostics
 }
 
 fn severity_of(level: &str) -> Option<u8> {

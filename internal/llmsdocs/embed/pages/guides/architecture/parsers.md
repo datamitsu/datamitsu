@@ -85,10 +85,19 @@ tab (every measured tool counts a tab as one column):
 | cspell        | 10.0.1           | `utf-16` (code units)  |
 | eslint        | 10.9.0           | `utf-16` (code units)  |
 | tsc           | 7.0.2            | `utf-16` (code units)  |
+| SwiftLint     | 0.65.1           | `utf-16` (code units)  |
 | harper-cli    | 2.8.0            | `utf-32` (code points) |
 | protolint     | 0.57.0           | `utf-32` (code points) |
 | vale          | 3.18.0           | `utf-32` (code points) |
 | yamllint      | 1.38.0           | `utf-32` (code points) |
+
+SwiftLint 0.65.1's Linux amd64 static build reported character 39 for a built-in
+`force_cast` finding after a tab and a supplementary-plane emoji. The position is
+41 UTF-8 bytes and 38 Unicode scalars from line start, confirming that the common
+location conversion reports UTF-16 code units. SwiftLint's custom regex rules
+convert `NSRange` positions through that same conversion; SwiftSyntax offsets
+convert via UTF-8 byte positions, and SourceKit offsets use the shared byte-offset
+conversion.
 
 Every other parser declares none. checkmake and dotenv-linter print no column,
 and dclint and hadolint print column 1 for every finding, so no measurement can

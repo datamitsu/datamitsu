@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "3b74d875fb7ad8fd323f02009f3a766c",
+  "pageSetHash": "d0e93b44f0b7551ccd52d73a9c9aa6d3",
   "pages": [
     {
       "slug": "about",
@@ -244,8 +244,8 @@
       "url": "https://datamitsu.com/docs/guides/architecture/parsers.md",
       "title": "WASM Output Parsers",
       "description": "How datamitsu declares, builds, delivers over two channels, verifies, and loads sandboxed Rust→WASM output parsers, and how the line-based diff-in-core powers formatting",
-      "bytes": 55300,
-      "contentHash": "8cc65663c7f4ef46599722af62e03a2d"
+      "bytes": 55859,
+      "contentHash": "ef1d3632984a39bc6180e97adf0151aa"
     },
     {
       "slug": "guides/architecture/planner",
@@ -505,8 +505,8 @@
       "url": "https://datamitsu.com/docs/reference/parser-catalog.md",
       "title": "Parser Catalog",
       "description": "Tools whose output the bundled datamitsu WASM parser module turns into diagnostics",
-      "bytes": 59630,
-      "contentHash": "38afd5655b5d1660ba69a16f892fa80f"
+      "bytes": 59628,
+      "contentHash": "fce9d4cb7d2f9d0fc454bde39dea785f"
     },
     {
       "slug": "reference/template-placeholders",
