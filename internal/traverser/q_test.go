@@ -404,6 +404,40 @@ func TestNewRepositoryIgnoreCompilesForGit(t *testing.T) {
 	}
 }
 
+func TestNewRepositoryIgnoreReportsMercurialFailures(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake hg command uses a POSIX shell")
+	}
+	tests := []struct {
+		name   string
+		script string
+		want   string
+	}{
+		{
+			name:   "root resolution",
+			script: "exit 1",
+			want:   "resolve Mercurial working-copy root",
+		},
+		{
+			name:   "ignored paths",
+			script: `if [ "$3" = root ]; then printf '%s\n' "$2"; else exit 1; fi`,
+			want:   "list Mercurial ignored paths",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.Mkdir(filepath.Join(root, ".hg"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeFakeHg(t, tt.script)
+			if _, err := NewRepositoryIgnore(context.Background(), root, root); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("NewRepositoryIgnore() error = %v; want %q", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestNewReportsMercurialIgnoreFailure(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake hg command uses a POSIX shell")
