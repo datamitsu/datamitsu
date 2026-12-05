@@ -400,3 +400,23 @@ func TestNewRepositoryIgnoreCompilesForGit(t *testing.T) {
 		t.Error("NewRepositoryIgnore() did not apply the root .gitignore")
 	}
 }
+
+func TestNewReportsMercurialIgnoreFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake hg command uses a POSIX shell")
+	}
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".hg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	hg := filepath.Join(dir, "hg")
+	script := "#!/bin/sh\nif [ \"$3\" = root ]; then printf '%s\\n' \"$2\"; else exit 1; fi\n"
+	if err := os.WriteFile(hg, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if _, err := New(context.Background(), root); err == nil || !strings.Contains(err.Error(), "list Mercurial ignored paths") {
+		t.Fatalf("New() error = %v; want Mercurial ignore failure", err)
+	}
+}
