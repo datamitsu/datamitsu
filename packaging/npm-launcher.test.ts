@@ -20,6 +20,7 @@ interface LauncherOptions {
   cwd?: string;
   fallback?: string;
   mainScript?: string;
+  path?: string;
   userAgent?: string;
 }
 
@@ -430,6 +431,75 @@ test("withBinaryCommand: a verified pnpm install of the core records pnpm exec",
     withBinaryCommand(["init"], launchOf(core, project, noAgent)),
     recorded(pnpmLauncher, "init"),
     "a verified install needs no user agent",
+  );
+});
+
+test("withBinaryCommand: a pnpm workspace package can use the root executable shim", async (t) => {
+  const withBinaryCommand = await loadWithBinaryCommand();
+  const root = fixtureRoot(t);
+  const workspace = join(root, "workspace");
+  const project = join(workspace, "packages", "app");
+  writeFixture(
+    join(workspace, "package.json"),
+    JSON.stringify({ name: "workspace", private: true }),
+  );
+  writeFixture(join(workspace, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n");
+  writeFixture(join(project, "package.json"), JSON.stringify({ name: "app", private: true }));
+
+  const nodeModules = join(workspace, "node_modules");
+  writeManagerMetadata(nodeModules, "pnpm");
+  const wrapper = installPnpmPackage(nodeModules, wrapperPackage);
+  const binDir = join(nodeModules, ".bin");
+  mkdirSync(binDir, { recursive: true });
+  writeFixture(join(binDir, binFile()), pnpmSplitShim({ abs: pnpmStoreTarget(wrapperPackage) }));
+  const workspacePath = join(nodeModules, ".bin");
+  assert.deepEqual(
+    withBinaryCommand(["init"], launchOf(wrapper, project, pnpmAgent)),
+    recorded("datamitsu", "init"),
+    "the workspace root is not inferred when pnpm did not place it on PATH",
+  );
+
+  assert.deepEqual(
+    withBinaryCommand(["init"], launchOf(wrapper, project, pnpmAgent, { path: workspacePath })),
+    recorded(pnpmLauncher, "init"),
+  );
+  assert.deepEqual(
+    withBinaryCommand(["init"], launchOf(wrapper, project, npmAgent, { path: workspacePath })),
+    recorded("datamitsu", "init"),
+    "an npm user agent still vetoes pnpm installation evidence",
+  );
+  const leafNodeModules = join(project, "node_modules");
+  installPackage(leafNodeModules, corePackage);
+  writeShim(leafNodeModules, corePackage);
+  assert.deepEqual(
+    withBinaryCommand(["init"], launchOf(wrapper, project, pnpmAgent, { path: workspacePath })),
+    recorded("datamitsu", "init"),
+    "a leaf bin shadows the workspace-root executable",
+  );
+});
+
+test("withBinaryCommand: a nested pnpm workspace is a hard boundary", async (t) => {
+  const withBinaryCommand = await loadWithBinaryCommand();
+  const root = fixtureRoot(t);
+  const outer = join(root, "outer");
+  const nested = join(outer, "packages", "nested");
+  const project = join(nested, "apps", "app");
+  writeFixture(join(outer, "package.json"), JSON.stringify({ name: "outer", private: true }));
+  writeFixture(join(outer, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n");
+  writeFixture(join(nested, "package.json"), JSON.stringify({ name: "nested", private: true }));
+  writeFixture(join(nested, "pnpm-workspace.yaml"), "packages:\n  - apps/*\n");
+  writeFixture(join(project, "package.json"), JSON.stringify({ name: "app", private: true }));
+
+  const outerNodeModules = join(outer, "node_modules");
+  writeManagerMetadata(outerNodeModules, "pnpm");
+  const wrapper = installPnpmPackage(outerNodeModules, wrapperPackage);
+  const binDir = join(outerNodeModules, ".bin");
+  mkdirSync(binDir, { recursive: true });
+  writeFixture(join(binDir, binFile()), pnpmSplitShim({ abs: pnpmStoreTarget(wrapperPackage) }));
+
+  assert.deepEqual(
+    withBinaryCommand(["init"], launchOf(wrapper, project, pnpmAgent)),
+    recorded("datamitsu", "init"),
   );
 });
 
@@ -992,6 +1062,26 @@ test("withBinaryCommand: an inherited user agent naming another manager falls ba
     ),
     recorded("datamitsu", "init"),
   );
+});
+
+test("withBinaryCommand: Yarn and Bun installs do not infer a project launcher", async (t) => {
+  const withBinaryCommand = await loadWithBinaryCommand();
+  const root = fixtureRoot(t);
+  const cases = [
+    { agent: yarnAgent, name: "yarn" },
+    { agent: bunAgent, name: "bun" },
+  ];
+  for (const { agent, name } of cases) {
+    const { project, wrapper } = makeProject(join(root, name), {
+      manager: "none",
+      wrapper: true,
+    });
+    assert.deepEqual(
+      withBinaryCommand(["init"], launchOf(present(wrapper), project, agent)),
+      recorded("datamitsu", "init"),
+      name,
+    );
+  }
 });
 
 test("withBinaryCommand: a global wrapper run inside a project records the fallback", async (t) => {
