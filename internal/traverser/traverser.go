@@ -2,7 +2,9 @@ package traverser
 
 import (
 	"context"
+	"errors"
 
+	"github.com/datamitsu/datamitsu/internal/facts"
 	"github.com/datamitsu/datamitsu/internal/logger"
 
 	"go.uber.org/zap"
@@ -18,23 +20,29 @@ type MonorepoTraverser struct {
 	git *GitIgnore
 }
 
-// New builds a MonorepoTraverser for cwd, resolving the git root and collecting
-// and compiling the applicable .gitignore rules.
+// New builds a MonorepoTraverser for cwd and collects its applicable ignore rules.
 func New(ctx context.Context, cwd string) (MonorepoTraverser, error) {
 	log := logger.Logger.With(zap.Namespace("traverser"), zap.String("cwd", cwd))
 
-	rootPath, err := GetGitRoot(ctx, cwd)
+	repoContext, err := facts.GetRepoContextAt(ctx, cwd)
 	if err != nil {
 		return MonorepoTraverser{}, err
 	}
-
+	if repoContext.Root == "" {
+		return MonorepoTraverser{}, errors.New("no repository root found")
+	}
+	rootPath := repoContext.Root
 	log = log.With(zap.String("root", rootPath))
-
-	log.Debug("found git root")
+	log.Debug("found repository root")
 
 	git := NewGitIgnore(rootPath)
-	_ = git.CollectRules(ctx, cwd)
-	_ = git.Compile()
+	git.repoContext = repoContext
+	if err := git.CollectRules(ctx, cwd); err != nil {
+		return MonorepoTraverser{}, err
+	}
+	if err := git.Compile(); err != nil {
+		return MonorepoTraverser{}, err
+	}
 
 	return MonorepoTraverser{
 		cwdPath:  cwd,

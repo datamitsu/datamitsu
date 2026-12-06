@@ -498,3 +498,21 @@ func TestFindFilesFromPathVisitReportsWalkedDirs(t *testing.T) {
 		t.Errorf("visited dirs = %v, want %v (gitignored and .git trees must not be reported)", dirs, want)
 	}
 }
+
+func TestFindFilesFromSyntheticGitMarker(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, ".git"), []byte("not a gitdir pointer"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const name = "fixture.txt"
+	if err := os.WriteFile(filepath.Join(root, name), []byte("content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	files, err := FindFilesFromPath(context.Background(), root, root)
+	if err != nil {
+		t.Fatalf("FindFilesFromPath() error = %v", err)
+	}
+	if !slices.Contains(files, filepath.Join(root, name)) {
+		t.Fatalf("FindFilesFromPath() = %v; want %s", files, filepath.Join(root, name))
+	}
+}

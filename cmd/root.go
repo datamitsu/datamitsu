@@ -423,17 +423,13 @@ func reportToStderr(write func(io.Writer)) {
 	}
 }
 
-// traceSlug names the repository in the trace file name. The git root is already
-// memoized and resolved without forking git, so asking for it here costs a map
-// lookup on any command that loaded config, and one filesystem walk on the few
-// that did not.
+// traceSlug names the selected repository in the trace file name.
 func traceSlug() string {
 	cwd := tracedCwd()
-	root, err := facts.GetGitRoot(context.Background())
-	if err == nil && root != "" {
-		return filepath.Base(root)
-	}
 	if cwd != "" {
+		if repoContext, err := facts.GetRepoContextAt(context.Background(), cwd); err == nil && repoContext.Root != "" {
+			return filepath.Base(repoContext.Root)
+		}
 		return filepath.Base(cwd)
 	}
 	return ""

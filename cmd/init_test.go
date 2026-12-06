@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -15,41 +16,41 @@ import (
 	"github.com/datamitsu/datamitsu/internal/ui"
 )
 
-func TestCheckInitGitRoot(t *testing.T) {
+func TestCheckInitRepoRoot(t *testing.T) {
 	t.Run("same path returns nil", func(t *testing.T) {
-		err := checkInitGitRoot("/home/user/project", "/home/user/project")
+		err := checkInitRepoRoot("/home/user/project", "/home/user/project")
 		if err != nil {
 			t.Errorf("expected nil, got %v", err)
 		}
 	})
 
 	t.Run("cleaned paths match", func(t *testing.T) {
-		err := checkInitGitRoot("/home/user/project/", "/home/user/project")
+		err := checkInitRepoRoot("/home/user/project/", "/home/user/project")
 		if err != nil {
 			t.Errorf("expected nil for trailing slash difference, got %v", err)
 		}
 	})
 
 	t.Run("subdirectory returns error", func(t *testing.T) {
-		err := checkInitGitRoot("/home/user/project/src", "/home/user/project")
+		err := checkInitRepoRoot("/home/user/project/src", "/home/user/project")
 		if err == nil {
 			t.Fatal("expected error when cwd is a subdirectory")
 		}
-		if !strings.Contains(err.Error(), "init must be run from git root") {
-			t.Errorf("error should mention git root requirement, got: %v", err)
+		if !strings.Contains(err.Error(), "init must be run from repository root") {
+			t.Errorf("error should mention repository root requirement, got: %v", err)
 		}
 		if !strings.Contains(err.Error(), "/home/user/project/src") {
 			t.Errorf("error should contain cwd path, got: %v", err)
 		}
 		if !strings.Contains(err.Error(), "/home/user/project") {
-			t.Errorf("error should contain git root path, got: %v", err)
+			t.Errorf("error should contain repository root path, got: %v", err)
 		}
 	})
 
 	t.Run("completely different paths return error", func(t *testing.T) {
-		err := checkInitGitRoot("/tmp/other", "/home/user/project")
+		err := checkInitRepoRoot("/tmp/other", "/home/user/project")
 		if err == nil {
-			t.Fatal("expected error when cwd differs from git root")
+			t.Fatal("expected error when cwd differs from repository root")
 		}
 	})
 }
@@ -895,5 +896,64 @@ func TestBundleRootResolver(t *testing.T) {
 	expectedRoot, _ := bm.GetBundleRoot("test-bundle")
 	if root != expectedRoot {
 		t.Errorf("resolver returned %q, want %q", root, expectedRoot)
+	}
+}
+
+func TestRunInitRejectsDirectoryOutsideRepository(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := runInit(nil, nil); err == nil || !strings.Contains(err.Error(), "no repository found") {
+		t.Fatalf("runInit() error = %v; want no-repository error", err)
+	}
+}
+
+func TestRunInitReportsGitRootResolutionFailure(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	git := filepath.Join(binDir, "git")
+	if err := os.WriteFile(git, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Chdir(root)
+	if err := runInit(nil, nil); err == nil || !strings.Contains(err.Error(), "failed to get git root") {
+		t.Fatalf("runInit() error = %v; want Git-root error", err)
+	}
+}
+
+func TestRunInitReportsMercurialRootFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake hg command uses a POSIX shell")
+	}
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".hg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	hg := filepath.Join(binDir, "hg")
+	if err := os.WriteFile(hg, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Chdir(root)
+	if err := runInit(nil, nil); err == nil || !strings.Contains(err.Error(), "failed to determine repository root") {
+		t.Fatalf("runInit() error = %v; want Mercurial-root error", err)
+	}
+}
+
+func TestRunInitRequiresRepositoryRoot(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake hg command uses a POSIX shell")
+	}
+	root := fakeMercurialProject(t, false)
+	cwd := filepath.Join(root, "nested")
+	if err := os.Mkdir(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(cwd)
+	if err := runInit(nil, nil); err == nil || !strings.Contains(err.Error(), "init must be run from repository root") {
+		t.Fatalf("runInit() error = %v; want repository-root error", err)
 	}
 }

@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "286b02dd893c80ec8fbc47b5c970abc6",
+  "pageSetHash": "eac843ef563e35c6d82c4d9aca07f07e",
   "pages": [
     {
       "slug": "about",
@@ -87,8 +87,8 @@
       "url": "https://datamitsu.com/docs/getting-started/core-concepts.md",
       "title": "Core Concepts",
       "description": "Understanding the key concepts behind datamitsu",
-      "bytes": 9212,
-      "contentHash": "690eb88df2ddd813ba684928bc98633c"
+      "bytes": 9263,
+      "contentHash": "af9b9a8771ed63ddf2dca44bda4641e6"
     },
     {
       "slug": "getting-started/installation/docker",
@@ -125,8 +125,8 @@
       "url": "https://datamitsu.com/docs/getting-started/installation/index.md",
       "title": "Installation",
       "description": "How to install datamitsu on your system",
-      "bytes": 2511,
-      "contentHash": "af97c1c001160432447ea0449f2d7ca4"
+      "bytes": 2655,
+      "contentHash": "374b2ff4453daeef0f5c591c47c3e309"
     },
     {
       "slug": "getting-started/installation/npm",
@@ -197,8 +197,8 @@
       "url": "https://datamitsu.com/docs/getting-started/quick-start.md",
       "title": "Quick Start",
       "description": "Get up and running with datamitsu in minutes",
-      "bytes": 5857,
-      "contentHash": "5793df1bc5c6f1ccdce7c8b0f508bae9"
+      "bytes": 6129,
+      "contentHash": "fb1ad65920030b77e79ab9896e309b1a"
     },
     {
       "slug": "guides/architecture/caching",
@@ -214,9 +214,9 @@
       "aliases": [],
       "url": "https://datamitsu.com/docs/guides/architecture/discovery.md",
       "title": "File Discovery & Project Detection",
-      "description": "How datamitsu walks the repository tree respecting .gitignore rules and detects project boundaries for monorepo-aware tool execution",
-      "bytes": 7451,
-      "contentHash": "933f2b81221d07e8267d447df2bd8490"
+      "description": "How datamitsu finds files, applies Git, Jujutsu, and Mercurial ignore rules, and detects project boundaries",
+      "bytes": 8476,
+      "contentHash": "789361a8215d8e0fbb1a86c08498a2a2"
     },
     {
       "slug": "guides/architecture/execution",
@@ -262,8 +262,8 @@
       "url": "https://datamitsu.com/docs/guides/architecture/startup.md",
       "title": "Startup and Config Load",
       "description": "What every datamitsu invocation pays before the first tool runs - the config-load cost model, the git-root memo, and how to measure it",
-      "bytes": 20069,
-      "contentHash": "cf22195dee8793c2e9c965a3e217e1b4"
+      "bytes": 19203,
+      "contentHash": "f63ca0dbb10d4f10e328f54087b1accf"
     },
     {
       "slug": "guides/binary-management",
@@ -289,8 +289,8 @@
       "url": "https://datamitsu.com/docs/guides/configuration.md",
       "title": "Configuration",
       "description": "How to configure datamitsu with JavaScript config files, remote configs, and config layers",
-      "bytes": 15116,
-      "contentHash": "2c46f7b572ff388208f73fa74b75b540"
+      "bytes": 15495,
+      "contentHash": "c6fa3e2ed65408d429efe45d08e4105c"
     },
     {
       "slug": "guides/managed-configs",
@@ -325,8 +325,8 @@
       "url": "https://datamitsu.com/docs/guides/reports.md",
       "title": "Reports",
       "description": "One record of a fix, lint or check run — what it holds, what it never contains, how complete it says it is, and how its findings keep their identity across runs",
-      "bytes": 47464,
-      "contentHash": "81ffa1b02fb1b7487b755a35683c9caf"
+      "bytes": 47778,
+      "contentHash": "7345dfa4a50b627dcd6a8e58851611aa"
     },
     {
       "slug": "guides/runtime-management",
@@ -343,8 +343,8 @@
       "url": "https://datamitsu.com/docs/guides/source-mode.md",
       "title": "Source Mode",
       "description": "Put a project's declared toolchain on PATH for the current shell, so every tool runs at the version the repository pins — with lazy downloads and invisible branch switching",
-      "bytes": 17033,
-      "contentHash": "f27f35bb49630f817d134d8569724e42"
+      "bytes": 17625,
+      "contentHash": "3e270d5604e9b8b9047a84e27f100c1b"
     },
     {
       "slug": "guides/supply-chain-security",
@@ -478,8 +478,8 @@
       "url": "https://datamitsu.com/docs/reference/configuration-api.md",
       "title": "Configuration API",
       "description": "Complete reference for the datamitsu configuration API",
-      "bytes": 98203,
-      "contentHash": "a095505e035d05a54c4cd20b1fd206ef"
+      "bytes": 99029,
+      "contentHash": "e13f8360d9ae559c676be232799ff24d"
     },
     {
       "slug": "reference/ignore-rules",
@@ -487,8 +487,8 @@
       "url": "https://datamitsu.com/docs/reference/ignore-rules.md",
       "title": "Ignore Rules",
       "description": "Reference for .datamitsuignore syntax and usage",
-      "bytes": 8594,
-      "contentHash": "4778f350a541c1d75df2b668a9ce06db"
+      "bytes": 8640,
+      "contentHash": "739599f6c385fcbee2255f3df9084227"
     },
     {
       "slug": "reference/js-api",

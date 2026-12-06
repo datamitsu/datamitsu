@@ -4,7 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
+
+	"github.com/datamitsu/datamitsu/internal/repository"
 )
 
 func TestNewGitIgnore(t *testing.T) {
@@ -300,5 +304,156 @@ func TestCompileWithSubdirectoryGitignore(t *testing.T) {
 
 	if len(gi.patterns) != 1 {
 		t.Errorf("len(patterns) = %d, want 1", len(gi.patterns))
+	}
+}
+
+func TestCollectMercurialIgnoredPathsWithoutHgBinary(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake hg command uses a POSIX shell")
+	}
+	root := t.TempDir()
+	writeFakeHg(t, "printf 'I ignored\\000I nested/file\\000M modified\\000I .\\000'")
+	matcher := NewGitIgnore(root)
+	matcher.repoContext = repository.Context{Root: root, Kind: repository.KindHg, GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""}
+	if err := matcher.CollectRules(context.Background(), root); err != nil {
+		t.Fatalf("CollectRules() error = %v", err)
+	}
+	if err := matcher.Compile(); err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	for _, path := range []string{"ignored", "nested/file"} {
+		if !matcher.IsIgnored(path, false) {
+			t.Errorf("IsIgnored(%q) = false, want true", path)
+		}
+	}
+	for _, path := range []string{"modified", "."} {
+		if matcher.IsIgnored(path, false) {
+			t.Errorf("IsIgnored(%q) = true, want false", path)
+		}
+	}
+	clone := matcher.Clone()
+	if err := clone.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	if !clone.IsIgnored("nested/file", false) {
+		t.Error("Clone() lost the Mercurial ignored paths")
+	}
+}
+
+func TestCollectMercurialIgnoredPathsReportsCommandFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake hg command uses a POSIX shell")
+	}
+	root := t.TempDir()
+	writeFakeHg(t, "exit 1")
+	matcher := NewGitIgnore(root)
+	matcher.repoContext = repository.Context{Root: root, Kind: repository.KindHg, GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""}
+	if err := matcher.CollectRules(context.Background(), root); err == nil || !strings.Contains(err.Error(), "list Mercurial ignored paths") {
+		t.Fatalf("CollectRules() error = %v, want Mercurial command failure", err)
+	}
+}
+
+func writeFakeHg(t *testing.T, script string) {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hg")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func TestNewBuildsMatcherForSelectedGitRoot(t *testing.T) {
+	root := initRepo(t)
+	target := filepath.Join(root, "packages", "app")
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte("generated\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := New(context.Background(), target)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	if got.rootPath != root || got.cwdPath != target || !got.git.isCompiled || !got.git.IsIgnored("generated", false) {
+		t.Fatalf("New() = root %q, cwd %q, compiled %v, ignored %v", got.rootPath, got.cwdPath, got.git.isCompiled, got.git.IsIgnored("generated", false))
+	}
+	if err := got.Walk(context.Background()); err != nil {
+		t.Fatalf("Walk() error = %v", err)
+	}
+}
+
+func TestNewRejectsDirectoryOutsideRepository(t *testing.T) {
+	if _, err := New(context.Background(), t.TempDir()); err == nil || !strings.Contains(err.Error(), "no repository root found") {
+		t.Fatalf("New() error = %v, want no-repository error", err)
+	}
+}
+
+func TestNewRepositoryIgnoreCompilesForGit(t *testing.T) {
+	root := initRepo(t)
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte("generated\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	matcher, err := NewRepositoryIgnore(context.Background(), root, root)
+	if err != nil {
+		t.Fatalf("NewRepositoryIgnore() error = %v", err)
+	}
+	if !matcher.IsIgnored("generated", false) {
+		t.Error("NewRepositoryIgnore() did not apply the root .gitignore")
+	}
+}
+
+func TestNewRepositoryIgnoreReportsMercurialFailures(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake hg command uses a POSIX shell")
+	}
+	tests := []struct {
+		name   string
+		script string
+		want   string
+	}{
+		{
+			name:   "root resolution",
+			script: "exit 1",
+			want:   "resolve Mercurial working-copy root",
+		},
+		{
+			name:   "ignored paths",
+			script: `if [ "$3" = root ]; then printf '%s\n' "$2"; else exit 1; fi`,
+			want:   "list Mercurial ignored paths",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.Mkdir(filepath.Join(root, ".hg"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeFakeHg(t, tt.script)
+			if _, err := NewRepositoryIgnore(context.Background(), root, root); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("NewRepositoryIgnore() error = %v; want %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestNewReportsMercurialIgnoreFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake hg command uses a POSIX shell")
+	}
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".hg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	hg := filepath.Join(dir, "hg")
+	script := "#!/bin/sh\nif [ \"$3\" = root ]; then printf '%s\\n' \"$2\"; else exit 1; fi\n"
+	if err := os.WriteFile(hg, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if _, err := New(context.Background(), root); err == nil || !strings.Contains(err.Error(), "list Mercurial ignored paths") {
+		t.Fatalf("New() error = %v; want Mercurial ignore failure", err)
 	}
 }

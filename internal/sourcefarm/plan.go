@@ -193,8 +193,10 @@ type Shadow struct {
 
 // Plan is the complete, deterministic description of a farm.
 type Plan struct {
-	// Root is the git root the plan was built for.
+	// Root is the selected repository root the plan was built for.
 	Root string `json:"root"`
+	// RepositoryKind is the VCS that owns Root; empty for explicit-config farms.
+	RepositoryKind string `json:"repositoryKind,omitempty"`
 	// FarmDir is the directory the entries are materialized into.
 	FarmDir string `json:"farmDir"`
 	// Entries are sorted by Name.
@@ -267,11 +269,12 @@ func SystemLookPath(farmDir string) LookPathFunc {
 // means shadow detection is skipped.
 func BuildPlan(root, farmDir string, apps binmanager.MapOfApps, resolve Resolver, lookPath LookPathFunc) Plan {
 	plan := Plan{
-		Shadowed: nil,
-		Root:     root,
-		FarmDir:  farmDir,
-		Entries:  make([]Entry, 0, len(apps)),
-		Excluded: make([]Excluded, 0),
+		Shadowed:       nil,
+		Root:           root,
+		RepositoryKind: "",
+		FarmDir:        farmDir,
+		Entries:        make([]Entry, 0, len(apps)),
+		Excluded:       make([]Excluded, 0),
 	}
 
 	for name, app := range apps {

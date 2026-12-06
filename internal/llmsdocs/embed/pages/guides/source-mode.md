@@ -57,7 +57,9 @@ hash -r
 
 Warnings — tools not downloaded yet, system binaries the farm shadows — go to **stderr**, never into the stream being evaluated. A repository's own config JS can `console.log`; that output is redirected to stderr too, so a config cannot inject text into your shell.
 
-Source mode requires a project. Run it inside a repository whose git root holds a `datamitsu.config.{js,mjs,ts}`, or name one explicitly with the global `--config` flag. Outside a project it exits non-zero and writes nothing to stdout, rather than silently activating the small built-in default config.
+Source mode requires a project. Run it inside a Git, Git-backed Jujutsu, or Mercurial workspace whose selected root holds a `datamitsu.config.{js,mjs,ts}`, or name one explicitly with the global `--config` flag. Git submodules retain the topmost-superproject rule unless a nearer independent Jujutsu or Mercurial workspace owns the directory. Non-Git Jujutsu backends are not supported. Outside a supported project it exits non-zero and writes nothing to stdout, rather than silently activating the small built-in default config.
+
+Project farms record the selected repository kind. Their watch sets include the config chain and every auto-config candidate, plus Git `HEAD`, a Jujutsu workspace checkout marker, or Mercurial working-copy, branch, and active-bookmark state. A checkout or VCS change therefore invalidates a farm even when a config candidate appears or disappears.
 
 ## How it works
 
@@ -128,7 +130,7 @@ The toolchain you get is therefore the previous one, not the branch's. `datamits
 
 ### A declared name never falls through
 
-If a name is declared for this project but cannot be resolved for the current tree, the shim **exits 127** naming the app, the farm — its git root, or the config chain for a [machine-level farm](../how-to/machine-level-toolchain.md) that has no root — and `datamitsu source status`. It never searches the rest of `PATH`.
+If a name is declared for this project but cannot be resolved for the current tree, the shim **exits 127** naming the app, the farm — its selected repository root, or the config chain for a [machine-level farm](../how-to/machine-level-toolchain.md) that has no root — and `datamitsu source status`. It never searches the rest of `PATH`.
 
 That is deliberate and it is the single most important failure-mode decision in the feature. The alternative — falling through to a stale `/usr/local/bin/terragrunt` — exits 0 and prints plausible output, which is strictly worse than not shipping source mode at all. For the same reason, a farm baked for a different repository is never used implicitly: `cd` into a repository you have never activated and a tool name exits 127 telling you to run `datamitsu source` there. Baking it implicitly would mean evaluating that repository's JavaScript merely because you typed a tool name; explicit activation is the act of trust.
 

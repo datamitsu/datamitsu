@@ -2,6 +2,7 @@ package traverser
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -9,6 +10,8 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/datamitsu/datamitsu/internal/facts"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/trace"
 
 	"golang.org/x/sync/errgroup"
@@ -84,9 +87,8 @@ func (w *Walker) walk(ctx context.Context, results *[]string, mu *sync.Mutex) er
 
 		name := d.Name()
 
-		// A linked worktree or a submodule has a `.git` file, not a directory.
-		// Git never tracks either, so neither is a repository file.
-		if name == ".git" {
+		// VCS metadata is not an input file.
+		if name == ".git" || name == ".jj" || name == ".hg" {
 			continue
 		}
 
@@ -161,11 +163,26 @@ func FindFilesFromPathVisit(ctx context.Context, rootPath string, scanPath strin
 	cntWalks.Add(1)
 	walkSpan := trace.Start(trace.CatWalk, "traverser.walk")
 
+	repoContext, err := facts.GetRepoContextAt(ctx, rootPath)
+	if err != nil && syntheticGitMarker(rootPath) {
+		repoContext = repository.Context{Root: rootPath, Kind: repository.KindGit, GitRoot: rootPath, GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""}
+		err = nil
+	}
+	if err != nil {
+		walkSpan.End()
+		return nil, err
+	}
 	git := NewGitIgnore(rootPath)
+	git.repoContext = repoContext
 	rulesSpan := trace.Start(trace.CatWalk, "gitignore.compile")
-	_ = git.CollectRules(ctx, rootPath)
-	_ = git.Compile()
-	rulesSpan.End()
+	if err := git.CollectRules(ctx, rootPath); err != nil {
+		rulesSpan.End()
+		return nil, err
+	}
+	if err := git.Compile(); err != nil {
+		rulesSpan.End()
+		return nil, err
+	}
 
 	w := Walker{
 		rootPath: rootPath,
@@ -211,4 +228,16 @@ func Diff(slice1, slice2 []string) []string {
 		}
 	}
 	return result
+}
+
+func syntheticGitMarker(root string) bool {
+	if _, err := os.Lstat(filepath.Join(root, ".git")); err != nil {
+		return false
+	}
+	for _, name := range []string{".jj", ".hg"} {
+		if _, err := os.Lstat(filepath.Join(root, name)); err == nil || !errors.Is(err, os.ErrNotExist) {
+			return false
+		}
+	}
+	return true
 }

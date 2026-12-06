@@ -2,19 +2,25 @@ package managedconfig
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 
 	"github.com/datamitsu/datamitsu/internal/config"
 	"github.com/datamitsu/datamitsu/internal/env"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/storelock"
 )
 
-// InstallAI prepares the complete desired state before changing the checkout.
-func InstallAI(ctx context.Context, gitRoot string, cfg *config.Config, bundleRoot func(string) (string, error), diagnostic func(string, ...any)) (bool, error) {
+// InstallAI prepares the complete desired state before changing the selected repository.
+func InstallAI(ctx context.Context, repoContext repository.Context, cfg *config.Config, bundleRoot func(string) (string, error), diagnostic func(string, ...any)) (bool, error) {
+	rootPath := repoContext.Root
 	if cfg.AI == nil {
 		return false, nil
+	}
+	if rootPath == "" {
+		return false, errors.New("install AI artifacts: no repository root")
 	}
 	ctx, releaseStore, err := storelock.WithStore(ctx, env.GetStorePath())
 	if err != nil {
@@ -42,15 +48,15 @@ func InstallAI(ctx context.Context, gitRoot string, cfg *config.Config, bundleRo
 			}
 		}
 	}
-	release, err := lockDatamitsuDir(gitRoot)
+	release, err := lockDatamitsuDir(rootPath)
 	if err != nil {
 		return false, err
 	}
 	defer release()
-	return applyAI(ctx, gitRoot, artifacts, func() (bool, error) {
+	return applyAI(ctx, repoContext, artifacts, func() (bool, error) {
 		if len(artifacts) == 0 {
 			return false, nil
 		}
-		return ensureAIExclude(ctx, gitRoot)
+		return ensureRepositoryAIExclude(ctx, repoContext)
 	}, diagnostic)
 }

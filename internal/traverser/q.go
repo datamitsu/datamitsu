@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/datamitsu/datamitsu/internal/facts"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/go-git/go-git/v6/plumbing/format/gitignore"
 	"golang.org/x/sync/errgroup"
 )
@@ -26,20 +29,41 @@ type gitIgnoreFile struct {
 // GitIgnore accumulates .gitignore files for a repository and compiles them
 // into matchable patterns to decide whether a path is ignored.
 type GitIgnore struct {
-	root       string
-	list       []gitIgnoreFile
-	patterns   []gitignore.Pattern
-	isCompiled bool
+	root         string
+	list         []gitIgnoreFile
+	patterns     []gitignore.Pattern
+	ignoredPaths map[string]struct{}
+	repoContext  repository.Context
+	isCompiled   bool
 }
 
 // NewGitIgnore returns a GitIgnore rooted at the given repository root path.
 func NewGitIgnore(root string) *GitIgnore {
 	return &GitIgnore{
-		list:       nil,
-		patterns:   nil,
-		isCompiled: false,
-		root:       filepath.Clean(root),
+		ignoredPaths: nil,
+		repoContext:  repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
+		list:         nil,
+		patterns:     nil,
+		isCompiled:   false,
+		root:         filepath.Clean(root),
 	}
+}
+
+// NewRepositoryIgnore returns an ignore matcher for the repository containing root.
+func NewRepositoryIgnore(ctx context.Context, root, target string) (*GitIgnore, error) {
+	repoContext, err := facts.GetRepoContextAt(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	matcher := NewGitIgnore(root)
+	matcher.repoContext = repoContext
+	if err := matcher.CollectRules(ctx, target); err != nil {
+		return nil, err
+	}
+	if err := matcher.Compile(); err != nil {
+		return nil, err
+	}
+	return matcher, nil
 }
 
 // Compile parses all collected .gitignore files into gitignore patterns.
@@ -86,11 +110,17 @@ func (g *GitIgnore) CountPatterns() (int, error) {
 // Clone returns a copy of the GitIgnore with its collected files but without
 // compiled patterns, so additional files can be added before compiling.
 func (g *GitIgnore) Clone() *GitIgnore {
+	ignored := make(map[string]struct{}, len(g.ignoredPaths))
+	for path := range g.ignoredPaths {
+		ignored[path] = struct{}{}
+	}
 	return &GitIgnore{
-		patterns:   nil,
-		isCompiled: false,
-		root:       g.root,
-		list:       append([]gitIgnoreFile{}, g.list...),
+		root:         g.root,
+		patterns:     nil,
+		isCompiled:   false,
+		list:         append([]gitIgnoreFile{}, g.list...),
+		ignoredPaths: ignored,
+		repoContext:  g.repoContext,
 	}
 }
 
@@ -115,12 +145,7 @@ func (g *GitIgnore) IsIgnored(path string, isDir bool) bool {
 		panic("is not compiled")
 	}
 
-	if len(g.patterns) == 0 {
-		return false
-	}
-
 	path = filepath.Clean(path)
-
 	if filepath.IsAbs(path) {
 		rel, err := filepath.Rel(g.root, path)
 		if err != nil {
@@ -128,13 +153,18 @@ func (g *GitIgnore) IsIgnored(path string, isDir bool) bool {
 		}
 		path = rel
 	}
-
 	path = filepath.ToSlash(path)
+	if g.repoContext.Kind == repository.KindHg {
+		if _, ignored := g.ignoredPaths[path]; ignored {
+			return true
+		}
+	}
+	if len(g.patterns) == 0 {
+		return false
+	}
 
 	parts := strings.Split(path, "/")
-
 	matcher := gitignore.NewMatcher(g.patterns)
-
 	return matcher.Match(parts, isDir)
 }
 
@@ -155,7 +185,10 @@ func (g *GitIgnore) CollectRules(ctx context.Context, target string) error {
 		}
 	}
 
-	excludes := repoExcludeFiles(ctx, g.root)
+	if g.repoContext.Kind == repository.KindHg {
+		return g.collectMercurialIgnored(ctx)
+	}
+	excludes := repoExcludeFilesFor(ctx, g.root, g.repoContext)
 	paths := slices.Concat(excludes, collectGitignorePaths(g.root, target))
 
 	type result struct {
@@ -231,5 +264,27 @@ func (g *GitIgnore) CollectRules(ctx context.Context, target string) error {
 		}
 	}
 
+	return nil
+}
+
+func (g *GitIgnore) collectMercurialIgnored(ctx context.Context) error {
+	// The repository root is a discovered workspace path, not executable input.
+	// #nosec G204 -- hg is fixed and root is passed as an argument.
+	cmd := exec.CommandContext(ctx, "hg", "--repository", g.root, "status", "--ignored", "--print0")
+	cmd.Dir = g.root
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("list Mercurial ignored paths: %w", err)
+	}
+	g.ignoredPaths = make(map[string]struct{})
+	for record := range bytes.SplitSeq(out, []byte{0}) {
+		if len(record) < 3 || record[0] != 'I' || record[1] != ' ' {
+			continue
+		}
+		path := filepath.ToSlash(filepath.Clean(string(record[2:])))
+		if path != "." {
+			g.ignoredPaths[path] = struct{}{}
+		}
+	}
 	return nil
 }

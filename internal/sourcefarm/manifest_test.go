@@ -25,11 +25,12 @@ func fixtureRoot(t *testing.T) (string, Manifest) {
 	mustWrite(t, filepath.Join(root, "before.config.ts"), "export default {}\n")
 
 	plan := Plan{
-		Excluded: nil,
-		Shadowed: nil,
-		Root:     root,
-		FarmDir:  filepath.Join(root, "farm"),
-		Entries:  []Entry{{Provider: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Name: "tofu", Kind: "binary", Strategy: StrategySymlink, Command: "/store/.bin/tofu/abc", Installed: true}},
+		RepositoryKind: "",
+		Excluded:       nil,
+		Shadowed:       nil,
+		Root:           root,
+		FarmDir:        filepath.Join(root, "farm"),
+		Entries:        []Entry{{Provider: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Name: "tofu", Kind: "binary", Strategy: StrategySymlink, Command: "/store/.bin/tofu/abc", Installed: true}},
 	}
 	// Exactly what cmd.ConfigChainFiles() yields: the discovered config plus the
 	// resolved before-config files, and nothing else. The undiscovered
@@ -447,7 +448,7 @@ func BenchmarkValidate(b *testing.B) {
 			b.Fatalf("write: %v", err)
 		}
 	}
-	plan := Plan{Entries: nil, Excluded: nil, Shadowed: nil, Root: root, FarmDir: filepath.Join(root, "farm")}
+	plan := Plan{RepositoryKind: "", Entries: nil, Excluded: nil, Shadowed: nil, Root: root, FarmDir: filepath.Join(root, "farm")}
 	m := BuildManifest(plan, OriginGitRoot, WatchSet(WatchPaths(root, []string{
 		filepath.Join(root, "datamitsu.config.ts"),
 		filepath.Join(root, "before.config.ts"),
@@ -699,7 +700,7 @@ func TestManifestMatchesRejectsADifferentConfigChain(t *testing.T) {
 	dir := t.TempDir()
 	manifestPath := filepath.Join(dir, "manifest.json")
 
-	existing := Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", Watch: nil, Entries: nil, Excluded: nil, Shadowed: nil, StalenessKey: "k1", ConfigArgs: []string{"--config", "/abs/a.ts"}}
+	existing := Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", Watch: nil, Entries: nil, Excluded: nil, Shadowed: nil, StalenessKey: "k1", ConfigArgs: []string{"--config", "/abs/a.ts"}}
 	data, err := Encode(existing)
 	if err != nil {
 		t.Fatalf("Encode() error = %v", err)
@@ -711,10 +712,66 @@ func TestManifestMatchesRejectsADifferentConfigChain(t *testing.T) {
 	if !manifestMatches(manifestPath, existing) {
 		t.Fatal("manifestMatches = false for an identical bake, want true")
 	}
-	if manifestMatches(manifestPath, Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil, StalenessKey: "k1"}) {
+	if manifestMatches(manifestPath, Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil, StalenessKey: "k1"}) {
 		t.Error("a plain bake accepted a peer's flagged manifest")
 	}
-	if manifestMatches(manifestPath, Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", Watch: nil, Entries: nil, Excluded: nil, Shadowed: nil, StalenessKey: "k1", ConfigArgs: []string{"--config", "/abs/b.ts"}}) {
+	if manifestMatches(manifestPath, Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", Watch: nil, Entries: nil, Excluded: nil, Shadowed: nil, StalenessKey: "k1", ConfigArgs: []string{"--config", "/abs/b.ts"}}) {
 		t.Error("a bake accepted a peer's manifest from a different config chain")
+	}
+}
+
+// cspell:words dirstate
+func TestWatchRepositoryPathsIncludesSelectedVCSState(t *testing.T) {
+	root := t.TempDir()
+	gitWorktree := filepath.Join(t.TempDir(), "worktree")
+	hgState := filepath.Join(root, ".hg", "branch")
+	jjState := filepath.Join(root, ".jj", "working_copy", "checkout")
+	tests := []struct {
+		name        string
+		repoKind    string
+		state       string
+		worktree    string
+		wantPresent []string
+		wantAbsent  []string
+	}{
+		{
+			name:        "Mercurial",
+			repoKind:    "hg",
+			state:       hgState,
+			wantPresent: []string{hgState, filepath.Join(root, ".hg", "dirstate"), filepath.Join(root, ".hg", "bookmarks.current")},
+			worktree:    "",
+			wantAbsent:  []string{GitHeadPath(root)},
+		},
+		{
+			name:        "non-colocated Jujutsu",
+			repoKind:    "jj",
+			state:       jjState,
+			worktree:    "",
+			wantPresent: []string{jjState},
+			wantAbsent:  []string{GitHeadPath(root)},
+		},
+		{
+			name:        "colocated Jujutsu",
+			repoKind:    "jj",
+			state:       jjState,
+			worktree:    gitWorktree,
+			wantPresent: []string{jjState, GitHeadPath(gitWorktree)},
+			wantAbsent:  nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			paths := WatchRepositoryPaths(root, tt.repoKind, tt.state, tt.worktree, nil)
+			for _, path := range tt.wantPresent {
+				if !slices.Contains(paths, path) {
+					t.Errorf("watch paths %v omit %q", paths, path)
+				}
+			}
+			for _, path := range tt.wantAbsent {
+				if slices.Contains(paths, path) {
+					t.Errorf("watch paths %v unexpectedly include %q", paths, path)
+				}
+			}
+		})
 	}
 }

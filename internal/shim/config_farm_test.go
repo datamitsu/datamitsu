@@ -143,6 +143,7 @@ func TestDispatchExplicitConfigFarmPerformsNoGitDiscovery(t *testing.T) {
 	// same name at a different target. Nothing here may reach it.
 	projectTool := ch.tool("tofu-project")
 	ch.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -162,6 +163,7 @@ func TestDispatchExplicitConfigFarmPerformsNoGitDiscovery(t *testing.T) {
 
 	configTool := ch.tool("tofu-machine")
 	ch.writeConfigManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -201,6 +203,7 @@ func TestDispatchProjectFarmWinsByPathOrder(t *testing.T) {
 
 	projectTool := ch.tool("tofu-project")
 	ch.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -218,6 +221,7 @@ func TestDispatchProjectFarmWinsByPathOrder(t *testing.T) {
 		Entries:          []sourcefarm.Entry{{Provider: "", Kind: "", Strategy: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Name: "tofu", Command: projectTool, Installed: true}},
 	})
 	ch.writeConfigManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -254,6 +258,7 @@ func TestDispatchExplicitConfigFarmRebakesOnConfigChange(t *testing.T) {
 	ch := newConfigHarness(t)
 	tool := ch.tool("tofu")
 	ch.writeConfigManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -300,6 +305,7 @@ func TestDispatchExplicitConfigFarmReplaysRecordedFlags(t *testing.T) {
 	ch := newConfigHarness(t)
 	tool := ch.tool("tofu")
 	ch.writeConfigManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -343,6 +349,7 @@ func TestDispatchExplicitConfigFarmMissingManifest(t *testing.T) {
 		// The repository has a perfectly good farm declaring the name. Falling
 		// back to it is the silent failure this must not produce.
 		ch.writeManifest(sourcefarm.Manifest{
+			RepositoryKind:   "",
 			FormatVersion:    0,
 			Origin:           "",
 			Root:             "",
@@ -402,6 +409,7 @@ func TestDispatchExplicitConfigFarmMissingManifest(t *testing.T) {
 		// the variable says so, and its manifest is gone. The origin cannot be
 		// read, and the repository's own farm must not be what answers instead.
 		ch.writeManifest(sourcefarm.Manifest{
+			RepositoryKind:   "",
 			FormatVersion:    0,
 			Origin:           "",
 			Root:             "",
@@ -445,6 +453,7 @@ func TestDispatchExplicitConfigFarmMissingManifest(t *testing.T) {
 func (ch *configHarness) writeWrongOriginConfigManifest() {
 	ch.t.Helper()
 	data, err := sourcefarm.Encode(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		ConfigPaths:      nil,
 		DatamitsuVersion: "",
 		ShimTarget:       "",
@@ -483,6 +492,7 @@ func TestDispatchConfigFarmWrongOrigin(t *testing.T) {
 		// The repository the shell stands in has a good farm declaring the name.
 		// Answering from it is the silent cross-boundary failure under test.
 		ch.writeManifest(sourcefarm.Manifest{
+			RepositoryKind:   "",
 			FormatVersion:    0,
 			Origin:           "",
 			Root:             "",
@@ -547,6 +557,7 @@ func TestDispatchUnrecognizedFarmGitRootManifestFallsThrough(t *testing.T) {
 	ch := newConfigHarness(t)
 	tool := ch.tool("tofu-project")
 	ch.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -582,6 +593,7 @@ func TestDispatchExplicitConfigFarmFoundThroughActivationVariable(t *testing.T) 
 	ch := newConfigHarness(t)
 	tool := ch.tool("tofu")
 	ch.writeConfigManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -622,6 +634,7 @@ func TestDispatchExplicitConfigUnknownNameExits127(t *testing.T) {
 	// The repository declares the name; the machine-level config does not. A
 	// PATH search would find it, which is exactly what must not happen.
 	ch.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -639,6 +652,7 @@ func TestDispatchExplicitConfigUnknownNameExits127(t *testing.T) {
 		Entries:          []sourcefarm.Entry{{Provider: "", Kind: "", Strategy: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Name: "terragrunt", Command: ch.tool("terragrunt"), Installed: true}},
 	})
 	ch.writeConfigManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -679,6 +693,7 @@ func TestDispatchExplicitConfigUnknownNameExits127(t *testing.T) {
 func TestDispatchExplicitConfigRetiredFarmNamesTheConfigFlag(t *testing.T) {
 	ch := newConfigHarness(t)
 	ch.writeConfigManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		Origin:           "",
 		Root:             "",
 		ConfigPaths:      nil,
@@ -718,6 +733,7 @@ func TestConfigFarmDirectoryIsStrippedFromChildPath(t *testing.T) {
 	ch := newConfigHarness(t)
 	tool := ch.tool("tofu")
 	ch.writeConfigManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -767,6 +783,7 @@ func TestDispatchUnreadableProjectManifestNeverFallsBackToTheConfigFarm(t *testi
 
 	machineTool := ch.tool("tofu-machine")
 	ch.writeConfigManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -811,6 +828,7 @@ func TestDispatchUnreadableProjectManifestNeverFallsBackToTheConfigFarm(t *testi
 // split into two arguments and name neither config.
 func TestRefreshHintQuotesAChainThatNeedsIt(t *testing.T) {
 	plain := refreshHint(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Root:             "",
 		FarmDir:          "",
@@ -832,6 +850,7 @@ func TestRefreshHintQuotesAChainThatNeedsIt(t *testing.T) {
 	}
 
 	spaced := refreshHint(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Root:             "",
 		FarmDir:          "",
