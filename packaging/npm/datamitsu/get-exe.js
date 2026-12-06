@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join, posix, relative, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // The root of this package: get-exe.js sits next to package.json.
@@ -306,6 +306,20 @@ function pathOf(value) {
   }
 }
 
+function pnpmWorkspaceRoot(project) {
+  let dir = project;
+  for (;;) {
+    if (existsSync(join(dir, "pnpm-workspace.yaml"))) {
+      return dir;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      return undefined;
+    }
+    dir = parent;
+  }
+}
+
 /**
  * @param {string} path
  * @returns {Record<string, unknown> | null | undefined} Undefined when absent, null when
@@ -437,24 +451,59 @@ function verifiedLocalLauncher(settings, userAgent) {
   if (!project) {
     return undefined;
   }
-  const nodeModules = join(project, "node_modules");
-  // The project's own copy must be the running one: a global install or a temporary npx/dlx
-  // copy is a different directory even when the project also depends on the package.
-  if (realpathOrUndefined(join(nodeModules, ...owner.name.split("/"))) !== owner.dir) {
-    return undefined;
-  }
-  const bin = join(nodeModules, ".bin", process.platform === "win32" ? `${binName}.cmd` : binName);
-  if (!binRunsEntry(bin, entry, `../${owner.name}/${owner.entryPath}`)) {
-    return undefined;
+  const candidates = [{ nodeModules: join(project, "node_modules"), workspaceRoot: false }];
+  const workspace = pnpmWorkspaceRoot(project);
+  if (workspace && workspace !== project) {
+    candidates.push({ nodeModules: join(workspace, "node_modules"), workspaceRoot: true });
   }
 
-  const manager = installingManager(nodeModules, owner.dir);
-  if (!manager) {
-    return undefined;
+  const binPath = (nodeModules) =>
+    join(nodeModules, ".bin", process.platform === "win32" ? `${binName}.cmd` : binName);
+  let leafBinExists = false;
+  try {
+    lstatSync(binPath(candidates[0].nodeModules));
+    leafBinExists = true;
+  } catch (error) {
+    if (error?.code !== "ENOENT" && error?.code !== "ENOTDIR") {
+      return undefined;
+    }
   }
+
   const agent = userAgent ? userAgent.split("/", 1)[0] : "";
-  if (agent !== "" && agent !== manager) {
-    return undefined;
+  const pathEntries = (settings.path ?? process.env.PATH ?? "").split(delimiter);
+  const workspaceCandidate = candidates.find((candidate) => candidate.workspaceRoot);
+  const workspaceBin = workspaceCandidate
+    ? realpathOrUndefined(join(workspaceCandidate.nodeModules, ".bin"))
+    : undefined;
+  const workspaceBinOnPath =
+    workspaceBin !== undefined &&
+    pathEntries.some((pathEntry) => {
+      const pathRealpath = realpathOrUndefined(resolve(pathEntry || "."));
+      return pathRealpath !== undefined && pathRealpath === workspaceBin;
+    });
+  for (const candidate of candidates) {
+    if (candidate.workspaceRoot && leafBinExists) {
+      return undefined;
+    }
+    const { nodeModules, workspaceRoot } = candidate;
+    if (workspaceRoot && !workspaceBinOnPath) {
+      continue;
+    }
+    if (realpathOrUndefined(join(nodeModules, ...owner.name.split("/"))) !== owner.dir) {
+      continue;
+    }
+    if (!binRunsEntry(binPath(nodeModules), entry, `../${owner.name}/${owner.entryPath}`)) {
+      continue;
+    }
+
+    const manager = installingManager(nodeModules, owner.dir);
+    if (!manager || (workspaceRoot && manager !== "pnpm") || (agent !== "" && agent !== manager)) {
+      continue;
+    }
+    const launcher = localLaunchers.get(manager)?.(binName);
+    if (launcher) {
+      return launcher;
+    }
   }
-  return localLaunchers.get(manager)?.(binName);
+  return undefined;
 }

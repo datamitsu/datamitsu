@@ -185,6 +185,11 @@ launcher:
   package, and its `bin` maps `<bin>` to the caller itself;
 - the nearest directory with a `package.json`, at or above the working
   directory, has `node_modules/<package name>` resolving to that package;
+- for pnpm, the nearest workspace root may supply `node_modules/.bin/<bin>` when
+  pnpm places that directory on `PATH` and the leaf has no same-named bin. Its
+  package link, shim and pnpm install metadata must pass the same checks. A nested
+  `pnpm-workspace.yaml` is a boundary; npm still uses only the nearest package's
+  `node_modules`.
 - that project's `node_modules/.bin/<bin>` runs the caller: a symlink
   resolves to it, or every target a generated npm or pnpm shim runs resolves
   from `node_modules/.bin` to the caller and is named exactly
