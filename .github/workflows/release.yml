@@ -219,7 +219,7 @@ jobs:
           while read -r image digest; do
             subject="${image%:*}@$digest"
             cosign sign --yes "$subject"
-            cosign verify --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-github-workflow-sha "$GITHUB_WORKFLOW_SHA" "$subject" > /dev/null
+            python3 -I "$GITHUB_WORKSPACE/.github/scripts/verify-oci-signature.py" "$subject" "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" "$GITHUB_WORKFLOW_SHA"
           done < "$out"
         env:
           TAG: ${{ needs.plan.outputs.tag }}
@@ -274,7 +274,7 @@ jobs:
           node "$GITHUB_WORKSPACE/.github/scripts/push-parsers-oci.mjs" publish-new
           subject=$(jq -er '.ref + "@" + .digest' dist/parsers-oci.json)
           cosign sign --yes "$subject"
-          cosign verify --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-github-workflow-sha "$GITHUB_WORKFLOW_SHA" "$subject" > /dev/null
+          python3 -I "$GITHUB_WORKSPACE/.github/scripts/verify-oci-signature.py" "$subject" "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" "$GITHUB_WORKFLOW_SHA"
           PARSERS_REPO=${subject%%@*}
           export PARSERS_REPO=${PARSERS_REPO#ghcr.io/}
           PARSERS_DIGEST=$(jq -er .digest dist/parsers-oci.json)
@@ -576,6 +576,7 @@ jobs:
           ref: main
           path: setup-action-destination
           token: ${{ secrets.SETUP_DATAMITSU_TOKEN }}
+          fetch-depth: 0
       - name: Publish checked action files
         env:
           GH_TOKEN: ${{ secrets.SETUP_DATAMITSU_TOKEN }}
