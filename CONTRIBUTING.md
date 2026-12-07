@@ -24,6 +24,10 @@ For CLI changes, see [the CLI test guide](test/cli/README.md) for running the go
 
 For parser changes, use the Rust toolchain pinned in [parsers/rust-toolchain.toml](parsers/rust-toolchain.toml). The [parser fixture guide](internal/parsermanager/testdata/README.md) explains how to rebuild the fixture and parser catalog.
 
+## Manual prerelease
+
+After admission, the `preview-tag` job in the `release` environment creates the generated tag with the workflow token and reads back its exact ref and commit. A ruleset entry alone does not prove that the token can create the tag. A failed create or read blocks the registry publishers and GitHub Release. If the tag exists after a failure, keep it and inspect the original run; do not move or recreate it.
+
 ## Stable release checks
 
 Before any publisher runs, admission checks the stable image aliases in GHCR and Docker Hub. Each existing alias must match the immutable tag for the version reported by the image. A mismatch stops the release. Verify both digests against the original release evidence before deciding which reference to repair. Promotion repeats the checks before moving any alias.
