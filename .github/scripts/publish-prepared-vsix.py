@@ -10,11 +10,13 @@ requires downloading the exact registry VSIX and matching its SHA-256.
 import argparse
 import gzip
 import hashlib
+import http.client
 import io
 import json
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import time
@@ -32,6 +34,12 @@ OPEN_VSX_API = "https://open-vsx.org/api"
 OPEN_VSX_ORIGIN = "https://open-vsx.org"
 MARKETPLACE = "https://marketplace.visualstudio.com/_apis/public/gallery"
 MAX_RESPONSE_BYTES = 32 << 20
+READBACK_SECONDS = 15 * 60
+TRANSIENT_HTTP = frozenset({408, 425, 429, 500, 502, 503, 504})
+
+
+class Transient(ValueError):
+    """A read-only registry condition that may clear while a publication propagates."""
 
 
 def require(ok, message):
@@ -117,11 +125,22 @@ def fetch(url, *, headers=None, data=None, missing_ok=False, expected=None):
                 )
             return content
     except urllib.error.HTTPError as error:
+        error.close()  # drop the error body; it is never retained or reported
         if missing_ok and error.code == 404:
             return None
-        raise ValueError(f"registry request returned HTTP {error.code}") from error
-    except (urllib.error.URLError, TimeoutError) as error:
-        raise ValueError(f"registry request failed: {error}") from error
+        failure = Transient if error.code in TRANSIENT_HTTP else ValueError
+        raise failure(f"registry request returned HTTP {error.code}") from None
+    except urllib.error.URLError as error:
+        reason = error.reason
+        if isinstance(reason, OSError) and not isinstance(reason, ssl.SSLError):
+            raise Transient(
+                f"registry request failed: {type(reason).__name__}"
+            ) from None
+        raise ValueError(f"registry request failed: {type(reason).__name__}") from None
+    except ssl.SSLError as error:
+        raise ValueError(f"registry TLS failure: {type(error).__name__}") from None
+    except (TimeoutError, ConnectionError, http.client.HTTPException) as error:
+        raise Transient(f"registry read failed: {type(error).__name__}") from None
 
 
 def get_json(url, *, headers=None, data=None, missing_ok=False):
@@ -139,10 +158,14 @@ def digest_file(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def inspect(path, version):
+def inspect(path, version, max_bytes=None):
     path = Path(path)
     require(
         path.is_file() and path.stat().st_size > 0, f"missing or empty VSIX: {path}"
+    )
+    require(
+        max_bytes is None or path.stat().st_size <= max_bytes,
+        f"VSIX exceeds the {max_bytes}-byte registry readback limit",
     )
     try:
         with zipfile.ZipFile(path) as archive:
@@ -182,7 +205,7 @@ def open_vsx_bytes(version, expected):
     )
     content = fetch(url, missing_ok=True, expected=expected)
     if content is None:
-        raise ValueError(
+        raise Transient(
             "Open VSX version exists but its exact VSIX download returned 404"
         )
     return content
@@ -240,11 +263,17 @@ def marketplace_bytes(version, expected):
     require(len(versions) <= 1, "Marketplace returned duplicate versions")
     if not versions:
         return None
-    return fetch(
+    content = fetch(
         f"{MARKETPLACE}/publishers/{PUBLISHER}/vsextensions/{EXTENSION}/{version}/vspackage",
         headers={"Accept": "application/octet-stream"},
+        missing_ok=True,
         expected=expected,
     )
+    if content is None:
+        raise Transient(
+            "Marketplace version exists but its exact VSIX download returned 404"
+        )
+    return content
 
 
 def current_bytes(registry, version, expected):
@@ -258,7 +287,8 @@ def current_bytes(registry, version, expected):
 
 
 def assert_equal(registry, content, expected):
-    require(content is not None, f"{registry} version is not visible")
+    if content is None:
+        raise Transient(f"{registry} version is not visible")
     actual = hashlib.sha256(content).hexdigest()
     require(
         actual == expected,
@@ -267,16 +297,22 @@ def assert_equal(registry, content, expected):
 
 
 def readback(registry, version, expected):
-    last_error = None
-    for attempt in range(6):
+    """Read-only wait for exact bytes; only absence and transient reads retry."""
+    deadline = time.monotonic() + READBACK_SECONDS
+    delay = 1
+    while True:
         try:
             assert_equal(registry, current_bytes(registry, version, expected), expected)
             return
-        except ValueError as error:
+        except Transient as error:
             last_error = str(error)
-        if attempt < 5:
-            time.sleep(min(2**attempt, 16))
-    raise ValueError(f"{registry} readback failed after bounded retries: {last_error}")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ValueError(
+                f"{registry} readback failed after {READBACK_SECONDS}s bounded wait: {last_error}"
+            )
+        time.sleep(min(delay, remaining))
+        delay = min(delay * 2, 30)
 
 
 def publish(registry, path, version, run=run):
@@ -285,7 +321,7 @@ def publish(registry, path, version, run=run):
         "approved store version must be stable x.y.z SemVer",
     )
     require(registry in ("open-vsx", "marketplace"), "unsupported registry")
-    expected = inspect(path, version)
+    expected = inspect(path, version, MAX_RESPONSE_BYTES)
     current = current_bytes(registry, version, expected)
     if current is not None:
         assert_equal(registry, current, expected)
@@ -305,17 +341,14 @@ def publish(registry, path, version, run=run):
             and env.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN"),
             "Open VSX publication requires GitHub Actions OIDC (id-token: write)",
         )
-        run(
-            [
-                executable,
-                "--registryUrl",
-                OPEN_VSX_ORIGIN,
-                "publish",
-                "--trusted-publishing",
-                str(Path(path).resolve()),
-            ],
-            env,
-        )
+        command = [
+            executable,
+            "--registryUrl",
+            OPEN_VSX_ORIGIN,
+            "publish",
+            "--trusted-publishing",
+            str(Path(path).resolve()),
+        ]
     else:
         executable = shutil.which("vsce")
         require(
@@ -323,16 +356,30 @@ def publish(registry, path, version, run=run):
             "vsce must be installed by trusted lockfile-backed setup and available on PATH",
         )
         # The caller must establish the Azure CLI OIDC session consumed by vsce.
-        run(
-            [
-                executable,
-                "publish",
-                "--packagePath",
-                str(Path(path).resolve()),
-                "--azure-credential",
-            ],
-            env,
+        command = [
+            executable,
+            "publish",
+            "--packagePath",
+            str(Path(path).resolve()),
+            "--azure-credential",
+        ]
+    try:
+        run(command, env)  # submitted exactly once; never retried
+    except subprocess.CalledProcessError as error:
+        # Ambiguous outcome: the upload may have landed. Reconcile read-only, never
+        # resubmit, and omit captured CLI output, which may echo credentials.
+        print(
+            f"{registry} publisher exited with status {error.returncode}; "
+            "checking the stored VSIX without resubmitting",
+            file=sys.stderr,
         )
+        try:
+            readback(registry, version, expected)
+        except ValueError as failure:
+            raise ValueError(
+                f"{registry} upload exited with status {error.returncode}; reconciliation failed: {failure}"
+            ) from None
+        return f"{registry} {PUBLISHER}.{EXTENSION}@{version}: upload exited with status {error.returncode}, but downloaded VSIX equals sha256:{expected}"
     readback(registry, version, expected)
     return f"{registry} {PUBLISHER}.{EXTENSION}@{version}: published and downloaded equal sha256:{expected}"
 
@@ -350,7 +397,7 @@ def main():
             and (not sep or re.fullmatch(r"0|[1-9][0-9]*", rc)),
             "invalid stable or RC version",
         )
-        print(inspect(args.path, version))
+        print(inspect(args.path, version, None if sep else MAX_RESPONSE_BYTES))
     else:
         print(publish(args.operation, args.path, args.version))
 

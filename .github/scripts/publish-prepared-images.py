@@ -343,6 +343,34 @@ def nonstable_promotions(repository, plans, candidate, alias):
     return promotions
 
 
+def stable_promotions(repositories, plans, version):
+    """Plan stable alias moves; shared by read-only admission and final promotion."""
+    candidate = stable_version(version)
+    promotions = []
+    for repository in repositories:
+        for suffix in ("", "-alpine"):
+            digest = next(plan[3] for plan in plans if plan[0] == version + suffix)
+            for alias in ("major", "minor", "stable", "latest"):
+                target = (
+                    str(candidate[0])
+                    if alias == "major"
+                    else f"{candidate[0]}.{candidate[1]}"
+                    if alias == "minor"
+                    else alias
+                ) + suffix
+                current = destination_digest(repository, target)
+                if current is not None:
+                    current_order = current_alias_order(repository, current, suffix)
+                    if candidate < current_order:
+                        continue
+                    require(
+                        candidate != current_order or current == digest,
+                        f"same stable version has different bytes at {repository}:{target}",
+                    )
+                promotions.append((repository, target, digest, current))
+    return promotions
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=(
@@ -503,6 +531,9 @@ def main():
             )
 
         if args.check_only:
+            if is_stable and args.alias_policy == "ordered-v2":
+                # Admission: same read-only alias planning as promotion, before publishers.
+                stable_promotions(repositories, plans, version)
             return
 
         for tag, _, local, expected, existing in plans:
@@ -551,40 +582,7 @@ def main():
                     )
 
         if args.promote:
-            candidate = stable_version(version)
-            promotions = []
-            for repository in repositories:
-                for suffix in ("", "-alpine"):
-                    digest = next(
-                        plan[3] for plan in plans if plan[0] == version + suffix
-                    )
-                    for alias in ("major", "minor", "stable", "latest"):
-                        target = (
-                            str(candidate[0])
-                            if alias == "major"
-                            else f"{candidate[0]}.{candidate[1]}"
-                            if alias == "minor"
-                            else alias
-                        ) + suffix
-                        current = destination_digest(repository, target)
-                        if current is not None:
-                            current_order = current_alias_order(
-                                repository, current, suffix
-                            )
-                            if candidate < current_order:
-                                continue
-                            require(
-                                candidate != current_order or current == digest,
-                                f"same stable version has different bytes at {repository}:{target}",
-                            )
-                        promotions.append(
-                            (
-                                repository,
-                                target,
-                                digest,
-                                current,
-                            )
-                        )
+            promotions = stable_promotions(repositories, plans, version)
             for repository, target, digest, current in promotions:
                 require(
                     destination_digest(repository, target) == current,

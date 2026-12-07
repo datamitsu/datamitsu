@@ -86,17 +86,22 @@ const compareVersions = (left: string, right: string): number => {
   }
   return 0;
 };
-const checkAdvance = (): void => {
+const newerVersion = (): string | undefined => {
   if (currentVersion && compareVersions(version, currentVersion) < 0) {
-    throw new Error(`refusing to publish ${version} below destination version ${currentVersion}`);
+    return `destination version ${currentVersion}`;
   }
   const tags = git("tag", "--list", "v[0-9]*").split("\n").filter(Boolean);
   for (const existing of tags) {
     const existingVersion = existing.slice(1);
     if (/^\d+\.\d+\.\d+$/.test(existingVersion) && compareVersions(version, existingVersion) < 0) {
-      throw new Error(`refusing to publish ${version} below existing stable tag ${existing}`);
+      return `existing stable tag ${existing}`;
     }
   }
+  return undefined;
+};
+const checkAdvance = (): void => {
+  const newer = newerVersion();
+  if (newer) throw new Error(`refusing to publish ${version} below ${newer}`);
 };
 const releaseDetails = ():
   | undefined
@@ -111,12 +116,14 @@ const releaseDetails = ():
   throw result.error ?? new Error(`cannot check the destination GitHub Release: ${result.stderr}`);
 };
 const tagExists = (): boolean => {
-  try {
-    git("rev-parse", "--verify", `refs/tags/${tag}`);
-    return true;
-  } catch {
-    return false;
-  }
+  const result = spawnSync(
+    "git",
+    ["-C", target, "rev-parse", "--verify", "--quiet", `refs/tags/${tag}`],
+    { encoding: "utf8" },
+  );
+  if (result.status === 0) return true;
+  if (result.status === 1 && !result.stdout && !result.stderr) return false;
+  throw result.error ?? new Error(`cannot check destination tag ${tag}`);
 };
 const verifyExistingTag = (): boolean => {
   if (!tagExists()) return false;
@@ -129,13 +136,29 @@ const verifyExistingTag = (): boolean => {
     if (git("rev-parse", `${tag}:${path}`) !== approvedBlob)
       throw new Error(`existing ${tag} has different ${path}`);
   }
-  const release = releaseDetails();
-  if (release && (release.tagName !== tag || release.isDraft || release.isPrerelease)) {
-    throw new Error(`existing ${tag} is not a confirmed stable GitHub Release`);
-  }
+  let release = releaseDetails();
   if (!release) {
-    if (git("rev-parse", "HEAD") !== commit)
-      throw new Error(`cannot recover ${tag} release from this checkout`);
+    const ref = `refs/tags/${tag}`;
+    const remote = git("ls-remote", "origin", ref)
+      .split("\n")
+      .filter((line) => line.endsWith(`\t${ref}`));
+    if (remote.length !== 1 || remote[0] !== `${git("rev-parse", ref)}\t${ref}`)
+      throw new Error(`remote ${tag} does not match the verified local tag`);
+    if (git("rev-parse", "--is-shallow-repository") !== "false")
+      throw new Error(`destination checkout needs full history to recover ${tag}`);
+    const reachable = spawnSync("git", [
+      "-C",
+      target,
+      "merge-base",
+      "--is-ancestor",
+      commit,
+      "HEAD",
+    ]);
+    if (reachable.status !== 0)
+      throw new Error(
+        `cannot recover ${tag}: tag commit is not confirmed reachable from destination main`,
+      );
+    const historical = git("rev-parse", "HEAD") !== commit || newerVersion() !== undefined;
     run("gh", [
       "release",
       "create",
@@ -143,12 +166,16 @@ const verifyExistingTag = (): boolean => {
       "--repo",
       repo,
       "--verify-tag",
+      ...(historical ? ["--latest=false"] : []),
       "--title",
       tag,
       "--notes",
       `Installs datamitsu ${version}.\n\nCLI changelog: https://github.com/datamitsu/datamitsu/releases/tag/${tag}`,
     ]);
+    release = releaseDetails();
   }
+  if (!release || release.tagName !== tag || release.isDraft || release.isPrerelease)
+    throw new Error(`${tag} is not a confirmed stable GitHub Release`);
   return true;
 };
 
@@ -176,8 +203,5 @@ if (verifyExistingTag()) {
   if (git("rev-parse", `${tag}^{tree}`) !== tree)
     throw new Error(`remote tree mismatch for ${tag}`);
   if (!verifyExistingTag()) throw new Error(`destination tag ${tag} is missing after push`);
-  const release = releaseDetails();
-  if (!release || release.tagName !== tag || release.isDraft || release.isPrerelease)
-    throw new Error(`could not confirm GitHub Release ${tag}`);
 }
 console.log(`✓ published ${tag} to ${repo}`);
