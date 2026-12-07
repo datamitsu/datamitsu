@@ -1,6 +1,6 @@
 ---
 title: Startup and Config Load
-description: What every datamitsu invocation pays before the first tool runs - the config-load cost model, the git-root memo, and how to measure it
+description: What every datamitsu invocation pays before the first tool runs - the config-load cost model, the repository context memo, and how to measure it
 ---
 
 # Startup and Config Load
@@ -100,6 +100,7 @@ The key is an XXH3-128 digest — an internal cache key over local files, which 
 - The **whole environment**, sorted.
 - Every field of `datamitsuConfigInputs`, the allowlisted values config JS is permitted to branch on.
 - The JS-visible [facts](../../reference/configuration-api.md) — os, arch, libc, version, package name, binary path, whether this is a git repository or a monorepo.
+- Whether **colors render**. The `colors` config global emits ANSI escapes only when color is enabled. Its default depends on whether stdout is a terminal, which the environment alone does not record.
 - The **working directory and selected repository root separately**, since managed config content receives paths computed relative to the working directory.
 - Git `HEAD` when the selected workspace is Git-backed, plus the selected JJ or Mercurial state file, because a checkout or branch switch can add, delete or change config candidates.
 - The **identity of the binary**: its version, a format version for the artifact schema, and — because every local build reports the version `dev` — a hash of the embedded default config plus the executable's size and modification time.

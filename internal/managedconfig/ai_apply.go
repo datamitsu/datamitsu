@@ -183,8 +183,11 @@ func trackedPaths(ctx context.Context, repoContext repository.Context) (map[stri
 		cmd.Dir = repoContext.Root
 		cmd.Env = gitenv.Environ()
 	case repository.KindJJ:
+		// jj file list deliberately snapshots the working copy: a file written
+		// since the last snapshot is part of the working-copy commit and must be
+		// protected, so --ignore-working-copy is not used here.
 		// #nosec G204 -- jj is fixed and the repository root is an argument, not shell input.
-		cmd = exec.CommandContext(ctx, "jj", "--repository", repoContext.Root, "--ignore-working-copy", "file", "list", "--template", `path ++ "\0"`)
+		cmd = exec.CommandContext(ctx, "jj", "--repository", repoContext.Root, "file", "list", "--template", `path ++ "\0"`)
 	case repository.KindHg:
 		cmd = exec.CommandContext(ctx, "hg", "files", "-T", `{path}\0`)
 		cmd.Dir = repoContext.Root

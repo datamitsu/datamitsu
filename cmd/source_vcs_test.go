@@ -36,8 +36,12 @@ func TestSourceProjectRootUsesMercurialWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sourceProjectRoot() error = %v", err)
 	}
-	if got != root {
-		t.Fatalf("sourceProjectRoot() = %q, want %q", got, root)
+	want, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("sourceProjectRoot() = %q, want %q", got, want)
 	}
 }
 

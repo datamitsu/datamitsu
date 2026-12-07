@@ -3,6 +3,8 @@ package traverser
 import (
 	"context"
 	"errors"
+	"fmt"
+	"path/filepath"
 
 	"github.com/datamitsu/datamitsu/internal/facts"
 	"github.com/datamitsu/datamitsu/internal/logger"
@@ -22,6 +24,14 @@ type MonorepoTraverser struct {
 
 // New builds a MonorepoTraverser for cwd and collects its applicable ignore rules.
 func New(ctx context.Context, cwd string) (MonorepoTraverser, error) {
+	cwd, err := filepath.Abs(cwd)
+	if err != nil {
+		return MonorepoTraverser{}, fmt.Errorf("resolve working directory: %w", err)
+	}
+	cwd, err = filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return MonorepoTraverser{}, fmt.Errorf("resolve working directory symlinks: %w", err)
+	}
 	log := logger.Logger.With(zap.Namespace("traverser"), zap.String("cwd", cwd))
 
 	repoContext, err := facts.GetRepoContextAt(ctx, cwd)

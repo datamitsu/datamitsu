@@ -38,27 +38,33 @@ type GitIgnore struct {
 }
 
 // NewGitIgnore returns a GitIgnore rooted at the given repository root path.
+// A directly constructed matcher treats root as a Git working tree, so its
+// repository-wide exclude files (core.excludesFile, info/exclude) apply.
+// Callers that know the selected repository context replace it explicitly.
 func NewGitIgnore(root string) *GitIgnore {
+	root = filepath.Clean(root)
 	return &GitIgnore{
 		ignoredPaths: nil,
-		repoContext:  repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
+		repoContext:  repository.Context{Root: root, Kind: repository.KindGit, GitRoot: root, GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		list:         nil,
 		patterns:     nil,
 		isCompiled:   false,
-		root:         filepath.Clean(root),
+		root:         root,
 	}
 }
 
 // NewRepositoryIgnore returns an ignore matcher for the repository containing root.
 func NewRepositoryIgnore(ctx context.Context, root, target string) (*GitIgnore, error) {
-	repoContext, err := facts.GetRepoContextAt(ctx, root)
-	if err != nil {
-		return nil, err
-	}
 	matcher := NewGitIgnore(root)
-	matcher.repoContext = repoContext
-	if err := matcher.CollectRules(ctx, target); err != nil {
-		return nil, err
+	if matcher.contains(target) {
+		repoContext, err := facts.GetRepoContextAt(ctx, root)
+		if err != nil {
+			return nil, err
+		}
+		matcher.repoContext = repoContext
+		if err := matcher.CollectRules(ctx, target); err != nil {
+			return nil, err
+		}
 	}
 	if err := matcher.Compile(); err != nil {
 		return nil, err
@@ -178,11 +184,8 @@ func (g *GitIgnore) CollectRules(ctx context.Context, target string) error {
 
 	target = filepath.Clean(target)
 
-	if target != g.root {
-		rel, err := filepath.Rel(g.root, target)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return nil //nolint:nilerr // target outside root: no rules to collect
-		}
+	if !g.contains(target) {
+		return nil
 	}
 
 	if g.repoContext.Kind == repository.KindHg {
@@ -265,6 +268,11 @@ func (g *GitIgnore) CollectRules(ctx context.Context, target string) error {
 	}
 
 	return nil
+}
+
+func (g *GitIgnore) contains(target string) bool {
+	rel, err := filepath.Rel(g.root, target)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 func (g *GitIgnore) collectMercurialIgnored(ctx context.Context) error {

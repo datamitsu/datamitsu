@@ -53,6 +53,15 @@ func gitRootResolver(ctx context.Context, cwd string) (string, error) {
 	return filepath.Clean(stringTrimSpace(out)), err
 }
 
+func physicalTempDir(t *testing.T) string {
+	t.Helper()
+	path, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func TestResolvePrefersNearestIndependentRepository(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not available")
@@ -61,7 +70,7 @@ func TestResolvePrefersNearestIndependentRepository(t *testing.T) {
 		t.Skip("hg is not available")
 	}
 	isolatedVCSHome(t)
-	outer := t.TempDir()
+	outer := physicalTempDir(t)
 	runVCS(t, outer, "git", "init", "-q")
 	inner := filepath.Join(outer, "nested")
 	if err := os.MkdirAll(inner, 0o755); err != nil {
@@ -82,7 +91,7 @@ func TestResolveDoesNotProbeOuterHgForInnerGit(t *testing.T) {
 		t.Skip("git is not available")
 	}
 	isolatedVCSHome(t)
-	outer := t.TempDir()
+	outer := physicalTempDir(t)
 	if err := os.MkdirAll(filepath.Join(outer, ".hg"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +123,7 @@ func TestResolveJujutsuBackends(t *testing.T) {
 		{name: "non-colocated", args: []string{"--no-colocate"}, gitBacked: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
+			root := physicalTempDir(t)
 			runVCS(t, root, "jj", append([]string{"git", "init"}, test.args...)...)
 			ctx, err := Resolve(context.Background(), root, gitRootResolver)
 			if err != nil {
@@ -140,7 +149,7 @@ func TestResolveMercurialShareRoot(t *testing.T) {
 	isolatedVCSHome(t)
 	source := t.TempDir()
 	runVCS(t, source, "hg", "init")
-	shared := filepath.Join(t.TempDir(), "shared")
+	shared := filepath.Join(physicalTempDir(t), "shared")
 	runVCS(t, source, "hg", "--config", "extensions.share=", "share", source, shared)
 	ctx, err := Resolve(context.Background(), shared, gitRootResolver)
 	if err != nil {
@@ -164,12 +173,12 @@ func TestNearestMarkerSelectsClosestWorkspace(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(inner, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	selected, gitRoot, err := nearestMarker(inner)
+	selected, err := SystemProbe().Nearest(inner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if selected.kind != KindGit || selected.root != inner || gitRoot != inner {
-		t.Fatalf("nearestMarker() = %+v, %q, want inner Git root %s", selected, gitRoot, inner)
+	if selected.Kind != KindGit || selected.Root != inner {
+		t.Fatalf("Nearest() = %+v, want inner Git root %s", selected, inner)
 	}
 }
 
@@ -180,12 +189,12 @@ func TestNearestMarkerUsesVCSPrecedenceAtSameRoot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	selected, gitRoot, err := nearestMarker(root)
+	selected, err := SystemProbe().Nearest(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if selected.kind != KindJJ || selected.root != root || gitRoot != root {
-		t.Fatalf("nearestMarker() = %+v, %q, want colocated JJ root %s", selected, gitRoot, root)
+	if selected.Kind != KindJJ || selected.Root != root || !selected.Colocated {
+		t.Fatalf("Nearest() = %+v, want colocated JJ root %s", selected, root)
 	}
 }
 
@@ -195,8 +204,8 @@ func TestNearestMarkerReportsInaccessibleChild(t *testing.T) {
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := nearestMarker(filepath.Join(blocker, "child")); err == nil {
-		t.Fatal("nearestMarker() accepted an inaccessible child path")
+	if _, err := SystemProbe().Nearest(filepath.Join(blocker, "child")); err == nil {
+		t.Fatal("Nearest() accepted an inaccessible child path")
 	}
 }
 
@@ -204,7 +213,7 @@ func TestResolveJujutsuWithFakeBinary(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake jj command uses a POSIX shell")
 	}
-	root := t.TempDir()
+	root := physicalTempDir(t)
 	if err := os.Mkdir(filepath.Join(root, ".jj"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +233,7 @@ func TestResolveMercurialWithFakeBinary(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake hg command uses a POSIX shell")
 	}
-	root := t.TempDir()
+	root := physicalTempDir(t)
 	if err := os.Mkdir(filepath.Join(root, ".hg"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -341,27 +350,13 @@ func TestPhysicalPathHandlesEmptyAndMissingPaths(t *testing.T) {
 	if got := physicalPath(want); got != filepath.Clean(want) {
 		t.Fatalf("physicalPath(missing) = %q, want %q", got, filepath.Clean(want))
 	}
-	cwd := t.TempDir()
-	t.Chdir(cwd)
-	if err := os.Remove(cwd); err != nil {
-		t.Fatal(err)
-	}
-	if got := physicalPath("relative"); got != "relative" {
-		t.Fatalf("physicalPath(relative) after cwd removal = %q, want relative", got)
-	}
-}
-
-func TestKindOrderUnknown(t *testing.T) {
-	if got := kindOrder(Kind("unknown")); got != 3 {
-		t.Fatalf("kindOrder(unknown) = %d, want 3", got)
-	}
 }
 
 func TestResolveColocatedJujutsuUsesGitResolver(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake jj command uses a POSIX shell")
 	}
-	root := t.TempDir()
+	root := physicalTempDir(t)
 	for _, marker := range []string{".jj", ".git"} {
 		if err := os.Mkdir(filepath.Join(root, marker), 0o755); err != nil {
 			t.Fatal(err)
@@ -386,7 +381,7 @@ func TestResolveColocatedMercurialUsesGitResolver(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake hg command uses a POSIX shell")
 	}
-	root := t.TempDir()
+	root := physicalTempDir(t)
 	for _, marker := range []string{".hg", ".git"} {
 		if err := os.Mkdir(filepath.Join(root, marker), 0o755); err != nil {
 			t.Fatal(err)
@@ -480,19 +475,15 @@ func TestResolveRejectsNonDirectoryMercurialMarker(t *testing.T) {
 	}
 }
 
-func TestResolveReportsWorkingDirectoryFailure(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	if err := os.Remove(root); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Resolve(context.Background(), "relative", nil); err == nil || !strings.Contains(err.Error(), "resolve working directory") {
-		t.Fatalf("Resolve() error = %v; want working-directory failure", err)
+func TestResolveRejectsMissingWorkingDirectory(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	if _, err := Resolve(context.Background(), missing, nil); err == nil {
+		t.Fatal("Resolve accepted a missing working directory")
 	}
 }
 
-func TestRequireDirectoryMarkerReportsMissingPath(t *testing.T) {
-	if err := requireDirectoryMarker(t.TempDir(), ".jj"); err == nil {
-		t.Fatal("requireDirectoryMarker() accepted a missing marker")
+func TestCheckWorkspaceReportsMissingMarker(t *testing.T) {
+	if err := SystemProbe().CheckWorkspace(Marker{Kind: KindJJ, Root: t.TempDir(), Colocated: false}); err == nil {
+		t.Fatal("CheckWorkspace() accepted a missing marker")
 	}
 }

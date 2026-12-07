@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "eac843ef563e35c6d82c4d9aca07f07e",
+  "pageSetHash": "abec74d4a287c6390ea47d57278d3a77",
   "pages": [
     {
       "slug": "about",
@@ -125,8 +125,8 @@
       "url": "https://datamitsu.com/docs/getting-started/installation/index.md",
       "title": "Installation",
       "description": "How to install datamitsu on your system",
-      "bytes": 2655,
-      "contentHash": "374b2ff4453daeef0f5c591c47c3e309"
+      "bytes": 3263,
+      "contentHash": "b77f89cee3df616664ef2cc737743f2a"
     },
     {
       "slug": "getting-started/installation/npm",
@@ -261,9 +261,9 @@
       "aliases": [],
       "url": "https://datamitsu.com/docs/guides/architecture/startup.md",
       "title": "Startup and Config Load",
-      "description": "What every datamitsu invocation pays before the first tool runs - the config-load cost model, the git-root memo, and how to measure it",
-      "bytes": 19203,
-      "contentHash": "f63ca0dbb10d4f10e328f54087b1accf"
+      "description": "What every datamitsu invocation pays before the first tool runs - the config-load cost model, the repository context memo, and how to measure it",
+      "bytes": 19414,
+      "contentHash": "2e6bc5b99453b658f034af121b8f130b"
     },
     {
       "slug": "guides/binary-management",

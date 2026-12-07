@@ -177,12 +177,15 @@ func FindFilesFromPathVisit(ctx context.Context, rootPath string, scanPath strin
 	rulesSpan := trace.Start(trace.CatWalk, "gitignore.compile")
 	if err := git.CollectRules(ctx, rootPath); err != nil {
 		rulesSpan.End()
+		walkSpan.End()
 		return nil, err
 	}
 	if err := git.Compile(); err != nil {
 		rulesSpan.End()
+		walkSpan.End()
 		return nil, err
 	}
+	rulesSpan.End()
 
 	w := Walker{
 		rootPath: rootPath,

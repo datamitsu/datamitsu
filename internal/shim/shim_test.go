@@ -91,6 +91,9 @@ func newHarness(t *testing.T) *harness {
 	}
 
 	h.d = &Dispatcher{
+		Lstat:          nil,
+		Volume:         nil,
+		OwnedByCaller:  nil,
 		Args:           nil,
 		QuietFarm:      nil,
 		repoKind:       "",
@@ -1792,6 +1795,9 @@ func BenchmarkDispatch(b *testing.B) {
 	environ := append(os.Environ(), "PATH="+farmDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	d := &Dispatcher{
+		Lstat:          nil,
+		Volume:         nil,
+		OwnedByCaller:  nil,
 		EvalSymlinks:   nil,
 		Superproject:   nil,
 		QuietFarm:      nil,
@@ -2372,6 +2378,10 @@ func TestNearestRootSelectsClosestVCSMarker(t *testing.T) {
 	h.d.EvalSymlinks = filepath.EvalSymlinks
 	h.d.Stat = os.Stat
 	root, kind, ok := h.d.nearestRoot()
+	inner, err := filepath.EvalSymlinks(inner)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !ok || root != inner || kind != "git" {
 		t.Fatalf("nearestRoot() = %q, %q, %v; want nested Git root", root, kind, ok)
 	}
@@ -2389,6 +2399,10 @@ func TestNearestRootPrefersJujutsuMarkerAtSameRoot(t *testing.T) {
 	h.d.EvalSymlinks = filepath.EvalSymlinks
 	h.d.Stat = os.Stat
 	gotRoot, kind, ok := h.d.nearestRoot()
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !ok || gotRoot != root || kind != "jj" {
 		t.Fatalf("nearestRoot() = %q, %q, %v; want colocated JJ root", gotRoot, kind, ok)
 	}

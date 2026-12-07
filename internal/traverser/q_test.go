@@ -3,6 +3,7 @@ package traverser
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -25,6 +26,64 @@ func TestNewGitIgnore(t *testing.T) {
 
 	if gi.isCompiled {
 		t.Error("isCompiled should be false initially")
+	}
+}
+
+func TestNewGitIgnoreAppliesRepoExcludeFiles(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not available")
+	}
+	home := t.TempDir()
+	configHome := filepath.Join(home, ".config")
+	if err := os.MkdirAll(filepath.Join(configHome, "git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The global excludes file lives at git's default location and is also
+	// named explicitly, so either resolution path finds the same test-local file.
+	globalExcludes := filepath.Join(configHome, "git", "ignore")
+	if err := os.WriteFile(globalExcludes, []byte("*.global\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitConfig := filepath.Join(home, ".gitconfig")
+	if err := os.WriteFile(gitConfig, []byte("[core]\n\texcludesFile = "+filepath.ToSlash(globalExcludes)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", configHome)
+	t.Setenv("GIT_CONFIG_GLOBAL", gitConfig)
+	// cspell:words NOSYSTEM
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+	root := t.TempDir()
+	cmd := exec.Command("git", "init", "-q", root)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	infoDir := filepath.Join(root, ".git", "info")
+	if err := os.MkdirAll(infoDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(infoDir, "exclude"), []byte("*.local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	matcher := NewGitIgnore(root)
+	if matcher.repoContext.Kind != repository.KindGit {
+		t.Fatalf("NewGitIgnore() kind = %q, want %q", matcher.repoContext.Kind, repository.KindGit)
+	}
+	if err := matcher.CollectRules(context.Background(), root); err != nil {
+		t.Fatalf("CollectRules() error = %v", err)
+	}
+	if err := matcher.Compile(); err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	for _, path := range []string{"a.global", "nested/b.global", "a.local", "nested/b.local"} {
+		if !matcher.IsIgnored(path, false) {
+			t.Errorf("IsIgnored(%q) = false, want true", path)
+		}
+	}
+	if matcher.IsIgnored("a.txt", false) {
+		t.Error("IsIgnored(\"a.txt\") = true, want false")
 	}
 }
 
@@ -376,6 +435,11 @@ func TestNewBuildsMatcherForSelectedGitRoot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target = filepath.Join(root, "packages", "app")
 	if got.rootPath != root || got.cwdPath != target || !got.git.isCompiled || !got.git.IsIgnored("generated", false) {
 		t.Fatalf("New() = root %q, cwd %q, compiled %v, ignored %v", got.rootPath, got.cwdPath, got.git.isCompiled, got.git.IsIgnored("generated", false))
 	}

@@ -35,13 +35,6 @@ func TestAIProtectsJJTrackedProfile(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", configHome)
 	t.Setenv("JJ_CONFIG", jjConfig)
 	root := t.TempDir()
-	path := filepath.Join(root, ".codex", "agents", "dm-review.toml")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("user profile"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	run := func(args ...string) {
 		t.Helper()
 		cmd := exec.Command(args[0], args[1:]...)
@@ -51,25 +44,38 @@ func TestAIProtectsJJTrackedProfile(t *testing.T) {
 		}
 	}
 	run("jj", "git", "init", "--no-colocate")
-	run("jj", "status")
+
+	// Written after init and never snapshotted before apply: the protection
+	// itself must observe the working-copy file.
+	path := filepath.Join(root, ".codex", "agents", "dm-review.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const original = "user profile"
+	if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
 	repoContext, err := repository.Resolve(context.Background(), root, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	desired := map[string]aiArtifact{".codex/agents/dm-review.toml": {path: ".codex/agents/dm-review.toml", data: []byte("replacement"), files: nil}}
+	_, err = applyAI(context.Background(), repoContext, desired, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "refusing to replace tracked AI artifact") {
+		t.Fatalf("applyAI error = %v; want tracked-artifact refusal", err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != original {
+		t.Fatalf("tracked profile = %q, %v; want %q", data, err, original)
+	}
+
 	tracked, err := trackedPaths(context.Background(), repoContext)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !tracked[".codex/agents/dm-review.toml"] {
 		t.Fatalf("trackedPaths() omitted JJ file list entry: %v", tracked)
-	}
-
-	desired := map[string]aiArtifact{".codex/agents/dm-review.toml": {path: ".codex/agents/dm-review.toml", data: []byte("replacement"), files: nil}}
-	if _, err := applyAI(context.Background(), repoContext, desired, nil, nil); err == nil {
-		t.Fatal("replacement accepted a JJ-tracked AI profile")
-	}
-	if data, err := os.ReadFile(path); err != nil || string(data) != "user profile" {
-		t.Fatalf("tracked profile = %q, %v", data, err)
 	}
 }
 
