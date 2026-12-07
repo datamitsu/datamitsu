@@ -24,6 +24,18 @@ For CLI changes, see [the CLI test guide](test/cli/README.md) for running the go
 
 For parser changes, use the Rust toolchain pinned in [parsers/rust-toolchain.toml](parsers/rust-toolchain.toml). The [parser fixture guide](internal/parsermanager/testdata/README.md) explains how to rebuild the fixture and parser catalog.
 
+## Manual prerelease
+
+After admission, the `preview-tag` job in the `release` environment creates the generated tag with the workflow token and reads back its exact ref and commit. A ruleset entry alone does not prove that the token can create the tag. A failed create or read blocks the registry publishers and GitHub Release. If the tag exists after a failure, keep it and inspect the original run; do not move or recreate it.
+
+## Stable release checks
+
+Before any publisher runs, admission checks the stable image aliases in GHCR and Docker Hub. Each existing alias must match the immutable tag for the version reported by the image. A mismatch stops the release. Verify both digests against the original release evidence before deciding which reference to repair. Promotion repeats the checks before moving any alias.
+
+Admission rejects a stable VSIX above the 32 MiB verification download limit before any publisher runs. The editor publisher submits the prepared VSIX once. If submission is ambiguous or the version is not yet visible, it polls the store for up to 15 minutes. Only an exact SHA-256 match confirms publication. Do not retry the upload on a timeout.
+
+For an existing setup-action tag without a GitHub Release, the action publisher checks the approved files, the remote tag and its ancestry on the destination's `main`. It does not move the tag. A release recovered for a historical tag is not marked Latest. This does not enable reruns of the product release workflow.
+
 ## Recover a partial npm publication
 
 Do not rerun a failed `unstable` release. Start a **new dispatch** on `main`. For each npm package, admission accepts the exact legacy cutover version or requires an older run of the same workflow. If tags differ, it checks the version and SHA-512 of each non-cutover package against that run's original build bundle. It does not publish missing archives from the old version or move their tags. Missing, expired or conflicting evidence blocks publication. `preview` still requires consistent tags.

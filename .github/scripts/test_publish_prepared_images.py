@@ -1,5 +1,6 @@
 import importlib.util
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -187,6 +188,153 @@ class NonstablePromotionTests(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "successful trusted release run"),
         ):
             images.resolve_run_metadata("900")
+
+
+class StablePromotionTests(unittest.TestCase):
+    debian, alpine = "sha256:" + "a" * 64, "sha256:" + "b" * 64
+    current, current_alpine = "sha256:" + "c" * 64, "sha256:" + "d" * 64
+    aliases = ("1", "1.2", "stable", "latest")
+    plans = (
+        ("1.2.3", "source", "local", debian, []),
+        ("1.2.3-alpine", "source", "local", alpine, []),
+    )
+
+    def registry(self, version, broken=None):
+        """Both registries: every alias and the version tag name the current index."""
+        tags = {version: self.current, version + "-alpine": self.current_alpine}
+        for alias in self.aliases:
+            tags[alias], tags[alias + "-alpine"] = self.current, self.current_alpine
+        digests = {
+            (repo, tag): digest
+            for repo in images.TAGGED
+            for tag, digest in tags.items()
+        }
+        if broken:
+            digests[broken] = "sha256:" + "e" * 64
+        return digests
+
+    def plan(self, digests, current_version):
+        with (
+            patch.object(
+                images,
+                "destination_digest",
+                side_effect=lambda repo, tag: digests.get((repo, tag)),
+            ),
+            patch.object(images, "metadata_version", return_value=current_version),
+        ):
+            return images.stable_promotions(images.TAGGED, self.plans, "1.2.3")
+
+    def test_older_aliases_plan_every_alias_for_both_registries_and_variants(self):
+        self.assertEqual(
+            self.plan(self.registry("1.2.2"), "1.2.2"),
+            [
+                (repo, alias + suffix, digest, current)
+                for repo in images.TAGGED
+                for suffix, digest, current in (
+                    ("", self.debian, self.current),
+                    ("-alpine", self.alpine, self.current_alpine),
+                )
+                for alias in self.aliases
+            ],
+        )
+
+    def test_newer_consistent_aliases_are_retained(self):
+        self.assertEqual(self.plan(self.registry("1.2.4"), "1.2.4"), [])
+
+    def test_alias_inconsistent_with_immutable_version_fails_closed(self):
+        for broken in (
+            ("docker.io/datamitsu/datamitsu", "1.2.4-alpine"),
+            ("ghcr.io/datamitsu/datamitsu", "1.2.4"),
+        ):
+            with (
+                self.subTest(broken=broken),
+                self.assertRaisesRegex(ValueError, "versioned digest in " + broken[0]),
+            ):
+                self.plan(self.registry("1.2.4", broken), "1.2.4")
+
+    def test_equal_version_with_different_bytes_fails_closed(self):
+        with self.assertRaisesRegex(
+            ValueError, "same stable version has different bytes"
+        ):
+            self.plan(self.registry("1.2.3"), "1.2.3")
+
+    def admit(self, digests, *policy):
+        labels = ("1.2.3", "900", "42", "77", "1")
+        environment = {
+            "PREPARATION_SHA": "f" * 40,
+            "GITHUB_RUN_ID": "900",
+            "PREPARATION_RUN_NUMBER": "42",
+            "PREPARATION_WORKFLOW_ID": "77",
+            "GITHUB_RUN_ATTEMPT": "1",
+        }
+        with tempfile.TemporaryDirectory() as dist:
+            for name in ("debian", "alpine"):
+                Path(dist, f"datamitsu-{name}.oci.tar").touch()
+            argv = [
+                "publish-prepared-images.py",
+                dist,
+                "v1.2.3",
+                "--check-only",
+                *policy,
+            ]
+            with (
+                patch.object(images.sys, "argv", argv),
+                patch.dict(images.os.environ, environment),
+                patch.object(
+                    images,
+                    "metadata",
+                    side_effect=lambda source, **_: (
+                        ("1.2.4", *labels[1:])
+                        if source.startswith("docker://")
+                        else labels
+                    ),
+                ),
+                patch.object(images, "preparation_order", return_value=(77, 42, 1)),
+                patch.object(
+                    images,
+                    "index_digest",
+                    side_effect=lambda ref: (
+                        self.alpine
+                        if ref.endswith(("alpine.oci.tar", "/1:checked"))
+                        else self.debian
+                    ),
+                ),
+                patch.object(
+                    images,
+                    "destination_digest",
+                    side_effect=lambda repo, tag: digests.get((repo, tag)),
+                ),
+                patch.object(images, "run", return_value=b"") as run,
+            ):
+                try:
+                    images.main()
+                    error = None
+                except ValueError as caught:
+                    error = caught
+        writes = [
+            call.args
+            for call in run.call_args_list
+            if str(call.args[-1]).startswith("docker://")
+        ]
+        return error, writes
+
+    def test_stable_admission_rejects_inconsistent_alias_without_writes(self):
+        broken = self.registry("1.2.4", ("docker.io/datamitsu/datamitsu", "1.2.4"))
+        error, writes = self.admit(broken, "--alias-policy", "ordered-v2")
+        self.assertRegex(
+            str(error), "versioned digest in docker.io/datamitsu/datamitsu"
+        )
+        self.assertEqual(writes, [])
+
+    def test_stable_admission_accepts_consistent_aliases_and_preparation_is_unchanged(
+        self,
+    ):
+        self.assertEqual(
+            self.admit(self.registry("1.2.4"), "--alias-policy", "ordered-v2"),
+            (None, []),
+        )
+        broken = self.registry("1.2.4", ("ghcr.io/datamitsu/datamitsu", "1.2.4"))
+        self.assertEqual(self.admit(broken), (None, []))
 
 
 if __name__ == "__main__":
