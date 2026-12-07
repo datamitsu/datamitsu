@@ -118,6 +118,32 @@ jobs:
           node "$scripts/push-parsers-oci.mjs" check-prepared
           python3 -I "$scripts/publish-prepared-images.py" dist "$TAG" --check-only --alias-policy ordered-v2
           python3 -I "$scripts/publish-prerelease.py" --check-only dist "$RELEASE_VERSION"
+  preview-tag:
+    needs:
+      - plan
+      - admit
+    if: github.event_name == 'workflow_dispatch' && needs.plan.outputs.mode == 'prerelease'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions: {contents: write}
+    steps:
+      - name: Create and confirm the admitted preview tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREPARATION_SHA: ${{ needs.plan.outputs.sha }}
+          SOURCE_TAG: ${{ needs.plan.outputs.source_tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$PREPARATION_SHA" == "$GITHUB_SHA" ]]
+          [[ "$SOURCE_TAG" == "auto-prerelease/datamitsu/$VERSION" && "$PREPARATION_SHA" =~ ^[0-9a-f]{40}$ ]]
+          ref="refs/tags/$SOURCE_TAG"
+          check_ref() {
+            jq -es --arg ref "$ref" --arg sha "$PREPARATION_SHA" \
+              'length == 1 and (.[0] | .ref == $ref and .object.type == "commit" and .object.sha == $sha)' > /dev/null
+          }
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="$ref" -f sha="$PREPARATION_SHA" | check_ref
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$SOURCE_TAG" | check_ref
   npm:
     needs:
       - plan
@@ -186,11 +212,15 @@ jobs:
             --runner-environment "$RUNNER_ENVIRONMENT" --server-url "$SERVER_URL" \
             --npm-cli-root "$NPM_RELEASE_CLI_ROOT"
   images:
-    needs: &image-prerequisites
+    needs: &public-image-prerequisites
       - plan
       - build
       - admit
-    if: needs.plan.outputs.mode != 'verify'
+      - preview-tag
+    if: &publish-public-images |
+      !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.admit.result == 'success' &&
+      ((needs.plan.outputs.mode == 'prerelease' && needs.preview-tag.result == 'success') ||
+      (contains(fromJSON('["unstable","rc","stable"]'), needs.plan.outputs.mode) && needs.preview-tag.result == 'skipped'))
     runs-on: ubuntu-latest
     environment: release
     env: {REGISTRY: ghcr}
@@ -224,7 +254,10 @@ jobs:
         env:
           TAG: ${{ needs.plan.outputs.tag }}
   images-dockerhub:
-    needs: *image-prerequisites
+    needs:
+      - plan
+      - build
+      - admit
     if: needs.plan.outputs.mode == 'stable' || needs.plan.outputs.mode == 'rc'
     runs-on: ubuntu-latest
     environment: dockerhub
@@ -245,11 +278,8 @@ jobs:
       - *cosign
       - *publish-images
   parser:
-    needs:
-      - plan
-      - build
-      - admit
-    if: needs.plan.outputs.mode != 'verify'
+    needs: *public-image-prerequisites
+    if: *publish-public-images
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -315,36 +345,6 @@ jobs:
     steps:
       - *checkout-control
       - *release-payload
-      - name: Create or verify the prepared prerelease source tag
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PREPARATION_SHA: ${{ needs.plan.outputs.sha }}
-          SOURCE_TAG: ${{ needs.plan.outputs.source_tag }}
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          [[ "$SOURCE_TAG" == "auto-prerelease/datamitsu/$VERSION" && "$PREPARATION_SHA" =~ ^[0-9a-f]{40}$ ]]
-          ref="refs/tags/$SOURCE_TAG"
-          pages=$(gh api --paginate --slurp \
-            "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/auto-prerelease/datamitsu/$VERSION")
-          matches=$(jq -ce --arg ref "$ref" '[.[][] | select(.ref == $ref)]' <<< "$pages")
-          case "$(jq 'length' <<< "$matches")" in
-            0)
-              gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="$ref" -f sha="$PREPARATION_SHA" > /dev/null
-              ;;
-            1)
-              jq -e --arg sha "$PREPARATION_SHA" '.[0].object.type == "commit" and .[0].object.sha == $sha' <<< "$matches" > /dev/null || {
-                echo 'Generated prerelease source tag already points to different or indirect content' >&2
-                exit 1
-              }
-              ;;
-            *)
-              echo 'Generated prerelease source tag is ambiguous' >&2
-              exit 1
-              ;;
-          esac
-          printf 'Verified prerelease source tag %s at %s.\n' "$SOURCE_TAG" "$PREPARATION_SHA" >> "$GITHUB_STEP_SUMMARY"
-        if: needs.plan.outputs.mode == 'prerelease'
       - *cosign
       - name: Sign checked files and publish the complete GitHub Release
         shell: bash
