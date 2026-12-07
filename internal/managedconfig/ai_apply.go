@@ -76,6 +76,11 @@ func applyAI(ctx context.Context, repoContext repository.Context, artifacts map[
 	if err != nil {
 		return false, err
 	}
+	if repoContext.Kind == repository.KindJJ {
+		if err := checkJJDestinations(root, desired, current); err != nil {
+			return false, err
+		}
+	}
 	if beforePublish == nil {
 		beforePublish = func() (bool, error) { return false, nil }
 	}
@@ -116,6 +121,12 @@ func applyAI(ctx context.Context, repoContext repository.Context, artifacts map[
 			continue
 		}
 		if existing.directory {
+			if repoContext.Kind == repository.KindJJ {
+				if diagnostic != nil {
+					diagnostic("preserving stale JJ skill directory without a content manifest: %s", path)
+				}
+				continue
+			}
 			if !existing.markerPresent || !existing.markerExact || len(existing.marker) != 0 {
 				continue
 			}
@@ -175,6 +186,36 @@ type aiCurrent struct {
 	markerExact   bool
 }
 
+// JJ's last snapshot cannot distinguish a new user file from ignored output.
+// Only an existing ownership marker authorizes replacing a destination.
+func checkJJDestinations(root *os.Root, desired map[string]aiArtifact, current map[string]aiCurrent) error {
+	for path, artifact := range desired {
+		old, exists := current[path]
+		if exists {
+			owned := old.markerPresent && old.directory == (artifact.files != nil)
+			if old.directory {
+				owned = owned && old.markerExact && len(old.marker) == 0
+				if owned && !equalAIFiles(old.files, artifact.files) {
+					return fmt.Errorf("refusing to replace changed JJ skill directory %s: move it aside and run init again", path)
+				}
+			} else {
+				owned = owned && string(old.marker) == digest.XXH3Of(old.data).String()
+			}
+			if !owned {
+				return fmt.Errorf("refusing to replace AI artifact without a matching ownership marker: %s", path)
+			}
+		} else if artifact.files == nil {
+			marker := sidecar(path)
+			if _, err := root.Lstat(filepath.FromSlash(marker)); err == nil {
+				return fmt.Errorf("refusing to replace orphan AI marker %s", marker)
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("inspect AI marker %s: %w", marker, err)
+			}
+		}
+	}
+	return nil
+}
+
 func trackedPaths(ctx context.Context, repoContext repository.Context) (map[string]bool, error) {
 	var cmd *exec.Cmd
 	switch repoContext.Kind {
@@ -183,11 +224,9 @@ func trackedPaths(ctx context.Context, repoContext repository.Context) (map[stri
 		cmd.Dir = repoContext.Root
 		cmd.Env = gitenv.Environ()
 	case repository.KindJJ:
-		// jj file list deliberately snapshots the working copy: a file written
-		// since the last snapshot is part of the working-copy commit and must be
-		// protected, so --ignore-working-copy is not used here.
+		// Do not snapshot generated files into JJ before restoring their excludes.
 		// #nosec G204 -- jj is fixed and the repository root is an argument, not shell input.
-		cmd = exec.CommandContext(ctx, "jj", "--repository", repoContext.Root, "file", "list", "--template", `path ++ "\0"`)
+		cmd = exec.CommandContext(ctx, "jj", "--repository", repoContext.Root, "--ignore-working-copy", "file", "list", "--template", `path ++ "\0"`)
 	case repository.KindHg:
 		cmd = exec.CommandContext(ctx, "hg", "files", "-T", `{path}\0`)
 		cmd.Dir = repoContext.Root

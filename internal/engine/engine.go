@@ -42,6 +42,7 @@ type Options struct {
 	// TolerateGitRootFailure degrades a broken git context (a .git directory
 	// exists but git cannot run) to "not in a git repository" instead of
 	// failing construction — see facts.CollectOptions.TolerateGitFailure.
+	// A failure caused by a cancelled or expired context is never tolerated.
 	TolerateGitRootFailure bool
 }
 
@@ -70,7 +71,7 @@ func NewWithOptions(ctx context.Context, binaryCommandOverride string, opts Opti
 		return nil, err
 	}
 	repoContext, repoErr := facts.GetRepoContext(ctx)
-	if repoErr != nil && !opts.TolerateGitRootFailure {
+	if repoErr != nil && (!opts.TolerateGitRootFailure || ctx.Err() != nil) {
 		return nil, repoErr
 	}
 	repoRoot := ""

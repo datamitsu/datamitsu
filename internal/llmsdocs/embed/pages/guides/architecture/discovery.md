@@ -20,9 +20,24 @@ once.
 
 For Mercurial, the walker asks `hg status --ignored` for ignored paths. This preserves native `.hgignore` syntax (`regexp`, `glob`, and `rootglob`), `include`/`subinclude`, and `[ui] ignore` settings, including local settings in a shared working copy. When `init` adds AI artifact exclusions, it writes the machine-generated `[ui] ignore.datamitsu` entry to `.hg/hgrc-not-shared`, so a shared working copy does not inherit it with paths resolved against the wrong root.
 
+### Missing vs. Invalid Repository Metadata
+
+Discovery treats "no repository" and "broken repository" differently:
+
+- **No repository marker:** the scan proceeds without a repository. The walker
+  still applies any `.gitignore` files it encounters, but there are no
+  repository-level exclude sources.
+- **Invalid marker:** if a `.git` marker exists but cannot be resolved (for
+  example a `.git` file without a usable `gitdir:` pointer), discovery stops
+  with the original repository detection error. No files are returned and no
+  directories are reported; datamitsu does not guess a repository root.
+
+Once a valid repository root is resolved, nested `.git`, `.jj`, and `.hg`
+entries below it (such as a submodule's `.git` file) are skipped as metadata.
+
 ### How It Works
 
-For a fix/lint/check run, the runner starts one walk at the selected repository root and shares its sorted result with every downstream consumer. At each level, the walker:
+The runner keeps the repository type selected from the invocation directory, including when it scans again after fixes. If Git discovery crossed a mount boundary, a colocated `.jj` or `.hg` marker at the root does not switch the scan to that provider. Each scan shares its sorted result with downstream consumers. At each level, the walker:
 
 1. Checks for a `.gitignore` file where Git-compatible rules apply and merges its rules with the parent's rules
 2. Skips `.git`, `.jj`, and `.hg` metadata directories, plus symlinks

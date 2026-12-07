@@ -259,7 +259,10 @@ type loadConfigOptions struct {
 	// tolerateGitRootFailure downgrades a failed git-root determination to a
 	// warning (the auto config is skipped) instead of aborting. Store-level
 	// commands set it; project commands keep the hard error so a broken git
-	// context can't silently drop the project's config.
+	// context can't silently drop the project's config. loadConfigImpl also
+	// sets it for the rest of a --no-auto-config load whose repository
+	// metadata is unusable, so the per-source engines and the cache key's fact
+	// collection degrade exactly as the loader did.
 	tolerateGitRootFailure bool
 	// detectProjectLocations runs project detection (one file walk) during the
 	// eager content-evaluation pass and exposes the result to managed config content()
@@ -283,6 +286,13 @@ type loadConfigOptions struct {
 	// caller rather than on the artifact means the wrong shape is never produced
 	// instead of being produced and hopefully not used.
 	requireVM bool
+}
+
+// repoLookupInterrupted reports whether a repository-resolution failure was
+// caused by the load's context being cancelled or expiring, rather than by the
+// repository layout. Such a failure is never tolerated.
+func repoLookupInterrupted(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 func loadConfigImpl(ctx context.Context, beforeConfigPaths []string, noAutoConfig bool, configPaths []string, opts loadConfigOptions) (cfg *config.Config, lm *config.ManagedConfigLayerMap, vm *goja.Runtime, err error) {
@@ -317,17 +327,32 @@ func loadConfigImpl(ctx context.Context, beforeConfigPaths []string, noAutoConfi
 		endRepoRoot()
 	}
 	if repoErr != nil {
-		if !opts.tolerateGitRootFailure {
+		// --no-auto-config consults no checkout config, so unusable repository
+		// metadata (an empty .jj, a VCS binary that cannot run) cannot change
+		// what is loaded: the explicit chain loads from cwd, as it did before
+		// repository resolution was introduced. Auto-discovery stays strict, and
+		// a cancelled context is never tolerated.
+		tolerate := opts.tolerateGitRootFailure || noAutoConfig
+		if !tolerate || repoLookupInterrupted(ctx, repoErr) {
 			if errors.Is(repoErr, repository.ErrGitRootResolution) {
 				return nil, nil, nil, fmt.Errorf("failed to determine git root: %w", repoErr)
 			}
 			return nil, nil, nil, fmt.Errorf("failed to determine repository root: %w", repoErr)
 		}
-		if errors.Is(repoErr, repository.ErrGitRootResolution) {
+		switch {
+		case noAutoConfig:
+			logger.Logger.Debug("repository metadata is unusable; --no-auto-config loads from the working directory",
+				zap.String("cwd", cwdPath), zap.Error(repoErr))
+			// The per-source engines and the cache key's fact collection resolve
+			// the same memoized repository context; let them degrade the same way
+			// for this load only.
+			opts.tolerateGitRootFailure = true
+		case errors.Is(repoErr, repository.ErrGitRootResolution):
 			logger.Logger.Warn("cannot determine the git root; proceeding without the project config", zap.Error(repoErr))
-		} else {
+		default:
 			logger.Logger.Warn("cannot determine the repository root; proceeding without the project config", zap.Error(repoErr))
 		}
+		repoContext = repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""}
 	} else if repoContext.Root != "" {
 		rootPath = repoContext.Root
 		if !noAutoConfig {

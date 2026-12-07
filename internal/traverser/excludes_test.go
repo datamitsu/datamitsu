@@ -149,8 +149,7 @@ func TestGitCommonDir(t *testing.T) {
 	})
 
 	t.Run("directory", func(t *testing.T) {
-		root := t.TempDir()
-		_ = os.MkdirAll(filepath.Join(root, ".git"), 0o755)
+		root := initRepo(t)
 		if got, want := gitCommonDir(root), filepath.Join(root, ".git"); got != want {
 			t.Errorf("gitCommonDir() = %q, want %q", got, want)
 		}

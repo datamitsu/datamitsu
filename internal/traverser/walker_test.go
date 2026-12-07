@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -167,44 +168,35 @@ func TestFindFilesWithGitignore(t *testing.T) {
 }
 
 func TestFindFilesSkipsGitDir(t *testing.T) {
-	tmpDir := t.TempDir()
+	root := initRepo(t)
+	writeFile(t, filepath.Join(root, "file.txt"), "")
 
-	gitDir := filepath.Join(tmpDir, ".git")
-	_ = os.MkdirAll(gitDir, 0o755)
-	_ = os.WriteFile(filepath.Join(gitDir, "config"), []byte(""), 0o644)
-
-	_ = os.WriteFile(filepath.Join(tmpDir, "file.txt"), []byte(""), 0o644)
-
-	ctx := context.Background()
-	files, err := FindFiles(ctx, tmpDir)
+	files, err := FindFiles(context.Background(), root)
 	if err != nil {
 		t.Fatalf("FindFiles() error = %v", err)
 	}
 
-	for _, file := range files {
-		if filepath.Base(filepath.Dir(file)) == ".git" {
-			t.Errorf("found file in .git directory: %s", file)
-		}
+	want := []string{filepath.Join(root, "file.txt")}
+	if !slices.Equal(files, want) {
+		t.Errorf("FindFiles() = %v, want %v (.git contents must be skipped)", files, want)
 	}
 }
 
 func TestFindFilesSkipsGitFile(t *testing.T) {
-	tmpDir := t.TempDir()
+	root := initRepo(t)
 
-	// A linked worktree root and a submodule both carry a `.git` file.
-	gitLink := []byte("gitdir: /elsewhere/.git/worktrees/wt\n")
-	_ = os.WriteFile(filepath.Join(tmpDir, ".git"), gitLink, 0o644)
-	_ = os.MkdirAll(filepath.Join(tmpDir, "sub"), 0o755)
-	_ = os.WriteFile(filepath.Join(tmpDir, "sub", ".git"), []byte("gitdir: ../.git/modules/sub\n"), 0o644)
-	_ = os.WriteFile(filepath.Join(tmpDir, "sub", "file.txt"), []byte(""), 0o644)
-	_ = os.WriteFile(filepath.Join(tmpDir, "file.txt"), []byte(""), 0o644)
+	// A submodule below a valid repository root carries a `.git` file; it is
+	// metadata, not an input file.
+	writeFile(t, filepath.Join(root, "sub", ".git"), "gitdir: ../.git/modules/sub\n")
+	writeFile(t, filepath.Join(root, "sub", "file.txt"), "")
+	writeFile(t, filepath.Join(root, "file.txt"), "")
 
-	files, err := FindFiles(context.Background(), tmpDir)
+	files, err := FindFiles(context.Background(), root)
 	if err != nil {
 		t.Fatalf("FindFiles() error = %v", err)
 	}
 
-	want := []string{filepath.Join(tmpDir, "file.txt"), filepath.Join(tmpDir, "sub", "file.txt")}
+	want := []string{filepath.Join(root, "file.txt"), filepath.Join(root, "sub", "file.txt")}
 	if !slices.Equal(files, want) {
 		t.Errorf("FindFiles() = %v, want %v", files, want)
 	}
@@ -466,9 +458,9 @@ func TestFindFilesFromPathReturnsSortedPaths(t *testing.T) {
 }
 
 func TestFindFilesFromPathVisitReportsWalkedDirs(t *testing.T) {
-	tmpDir := t.TempDir()
+	tmpDir := initRepo(t)
 
-	for _, d := range []string{"sub", filepath.Join("sub", "nested"), "excluded", ".git", filepath.Join(".git", "refs")} {
+	for _, d := range []string{"sub", filepath.Join("sub", "nested"), "excluded"} {
 		_ = os.MkdirAll(filepath.Join(tmpDir, d), 0o755)
 	}
 	_ = os.WriteFile(filepath.Join(tmpDir, "root.txt"), []byte("x"), 0o644)
@@ -499,20 +491,22 @@ func TestFindFilesFromPathVisitReportsWalkedDirs(t *testing.T) {
 	}
 }
 
-func TestFindFilesFromSyntheticGitMarker(t *testing.T) {
+func TestFindFilesFromPathVisitRefusesMalformedGitMarker(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, ".git"), []byte("not a gitdir pointer"), 0o600); err != nil {
-		t.Fatal(err)
+	writeFile(t, filepath.Join(root, ".git"), "not a gitdir pointer\n")
+	writeFile(t, filepath.Join(root, "file.txt"), "")
+
+	var visited atomic.Int32
+	files, err := FindFilesFromPathVisit(context.Background(), root, root, func(string) {
+		visited.Add(1)
+	})
+	if err == nil {
+		t.Fatalf("FindFilesFromPathVisit() error = nil, want repository discovery error (files = %v)", files)
 	}
-	const name = "fixture.txt"
-	if err := os.WriteFile(filepath.Join(root, name), []byte("content"), 0o600); err != nil {
-		t.Fatal(err)
+	if len(files) != 0 {
+		t.Errorf("FindFilesFromPathVisit() files = %v, want none on discovery error", files)
 	}
-	files, err := FindFilesFromPath(context.Background(), root, root)
-	if err != nil {
-		t.Fatalf("FindFilesFromPath() error = %v", err)
-	}
-	if !slices.Contains(files, filepath.Join(root, name)) {
-		t.Fatalf("FindFilesFromPath() = %v; want %s", files, filepath.Join(root, name))
+	if n := visited.Load(); n != 0 {
+		t.Errorf("visitor invoked %d times, want 0 on discovery error", n)
 	}
 }

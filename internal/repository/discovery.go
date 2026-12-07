@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/datamitsu/datamitsu/internal/env"
 )
 
 // Marker is the repository marker selected for a directory: the kind of the
@@ -62,6 +64,12 @@ func markerName(kind Kind) string {
 // of the walk silently reaching a farther one. The walk stops before it would
 // step into a parent on another filesystem, the boundary Git's own discovery
 // stops at.
+//
+// When env.GitDiscoveryAcrossFilesystem reports true, the walk continues past
+// that first boundary but only looks for a .git entry there, mirroring Git's
+// own opt-in. Beyond the boundary only a Git marker is ever returned: Jujutsu
+// and Mercurial markers are neither inspected nor reported as colocated, and
+// the caller resolves Git from the original directory.
 func (p Probe) Nearest(start string) (Marker, error) {
 	dir := filepath.Clean(start)
 	volume, err := p.volumeOf(dir)
@@ -82,7 +90,10 @@ func (p Probe) Nearest(start string) (Marker, error) {
 			return Marker{}, err
 		}
 		if parentVolume != volume {
-			return Marker{Kind: "", Root: "", Colocated: false}, nil
+			if !env.GitDiscoveryAcrossFilesystem() {
+				return Marker{Kind: "", Root: "", Colocated: false}, nil
+			}
+			return p.nearestGitFrom(parent)
 		}
 		dir = parent
 	}
@@ -139,6 +150,51 @@ func (p Probe) CheckWorkspace(m Marker) error {
 		return fmt.Errorf("repository marker %s or its workspace is not owned by the current user; refusing to use it", path)
 	}
 	return nil
+}
+
+// SuperprojectMarker classifies a proven Git superproject without promoting a
+// JJ or Hg marker across a mount between the original directory and the root.
+func (p Probe) SuperprojectMarker(start, root string) (Marker, error) {
+	if p.Volume != nil && containsStrictly(root, start) {
+		volume, err := p.volumeOf(start)
+		if err != nil {
+			return Marker{}, err
+		}
+		for dir := start; !samePath(dir, root); {
+			dir = filepath.Dir(dir)
+			parent, err := p.volumeOf(dir)
+			if err != nil {
+				return Marker{}, err
+			}
+			if parent != volume {
+				return Marker{Kind: KindGit, Root: root, Colocated: false}, nil
+			}
+		}
+	}
+	return p.MarkerAt(root)
+}
+
+// nearestGitFrom returns a Git marker for the nearest directory at or above
+// dir holding a .git entry, inspecting nothing else. It serves the opt-in walk
+// beyond the first filesystem boundary.
+func (p Probe) nearestGitFrom(dir string) (Marker, error) {
+	for {
+		path := filepath.Join(dir, markerName(KindGit))
+		_, err := p.inspector(KindGit)(path)
+		switch {
+		case err == nil:
+			return Marker{Kind: KindGit, Root: dir, Colocated: false}, nil
+		case errors.Is(err, fs.ErrNotExist):
+			// No Git marker here; keep climbing.
+		default:
+			return Marker{}, fmt.Errorf("inspect repository marker %s: %w", path, err)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return Marker{Kind: "", Root: "", Colocated: false}, nil
+		}
+		dir = parent
+	}
 }
 
 func (p Probe) inspector(kind Kind) func(string) (fs.FileInfo, error) {

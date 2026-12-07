@@ -10,6 +10,9 @@ import (
 	"testing"
 )
 
+// gitAcrossFilesystemVar is the variable env.GitDiscoveryAcrossFilesystem reads.
+const gitAcrossFilesystemVar = "GIT_DISCOVERY_ACROSS_FILESYSTEM"
+
 // syntheticProbe reads the real temp-directory layout but answers ownership and
 // filesystem identity from the test, so neither needs privileges to arrange.
 func syntheticProbe(owned func(string) bool, volume func(string) (uint64, bool)) Probe {
@@ -31,6 +34,11 @@ func makeDirs(t *testing.T, paths ...string) {
 	}
 }
 
+// within reports whether path is root or lies beneath it.
+func within(path, root string) bool {
+	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
+}
+
 // stubProvider replaces the jj/hg runner with one that reports the workspace it
 // was asked about, and records every invocation.
 func stubProvider(t *testing.T, backend string) *[]string {
@@ -49,6 +57,7 @@ func stubProvider(t *testing.T, backend string) *[]string {
 }
 
 func TestNearestStopsBeforeFilesystemTransition(t *testing.T) {
+	t.Setenv(gitAcrossFilesystemVar, "")
 	outer := t.TempDir()
 	mount := filepath.Join(outer, "mnt")
 	sub := filepath.Join(mount, "sub")
@@ -68,6 +77,81 @@ func TestNearestStopsBeforeFilesystemTransition(t *testing.T) {
 	got, err = syntheticProbe(ownsEverything, oneVolume).Nearest(sub)
 	if err != nil || got.Kind != KindGit || got.Root != outer {
 		t.Fatalf("Nearest() on one filesystem = %+v, %v; want Git at %s", got, err, outer)
+	}
+}
+
+func TestNearestGitDiscoveryAcrossFilesystem(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		setting string
+		// markers are directories created relative to the outer directory.
+		markers []string
+		found   bool
+	}{
+		{name: "default colocated JJ", setting: "", markers: []string{".git", ".jj"}, found: false},
+		{name: "false colocated JJ", setting: "false", markers: []string{".git", ".jj"}, found: false},
+		{name: "true colocated JJ", setting: "true", markers: []string{".git", ".jj"}, found: true},
+		{name: "true stand-alone Hg", setting: "true", markers: []string{".hg"}, found: false},
+		{name: "true Hg below Git", setting: "true", markers: []string{".git", filepath.Join("mid", ".hg")}, found: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv(gitAcrossFilesystemVar, test.setting)
+			outer := t.TempDir()
+			mount := filepath.Join(outer, "mid", "mnt")
+			sub := filepath.Join(mount, "sub")
+			makeDirs(t, sub)
+			for _, marker := range test.markers {
+				makeDirs(t, filepath.Join(outer, marker))
+			}
+
+			crossing := func(path string) (uint64, bool) {
+				if within(path, mount) {
+					return 2, true
+				}
+				return 1, true
+			}
+			probe := syntheticProbe(ownsEverything, crossing)
+			probe.Lstat = func(path string) (fs.FileInfo, error) {
+				if !within(path, mount) {
+					t.Errorf("inspected %s beyond the filesystem boundary", path)
+				}
+				return os.Lstat(path)
+			}
+
+			got, err := probe.Nearest(sub)
+			if err != nil {
+				t.Fatalf("Nearest() error = %v", err)
+			}
+			if !test.found {
+				if got.Root != "" {
+					t.Fatalf("Nearest() = %+v; want no marker", got)
+				}
+				return
+			}
+			want := Marker{Kind: KindGit, Root: outer, Colocated: false}
+			if got != want {
+				t.Fatalf("Nearest() = %+v; want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestSubmoduleAcrossFilesystemKeepsGitContext(t *testing.T) {
+	t.Setenv(gitAcrossFilesystemVar, "1")
+	super := physicalTempDir(t)
+	sub := filepath.Join(super, "submodule")
+	cwd := filepath.Join(sub, "mount")
+	makeDirs(t, filepath.Join(super, ".jj"), filepath.Join(super, ".git"), filepath.Join(sub, ".git"), cwd)
+	probe := syntheticProbe(ownsEverything, func(path string) (uint64, bool) {
+		if path == cwd {
+			return 2, true
+		}
+		return 1, true
+	})
+	calls := stubProvider(t, super)
+	got, err := resolve(context.Background(), cwd, func(context.Context, string) (string, error) { return super, nil }, probe)
+	if err != nil || got.Kind != KindGit || got.Root != super || len(*calls) != 0 {
+		t.Fatalf("resolve() = %+v, %v; provider calls %v; want Git superproject", got, err, *calls)
 	}
 }
 

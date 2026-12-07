@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -12,6 +13,7 @@ import (
 	"github.com/datamitsu/datamitsu/internal/binmanager"
 	"github.com/datamitsu/datamitsu/internal/config"
 	"github.com/datamitsu/datamitsu/internal/report/render"
+	"github.com/datamitsu/datamitsu/internal/repository"
 )
 
 // placementFixture is a git repository whose root is clean but that carries
@@ -43,6 +45,31 @@ func placementFixture(t *testing.T) string {
 	write("deep/nest/.datamitsuignore", "*.ts: eslint\n")
 	t.Chdir(root)
 	return root
+}
+
+func TestRunnerScanKeepsGitSelectedAcrossMount(t *testing.T) {
+	for _, marker := range []string{".jj", ".hg"} {
+		t.Run(marker, func(t *testing.T) {
+			root := placementFixture(t)
+			if err := os.Mkdir(filepath.Join(root, marker), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, ".git", "info", "exclude"), []byte("/deep/\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var sc sharedContext
+			sc.rootPath = root
+			// Git-only selection is the resolver's result from across the mount.
+			sc.repoContext = repository.Context{Root: root, Kind: repository.KindGit, GitRoot: root, GitWorktreeRoot: root, GitBackendRoot: "", StatePath: ""}
+			files, err := sc.scanRepository(context.Background(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Contains(files, filepath.Join(root, "pkg", "datamitsu.config.js")) || slices.Contains(files, filepath.Join(root, "deep", "nest", ".datamitsuignore")) {
+				t.Fatalf("scan did not apply the selected Git repository's excludes: %v", files)
+			}
+		})
+	}
 }
 
 func runOnFixture(t *testing.T, ops []config.OperationType, opts Options) error {

@@ -1665,7 +1665,11 @@ An empty target object enables it. Set `enabled: false` on an entry or target to
 
 {/* cspell:words hgrc */}
 
-A configured destination is reserved for Datamitsu. Init can replace untracked content there; it protects tracked paths even when their capitalization differs, and does not follow symlinks. For destinations no longer configured, init removes only entries it can identify as owned. Flat profiles use a neighboring fingerprint marker; a stale profile with changed bytes is preserved. Git excludes generated artifacts through `info/exclude`; Git-backed Jujutsu uses its backend's `info/exclude`. Mercurial uses a local `.hg/hgrc-not-shared` `ui.ignore.datamitsu` entry that points to `.hg/datamitsu-ai.ignore`; shared working copies do not inherit this machine-generated setting. These excludes do not affect tracked files.
+A configured destination is reserved for Datamitsu. Init protects tracked paths even when their capitalization differs, and does not follow symlinks. In Git and Mercurial it can replace untracked content at a configured destination. In Jujutsu it replaces an existing profile only if its neighboring ownership marker matches the current bytes. An ignore rule alone does not grant ownership. Init checks the last JJ snapshot without creating a new one, so it can restore a missing exclude file without tracking its own output.
+
+In Jujutsu the skill directory marker does not identify which files Datamitsu generated. Init leaves a matching skill in place. If its files differ from the requested skill, move the directory aside before running init again. Init also leaves the directory in place if you remove the skill from the configuration.
+
+For destinations no longer configured, init removes only entries it can identify as owned. A stale profile with changed bytes is preserved. Git excludes generated artifacts through `info/exclude`; Git-backed Jujutsu uses its backend's `info/exclude`. Mercurial uses a local `.hg/hgrc-not-shared` `ui.ignore.datamitsu` entry that points to `.hg/datamitsu-ai.ignore`; shared working copies do not inherit this machine-generated setting. These excludes do not affect tracked files.
 
 If an existing profile, skill directory, or ownership marker differs from a requested path only in capitalization, init stops before writing AI artifacts. Rename the existing entry to resolve the conflict.
 

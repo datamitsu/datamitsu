@@ -18,7 +18,7 @@ func aiGitContext(root string) repository.Context {
 	return repository.Context{Root: root, Kind: repository.KindGit, GitRoot: root, GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""}
 }
 
-func TestAIProtectsJJTrackedProfile(t *testing.T) {
+func TestAIProtectsJJProfileBeforeSnapshot(t *testing.T) {
 	if _, err := exec.LookPath("jj"); err != nil {
 		t.Skip("jj is not available")
 	}
@@ -63,8 +63,8 @@ func TestAIProtectsJJTrackedProfile(t *testing.T) {
 
 	desired := map[string]aiArtifact{".codex/agents/dm-review.toml": {path: ".codex/agents/dm-review.toml", data: []byte("replacement"), files: nil}}
 	_, err = applyAI(context.Background(), repoContext, desired, nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "refusing to replace tracked AI artifact") {
-		t.Fatalf("applyAI error = %v; want tracked-artifact refusal", err)
+	if err == nil {
+		t.Fatal("applyAI accepted a user profile without an ownership marker")
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != original {
 		t.Fatalf("tracked profile = %q, %v; want %q", data, err, original)
@@ -74,8 +74,86 @@ func TestAIProtectsJJTrackedProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !tracked[".codex/agents/dm-review.toml"] {
-		t.Fatalf("trackedPaths() omitted JJ file list entry: %v", tracked)
+	if tracked[".codex/agents/dm-review.toml"] {
+		t.Fatal("applyAI snapshotted the user profile")
+	}
+}
+
+func newJJWorkspace(t *testing.T) repository.Context {
+	t.Helper()
+	if _, err := exec.LookPath("jj"); err != nil {
+		t.Skip("jj is not available")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	root := t.TempDir()
+	cmd := exec.Command("jj", "git", "init", "--no-colocate", root)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("jj git init: %v: %s", err, out)
+	}
+	ctx := context.Background()
+	repo, err := repository.Resolve(ctx, root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return repo
+}
+
+func TestJJRecoversBackendExcludesForOwnedProfile(t *testing.T) {
+	repo := newJJWorkspace(t)
+	root := repo.Root
+	ctx := context.Background()
+	const path = ".codex/agents/dm-review.toml"
+	desired := map[string]aiArtifact{path: {path: path, data: []byte("first"), files: nil}}
+	exclude := func() (bool, error) { return ensureRepositoryAIExclude(ctx, repo) }
+	if _, err := applyAI(ctx, repo, desired, exclude, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(repo.GitBackendRoot, "info", "exclude")); err != nil {
+		t.Fatal(err)
+	}
+	desired[path] = aiArtifact{path: path, data: []byte("updated"), files: nil}
+	if _, err := applyAI(ctx, repo, desired, exclude, nil); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, path))
+	if err != nil || string(data) != "updated" {
+		t.Fatalf("recovered profile = %q, %v", data, err)
+	}
+	cmd := exec.Command("jj", "--repository", root, "file", "list")
+	if out, err := cmd.CombinedOutput(); err != nil || strings.Contains(string(out), path) {
+		t.Fatalf("JJ snapshot after recovery: %s, %v", out, err)
+	}
+}
+
+func TestJJPreservesAddedSkillChildDuringExcludeRecovery(t *testing.T) {
+	repo := newJJWorkspace(t)
+	ctx := context.Background()
+	const path = ".agents/skills/dm-example"
+	desired := map[string]aiArtifact{path: {path: path, data: nil, files: map[string]aiFile{
+		"SKILL.md": {data: []byte("generated"), mode: 0o644},
+	}}}
+	exclude := func() (bool, error) { return ensureRepositoryAIExclude(ctx, repo) }
+	if _, err := applyAI(ctx, repo, desired, exclude, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(repo.GitBackendRoot, "info", "exclude")); err != nil {
+		t.Fatal(err)
+	}
+	child := filepath.Join(repo.Root, path, "notes.txt")
+	const notes = "local notes"
+	if err := os.WriteFile(child, []byte(notes), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := applyAI(ctx, repo, desired, exclude, nil); err == nil {
+		t.Fatal("accepted replacement of a skill containing a user file")
+	}
+	if _, err := applyAI(ctx, repo, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(child); err != nil || string(data) != notes {
+		t.Fatalf("skill child after replacement refusal and stale cleanup = %q, %v", data, err)
 	}
 }
 

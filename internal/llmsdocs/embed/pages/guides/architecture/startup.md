@@ -66,7 +66,7 @@ The walk also declines when the repository config says there is no working tree 
 Two further declines reproduce checks git performs that a plain walk up the tree does not have:
 
 - **Ownership.** Git refuses a repository owned by another user ("detected dubious ownership") unless `safe.directory` allows it. The walk declines rather than answering for such a repository, because answering would mean loading and executing a `datamitsu.config.js` that git itself would not touch. Where `safe.directory` _does_ allow it, `git` answers on the fallback path as before.
-- **Filesystem boundaries.** Git stops discovery at a mount boundary unless `GIT_DISCOVERY_ACROSS_FILESYSTEM` is set, so a repository above a mount point is not the root for a directory inside it. The walk stops at the same boundary.
+- **Filesystem boundaries.** Discovery stops at a mount boundary by default. Set `GIT_DISCOVERY_ACROSS_FILESYSTEM=1` to let Git find a working tree above that boundary. This does not enable discovery of Jujutsu or Mercurial workspaces across filesystems.
 
 Both checks read POSIX ownership and device data, which Windows does not expose. On Windows the Git walk therefore declines and the selected repository resolver asks Git — correct, but without this page's speedup. `DATAMITSU_STARTUP_TIMINGS=1` shows the difference directly: a declining Git layout puts repository resolution back at subprocess cost.
 

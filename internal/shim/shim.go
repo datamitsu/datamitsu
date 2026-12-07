@@ -392,7 +392,17 @@ func (d *Dispatcher) loadManifest(nearest, repoKind string) (string, sourcefarm.
 		if !ok {
 			break
 		}
-		next, err := probe.MarkerAt(super)
+		cwd, err := d.Getwd()
+		if err != nil {
+			return "", sourcefarm.Manifest{}, nearest, err
+		}
+		if d.EvalSymlinks != nil {
+			cwd, err = d.EvalSymlinks(cwd)
+			if err != nil {
+				return "", sourcefarm.Manifest{}, nearest, err
+			}
+		}
+		next, err := probe.SuperprojectMarker(cwd, super)
 		if err != nil {
 			return "", sourcefarm.Manifest{}, nearest, err
 		}

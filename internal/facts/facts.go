@@ -65,7 +65,8 @@ type CollectOptions struct {
 	// exists but git cannot run) to "not in a git repository" instead of
 	// failing. Store-level commands set it — they operate on the global
 	// store, so a wrong project root cannot poison a project cache key.
-	// Project commands keep the hard error.
+	// Project commands keep the hard error. A failure caused by a cancelled
+	// or expired context is never tolerated.
 	TolerateGitFailure bool
 }
 
@@ -73,6 +74,12 @@ type CollectOptions struct {
 // Returns Facts, the git root path (empty if not in a git repo), and any error.
 func Collect(ctx context.Context, binaryCommandOverride string) (*Facts, string, error) {
 	return CollectWithOptions(ctx, binaryCommandOverride, CollectOptions{TolerateGitFailure: false})
+}
+
+// contextCaused reports whether err came from ctx being cancelled or expired
+// rather than from the repository layout.
+func contextCaused(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // CollectWithOptions is Collect with explicit CollectOptions.
@@ -113,7 +120,7 @@ func CollectWithOptions(ctx context.Context, binaryCommandOverride string, opts 
 
 	repoContext, err := GetRepoContextAt(ctx, cwd)
 	if err != nil {
-		if !opts.TolerateGitFailure {
+		if !opts.TolerateGitFailure || contextCaused(ctx, err) {
 			if errors.Is(err, repository.ErrGitRootResolution) {
 				return nil, "", fmt.Errorf("failed to determine git root (a .git directory exists but git command failed): %w", err)
 			}

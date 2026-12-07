@@ -2107,6 +2107,10 @@ func runSequential(
 	return err
 }
 
+func (sc *sharedContext) scanRepository(ctx context.Context, onDir func(string)) ([]string, error) {
+	return traverser.WalkRepository(ctx, sc.repoContext, onDir)
+}
+
 // runOperations walks the repository, runs the bundled fix and placement
 // checks, then executes operations. Bundled lint runs immediately before the
 // lint operation so configured fixers cannot leave it checking stale files.
@@ -2125,7 +2129,7 @@ func (sc *sharedContext) runOperations(ctx context.Context, operations []config.
 	// the .datamitsu directories it descends into, FindPlacementViolations
 	// matches the reserved names in the file list.
 	onDir, reservedDirs := reservedDirCollector()
-	allFiles, err := traverser.FindFilesFromPathVisit(ctx, sc.rootPath, sc.rootPath, onDir)
+	allFiles, err := sc.scanRepository(ctx, onDir)
 	if err != nil {
 		return fmt.Errorf("scanning %s: %w", sc.rootPath, err)
 	}
@@ -2407,7 +2411,7 @@ func (sc *sharedContext) runOperations(ctx context.Context, operations []config.
 		if op == config.OpLint {
 			if hasFix && configuredFixer(sc.cfg.Tools) && sc.explainLevel == "" {
 				placementDir, placementDirs := reservedDirCollector()
-				files, err := traverser.FindFilesFromPathVisit(ctx, sc.rootPath, sc.rootPath, placementDir)
+				files, err := sc.scanRepository(ctx, placementDir)
 				if err != nil {
 					return errors.Join(append(errs, fmt.Errorf("scanning %s after fix: %w", sc.rootPath, err))...)
 				}

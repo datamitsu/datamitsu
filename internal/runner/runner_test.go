@@ -3196,7 +3196,7 @@ func TestRunOperationsReplansLintAfterBundledFix(t *testing.T) {
 	}
 	order := []string{}
 	sc := &sharedContext{
-		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
+		repoContext:          repository.Context{Root: root, Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		opts:                 Options{WidenTo: "", RequireCoverage: "", FailFast: nil, FailOn: "", Reports: nil, AllowPartial: false, AllDiagnostics: false, Annotations: "", Output: "", Baseline: nil},
 		files:                nil,
 		selectedTools:        nil,
@@ -3341,7 +3341,7 @@ func TestRunOperationsPreflightFailureStopsBundledFix(t *testing.T) {
 	}
 	order := []string{}
 	sc := &sharedContext{
-		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
+		repoContext:          repository.Context{Root: root, Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		opts:                 Options{WidenTo: "", RequireCoverage: "", FailFast: nil, FailOn: "", Reports: nil, AllowPartial: false, AllDiagnostics: false, Annotations: "", Output: "", Baseline: nil},
 		files:                nil,
 		selectedTools:        nil,

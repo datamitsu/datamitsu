@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -135,5 +136,69 @@ func TestExplicitConfigNoAutoConfigSuppressesDiscovered(t *testing.T) {
 	}
 	if strings.Contains(res.Stdout, "auto-app") {
 		t.Errorf("--no-auto-config must suppress the discovered git-root config:\n%s", res.Stdout)
+	}
+}
+
+// mkUnusableJJ creates an empty .jj directory in dir. An empty .jj has none of
+// a jj workspace's metadata, so it is unresolvable whether or not a jj binary is
+// installed: without jj the lookup cannot run, with jj it finds no repository.
+func mkUnusableJJ(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, ".jj"), 0o755); err != nil {
+		t.Fatalf("create empty .jj marker: %v", err)
+	}
+}
+
+// TestExplicitConfigNoAutoConfigToleratesUnusableJJ: with --no-auto-config the
+// user consults no checkout config, so unusable repository metadata in the
+// working directory must not stop an explicitly named config from loading. The
+// negative control keeps normal auto-discovery strict in the same directory.
+func TestExplicitConfigNoAutoConfigToleratesUnusableJJ(t *testing.T) {
+	d := clitest.NewBareDir(t)
+	mkUnusableJJ(t, d.Dir)
+	cfg := d.WriteFile("machine.config.js", explicitAppConfigJS)
+
+	res := clitest.Run(t, clitest.RunOptions{CacheDir: "", Env: nil, Stdin: "", Timeout: 0, Dir: d.Dir},
+		"--no-auto-config", "--config", cfg, "config", "show")
+	if res.ExitCode != 0 {
+		t.Fatalf("`--no-auto-config --config <path> config show` beside an unusable .jj exit = %d, want 0\nstdout:\n%s\nstderr:\n%s",
+			res.ExitCode, res.Stdout, res.Stderr)
+	}
+	if !strings.Contains(res.Stdout, "machine-tool") {
+		t.Errorf("the explicitly named config's app is missing from config show:\n%s", res.Stdout)
+	}
+
+	strict := clitest.Run(t, clitest.RunOptions{CacheDir: "", Env: nil, Stdin: "", Timeout: 0, Dir: d.Dir},
+		"--config", cfg, "config", "show")
+	if strict.ExitCode == 0 {
+		t.Fatalf("auto-discovery beside an unusable .jj exit = 0, want non-zero (strict repository resolution)\nstdout:\n%s",
+			strict.Stdout)
+	}
+	if strings.Contains(strict.Stdout, "machine-tool") {
+		t.Errorf("a failed strict load must not print the config:\n%s", strict.Stdout)
+	}
+}
+
+// TestExplicitConfigNoAutoConfigIgnoresCheckoutBesideUnusableJJ: an unusable
+// .jj nested inside a checkout must not make --no-auto-config fall back to the
+// checkout's config — only the named config loads.
+func TestExplicitConfigNoAutoConfigIgnoresCheckoutBesideUnusableJJ(t *testing.T) {
+	p := clitest.NewProject(t)
+	p.WriteFile("datamitsu.config.js", autoOnlyAppConfigJS)
+	cfg := p.WriteFile("explicit.config.js", explicitAppConfigJS)
+	sub := filepath.Join(p.Dir, "sub")
+	mkUnusableJJ(t, sub)
+
+	res := clitest.Run(t, clitest.RunOptions{CacheDir: "", Env: nil, Stdin: "", Timeout: 0, Dir: sub},
+		"--no-auto-config", "--config", cfg, "config", "show")
+	if res.ExitCode != 0 {
+		t.Fatalf("`--no-auto-config --config <path> config show` beside an unusable .jj exit = %d, want 0\nstdout:\n%s\nstderr:\n%s",
+			res.ExitCode, res.Stdout, res.Stderr)
+	}
+	if !strings.Contains(res.Stdout, "machine-tool") {
+		t.Errorf("the explicitly named config's app is missing from config show:\n%s", res.Stdout)
+	}
+	if strings.Contains(res.Stdout, "auto-app") {
+		t.Errorf("--no-auto-config must not load the checkout config:\n%s", res.Stdout)
 	}
 }

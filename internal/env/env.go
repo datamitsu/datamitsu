@@ -20,6 +20,18 @@ import (
 // Path retains the caller's executable search path when adding runtime-owned entries.
 func Path() string { return os.Getenv("PATH") }
 
+// GitDiscoveryAcrossFilesystem reports whether Git may discover a working tree above a mount point.
+func GitDiscoveryAcrossFilesystem() bool {
+	raw := os.Getenv("GIT_DISCOVERY_ACROSS_FILESYSTEM")
+	switch strings.ToLower(raw) {
+	case "true", "yes", "on":
+		return true
+	default:
+		n, err := strconv.ParseInt(raw, 0, 32)
+		return err == nil && n != 0
+	}
+}
+
 func getBasePath() string {
 	var base string
 	if dir := os.Getenv(cacheDir.Name); dir != "" {

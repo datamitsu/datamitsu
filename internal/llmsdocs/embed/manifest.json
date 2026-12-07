@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "abec74d4a287c6390ea47d57278d3a77",
+  "pageSetHash": "bcdb3bb84c4ed02d1b1bd040ae11d3c6",
   "pages": [
     {
       "slug": "about",
@@ -215,8 +215,8 @@
       "url": "https://datamitsu.com/docs/guides/architecture/discovery.md",
       "title": "File Discovery & Project Detection",
       "description": "How datamitsu finds files, applies Git, Jujutsu, and Mercurial ignore rules, and detects project boundaries",
-      "bytes": 8476,
-      "contentHash": "789361a8215d8e0fbb1a86c08498a2a2"
+      "bytes": 9402,
+      "contentHash": "e4cbc9b2a5ba84d16647bfd3e843f137"
     },
     {
       "slug": "guides/architecture/execution",
@@ -262,8 +262,8 @@
       "url": "https://datamitsu.com/docs/guides/architecture/startup.md",
       "title": "Startup and Config Load",
       "description": "What every datamitsu invocation pays before the first tool runs - the config-load cost model, the repository context memo, and how to measure it",
-      "bytes": 19414,
-      "contentHash": "2e6bc5b99453b658f034af121b8f130b"
+      "bytes": 19435,
+      "contentHash": "aeeac08dfd80797ffdf8906453a66328"
     },
     {
       "slug": "guides/binary-management",
@@ -461,7 +461,7 @@
       "title": "CLI Commands",
       "description": "Complete reference for all datamitsu CLI commands",
       "bytes": 198710,
-      "contentHash": "598ee0f300594f90ee2572285a0223cb"
+      "contentHash": "fba9c15180e1e7eb22ba18ec916643f7"
     },
     {
       "slug": "reference/comparison",
@@ -478,8 +478,8 @@
       "url": "https://datamitsu.com/docs/reference/configuration-api.md",
       "title": "Configuration API",
       "description": "Complete reference for the datamitsu configuration API",
-      "bytes": 99029,
-      "contentHash": "e13f8360d9ae559c676be232799ff24d"
+      "bytes": 99629,
+      "contentHash": "befec8253c0cd347c1e5ecd9835a3449"
     },
     {
       "slug": "reference/ignore-rules",

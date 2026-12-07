@@ -2,7 +2,6 @@ package traverser
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -155,23 +154,29 @@ func FindFilesFromPath(ctx context.Context, rootPath string, scanPath string) ([
 // into, scanPath itself included — after .git, symlink and gitignore filtering,
 // so only directories that would be walked are reported. The walk fans out
 // across goroutines, so onDir must be safe for concurrent use.
+//
+// Repository discovery errors (for example a malformed .git marker) are
+// returned unchanged before any directory is visited and without any files. A
+// directory with no repository marker is not an error: it is walked as a
+// rootless scan.
 func FindFilesFromPathVisit(ctx context.Context, rootPath string, scanPath string, onDir func(absPath string)) ([]string, error) {
-	// Instrumented here, at the one entry point every caller goes through, so a
-	// trace shows how many full repository walks one invocation actually
-	// performs — the planner runs two concurrently, and the bundled lint/fix
-	// helpers add more.
-	cntWalks.Add(1)
-	walkSpan := trace.Start(trace.CatWalk, "traverser.walk")
-
 	repoContext, err := facts.GetRepoContextAt(ctx, rootPath)
-	if err != nil && syntheticGitMarker(rootPath) {
-		repoContext = repository.Context{Root: rootPath, Kind: repository.KindGit, GitRoot: rootPath, GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""}
-		err = nil
-	}
 	if err != nil {
-		walkSpan.End()
 		return nil, err
 	}
+	return walkFiles(ctx, repoContext, rootPath, scanPath, onDir)
+}
+
+// WalkRepository visits the root selected from the invocation directory. It does
+// not probe that root again: colocated markers can have different precedence
+// when discovery starts on the other side of a filesystem boundary.
+func WalkRepository(ctx context.Context, repo repository.Context, onDir func(string)) ([]string, error) {
+	return walkFiles(ctx, repo, repo.Root, repo.Root, onDir)
+}
+
+func walkFiles(ctx context.Context, repoContext repository.Context, rootPath, scanPath string, onDir func(string)) ([]string, error) {
+	cntWalks.Add(1)
+	walkSpan := trace.Start(trace.CatWalk, "traverser.walk")
 	git := NewGitIgnore(rootPath)
 	git.repoContext = repoContext
 	rulesSpan := trace.Start(trace.CatWalk, "gitignore.compile")
@@ -231,16 +236,4 @@ func Diff(slice1, slice2 []string) []string {
 		}
 	}
 	return result
-}
-
-func syntheticGitMarker(root string) bool {
-	if _, err := os.Lstat(filepath.Join(root, ".git")); err != nil {
-		return false
-	}
-	for _, name := range []string{".jj", ".hg"} {
-		if _, err := os.Lstat(filepath.Join(root, name)); err == nil || !errors.Is(err, os.ErrNotExist) {
-			return false
-		}
-	}
-	return true
 }

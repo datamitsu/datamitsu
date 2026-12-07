@@ -81,7 +81,7 @@ func resolve(ctx context.Context, cwd string, gitRootResolver GitRootResolver, p
 	case KindJJ, KindHg:
 		return resolveWorkspace(ctx, probe, selected, gitFromCwd)
 	case KindGit:
-		return resolveGitWorkspace(ctx, probe, selected, gitFromCwd)
+		return resolveGitWorkspace(ctx, probe, cwd, selected, gitFromCwd)
 	default:
 		return Context{}, fmt.Errorf("unknown repository kind %q", selected.Kind)
 	}
@@ -91,13 +91,13 @@ func resolve(ctx context.Context, cwd string, gitRootResolver GitRootResolver, p
 // authoritative; only when it lies strictly above the nearest marker — a climb
 // out of a submodule — is that exact root classified for a colocated Jujutsu or
 // Mercurial workspace.
-func resolveGitWorkspace(ctx context.Context, probe Probe, selected Marker, gitRoot func() (string, error)) (Context, error) {
+func resolveGitWorkspace(ctx context.Context, probe Probe, cwd string, selected Marker, gitRoot func() (string, error)) (Context, error) {
 	root, err := gitRoot()
 	if err != nil {
 		return Context{}, fmt.Errorf("%w: %w", ErrGitRootResolution, err)
 	}
 	if containsStrictly(root, selected.Root) {
-		top, err := probe.MarkerAt(root)
+		top, err := probe.SuperprojectMarker(cwd, root)
 		if err != nil {
 			return Context{}, err
 		}
@@ -154,7 +154,7 @@ func resolveWorkspace(ctx context.Context, probe Probe, m Marker, gitRoot func()
 		}
 		return result, nil
 	case KindGit:
-		return resolveGitWorkspace(ctx, probe, m, gitRoot)
+		return resolveGitWorkspace(ctx, probe, m.Root, m, gitRoot)
 	default:
 		return Context{}, fmt.Errorf("unknown repository kind %q", m.Kind)
 	}
