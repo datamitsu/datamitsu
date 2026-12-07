@@ -6,8 +6,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/datamitsu/datamitsu/internal/repository"
 )
 
 func TestEnsureAIExclude(t *testing.T) {
@@ -44,6 +47,58 @@ func TestEnsureAIExclude(t *testing.T) {
 	changed, err = ensureAIExclude(context.Background(), root)
 	if err != nil || changed {
 		t.Fatalf("second ensureAIExclude() = %v, %v; want false, nil", changed, err)
+	}
+}
+
+func TestJJExcludesApplyToBackendAndColocatedGit(t *testing.T) {
+	for _, colocated := range []bool{false, true} {
+		t.Run(strconv.FormatBool(colocated), func(t *testing.T) {
+			root := newAIGitFixture(t)
+			backend := filepath.Join(t.TempDir(), "backend")
+			if out, err := exec.Command("git", "init", "--bare", "-q", backend).CombinedOutput(); err != nil {
+				t.Fatalf("git init backend: %v: %s", err, out)
+			}
+			repo := repository.Context{Root: root, Kind: repository.KindJJ, GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: backend, StatePath: ""}
+			targets := []string{backend}
+			if colocated {
+				repo.GitRoot, repo.GitWorktreeRoot = root, root
+				targets = append(targets, filepath.Join(root, ".git"))
+			}
+			changed, err := ensureRepositoryAIExclude(context.Background(), repo)
+			if err != nil || !changed {
+				t.Fatalf("ensureRepositoryAIExclude = %v, %v", changed, err)
+			}
+			for _, target := range targets {
+				cmd := exec.Command("git", "--git-dir", target, "--work-tree", root, "check-ignore", "--no-index", "--", ".codex/agents/dm-review.toml")
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("backend %s did not ignore generated profile: %v: %s", target, err, out)
+				}
+			}
+			changed, err = ensureRepositoryAIExclude(context.Background(), repo)
+			if err != nil || changed {
+				t.Fatalf("repeat exclusion = %v, %v", changed, err)
+			}
+		})
+	}
+}
+
+func TestJJExcludeFailurePreservesBackendBlocker(t *testing.T) {
+	root := t.TempDir()
+	backend := t.TempDir()
+	repo := repository.Context{Root: root, Kind: repository.KindJJ, GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""}
+	if changed, err := ensureRepositoryAIExclude(context.Background(), repo); err == nil || changed {
+		t.Fatalf("missing backend = %v, %v", changed, err)
+	}
+	repo.GitBackendRoot = backend
+	blocker := filepath.Join(backend, "info")
+	if err := os.WriteFile(blocker, []byte("user file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := ensureRepositoryAIExclude(context.Background(), repo); err == nil || changed {
+		t.Fatalf("blocked backend = %v, %v", changed, err)
+	}
+	if data, err := os.ReadFile(blocker); err != nil || string(data) != "user file" {
+		t.Fatalf("backend blocker = %q, %v", data, err)
 	}
 }
 
