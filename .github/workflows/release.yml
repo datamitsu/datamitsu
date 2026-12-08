@@ -521,7 +521,7 @@ jobs:
       - build
       - admit
       - github-release
-    if: needs.plan.outputs.mode == 'stable'
+    if: "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.admit.result == 'success' && needs.github-release.result == 'success' && needs.plan.outputs.mode == 'stable'"
     runs-on: ubuntu-latest
     environment: ${{ matrix.store == 'open-vsx' && 'open-vsx' || 'vscode-marketplace' }}
     permissions:
@@ -565,7 +565,7 @@ jobs:
       - build
       - admit
       - github-release
-    if: needs.plan.outputs.mode == 'stable'
+    if: "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.admit.result == 'success' && needs.github-release.result == 'success' && needs.plan.outputs.mode == 'stable'"
     runs-on: ubuntu-latest
     environment: setup-action
     permissions:
@@ -597,7 +597,7 @@ jobs:
       - build
       - admit
       - github-release
-    if: needs.plan.outputs.mode == 'stable'
+    if: "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.admit.result == 'success' && needs.github-release.result == 'success' && needs.plan.outputs.mode == 'stable'"
     runs-on: ubuntu-latest
     environment: ${{ matrix.target }}
     outputs:

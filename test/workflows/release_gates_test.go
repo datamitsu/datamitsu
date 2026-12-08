@@ -252,6 +252,51 @@ func TestReleaseResultFailsClosedForMissingFailedExtraAndUnexpectedVerifyWriter(
 	}
 }
 
+// Stable-only publishing jobs must escape the intentionally skipped preview branch,
+// while still requiring every direct prerequisite to succeed.
+func TestStableReleaseJobsIgnoreOnlySkippedPreviewBranch(t *testing.T) {
+	raw, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Jobs map[string]struct {
+			If    string `yaml:"if"`
+			Needs any    `yaml:"needs"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		t.Fatal(err)
+	}
+	const wantIf = "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.admit.result == 'success' && needs.github-release.result == 'success' && needs.plan.outputs.mode == 'stable'"
+	wantNeeds := "plan,build,admit,github-release"
+	for _, name := range []string{"editor", "setup-action", "install-manifests"} {
+		job := wf.Jobs[name]
+		var needs []string
+		switch value := job.Needs.(type) {
+		case string:
+			needs = []string{value}
+		case []any:
+			needs = make([]string, 0, len(value))
+			for _, item := range value {
+				need, ok := item.(string)
+				if !ok {
+					t.Fatalf("%s has non-string need %v", name, item)
+				}
+				needs = append(needs, need)
+			}
+		default:
+			t.Fatalf("%s has unsupported needs value %T", name, job.Needs)
+		}
+		if strings.Join(needs, ",") != wantNeeds {
+			t.Errorf("%s needs = %v, want %s", name, needs, wantNeeds)
+		}
+		if job.If != wantIf {
+			t.Errorf("%s if = %q, want %q", name, job.If, wantIf)
+		}
+	}
+}
+
 func TestWebsiteDeployAcceptsOnlyStableReleaseTags(t *testing.T) {
 	raw, err := os.ReadFile("../../.github/workflows/deploy-website.yml")
 	if err != nil {
