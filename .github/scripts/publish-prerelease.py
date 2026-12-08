@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish exact checked GitHub release assets without replacing existing files."""
+"""Publish checked GitHub release assets through a verified release ID."""
 # cspell:ignore Ftags topo
 
 import hashlib
@@ -99,19 +99,65 @@ def _tag_order(version):
     return int(major), int(minor), int(patch), (1, 0) if rc is None else (0, int(rc))
 
 
+def release_by_id(repository, release_id, run):
+    require(type(release_id) is int and release_id > 0, "invalid release ID")
+    record = json.loads(
+        run(["gh", "api", f"repos/{repository}/releases/{release_id}"]).stdout
+    )
+    require(
+        isinstance(record, dict)
+        and type(record.get("id")) is int
+        and record["id"] == release_id,
+        "GitHub returned a different release ID",
+    )
+    return record
+
+
+def validate_release(
+    record, release_id, tag, source_sha, tagged, prerelease, *, draft=None
+):
+    require(
+        isinstance(record, dict)
+        and type(record.get("id")) is int
+        and record["id"] == release_id,
+        "GitHub release ID does not match the selected release",
+    )
+    require(record.get("tag_name") == tag, "GitHub release tag does not match")
+    require(
+        isinstance(record.get("draft"), bool)
+        and record.get("prerelease") is prerelease,
+        "GitHub release has invalid or unexpected status flags",
+    )
+    if draft is not None:
+        require(record["draft"] is draft, "GitHub release draft state changed")
+    require(
+        tagged or record.get("target_commitish") == source_sha,
+        "release points at a different source commit",
+    )
+
+
 def update_release_notes(repository, release_id, tag, body, run):
     endpoint = f"repos/{repository}/releases/{release_id}"
     updated = json.loads(
         run(["gh", "api", "-X", "PATCH", endpoint, "-f", f"body={body}"]).stdout
     )
     require(
-        updated.get("id") == release_id
+        isinstance(updated, dict)
+        and type(updated.get("id")) is int
+        and updated.get("id") == release_id
         and updated.get("tag_name") == tag
         and updated.get("draft") is True
         and updated.get("body") == body,
         "could not confirm release notes on the existing draft",
     )
-    return updated
+    verified = release_by_id(repository, release_id, run)
+    require(
+        verified.get("tag_name") == tag
+        and verified.get("draft") is True
+        and verified.get("body") == body,
+        "could not verify release notes on the existing draft",
+    )
+    return verified
 
 
 def release(tag, repository, run=command):
@@ -124,12 +170,17 @@ def release(tag, repository, run=command):
             f"repos/{repository}/releases?per_page=100",
         ]
     )
-    matches = [
-        entry
-        for page in json.loads(result.stdout)
-        for entry in page
-        if entry["tag_name"] == tag
-    ]
+    pages = json.loads(result.stdout)
+    require(
+        isinstance(pages, list) and all(isinstance(page, list) for page in pages),
+        "invalid GitHub release listing",
+    )
+    matches = []
+    for page in pages:
+        for entry in page:
+            require(isinstance(entry, dict), "invalid GitHub release listing entry")
+            if entry.get("tag_name") == tag:
+                matches.append(entry)
     require(len(matches) <= 1, "multiple releases claim the approved tag")
     return matches[0] if matches else None
 
@@ -271,7 +322,7 @@ def publish(
     plan = asset_plan(directory, version)
     assets = {name: digest for name, (_, digest) in plan.items()}
 
-    def check_tag(*, required=False):
+    def check_tag():
         if tagged:
             commit = json.loads(
                 run(
@@ -289,8 +340,6 @@ def publish(
             ).stdout
         )
         exact = [ref["object"] for ref in refs if ref["ref"] == f"refs/tags/{tag}"]
-        if not exact and not required:
-            return
         require(
             len(exact) == 1
             and exact[0]["type"] == "commit"
@@ -299,7 +348,20 @@ def publish(
         )
 
     check_tag()
-    record = release(tag, repository, run)
+    listed = release(tag, repository, run)
+    release_id = None
+    record = None
+    if listed is not None:
+        release_id = listed.get("id")
+        require(type(release_id) is int and release_id > 0, "invalid release ID")
+        record = release_by_id(repository, release_id, run)
+        validate_release(record, release_id, tag, source_sha, tagged, prerelease)
+
+    if promote_latest:
+        require(
+            record is not None and record.get("draft") is False,
+            "Latest requires a published release",
+        )
     current_body = record.get("body") if record is not None else None
     require(
         record is None or current_body is None or isinstance(current_body, str),
@@ -316,48 +378,55 @@ def publish(
             "could not validate tagged release notes; keep any draft unpublished, "
             "restore full Git history and inspect the original release bundle; do not rerun or recreate the tag"
         ) from error
-    if promote_latest:
-        require(
-            record is not None and record.get("draft") is False,
-            "Latest requires a published release",
-        )
     if record is None:
-        args = [
-            "gh",
-            "release",
-            "create",
-            tag,
-            "--draft",
-            "--latest=false",
-            "--target",
-            source_sha,
-            "--title",
-            tag,
-            "--repo",
-            repository,
-        ]
-        if tagged:
-            args.extend(["--verify-tag", "--notes", notes])
-        else:
-            args.extend(["--notes", ""])
-        if prerelease:
-            args.append("--prerelease")
-        run(args)
-        record = release(tag, repository, run)
-        require(
-            record is not None and record.get("draft") is True,
-            "created draft not found",
+        check_tag()
+        created = json.loads(
+            run(
+                [
+                    "gh",
+                    "api",
+                    "-X",
+                    "POST",
+                    f"repos/{repository}/releases",
+                    "-f",
+                    f"tag_name={tag}",
+                    "-F",
+                    f"target_commitish={source_sha}",
+                    "-f",
+                    f"name={tag}",
+                    "-f",
+                    f"body={notes or ''}",
+                    "-F",
+                    "draft=true",
+                    "-F",
+                    f"prerelease={str(prerelease).lower()}",
+                    "-f",
+                    "make_latest=false",
+                ]
+            ).stdout
         )
-    release_id = record.get("id")
-    require(type(release_id) is int and release_id > 0, "invalid release ID")
-    require(
-        tagged or record.get("target_commitish") == source_sha,
-        "release points at a different source commit",
-    )
-    require(
-        record.get("prerelease") is prerelease,
-        "target release has the wrong prerelease status",
-    )
+        require(
+            isinstance(created, dict),
+            "release creation returned an invalid response; inspect destination before retrying",
+        )
+        release_id = created.get("id")
+        require(
+            type(release_id) is int and release_id > 0,
+            "release creation returned no valid ID; inspect destination before retrying",
+        )
+        require(
+            created.get("name") == tag
+            and created.get("body") == (notes or "")
+            and created.get("assets") == [],
+            "release creation response conflicts with the expected empty draft",
+        )
+        validate_release(
+            created, release_id, tag, source_sha, tagged, prerelease, draft=True
+        )
+        record = release_by_id(repository, release_id, run)
+        validate_release(
+            record, release_id, tag, source_sha, tagged, prerelease, draft=True
+        )
 
     def listed_assets():
         observed = {}
@@ -405,7 +474,7 @@ def publish(
                 ) from error
 
     if record.get("draft") is False:
-        check_tag(required=True)
+        check_tag()
         require(observed == assets, "published release asset inventory differs")
         if promote_latest:
             latest_url = f"repos/{repository}/releases/latest"
@@ -456,24 +525,17 @@ def publish(
         return {"tag": tag, "assets": sorted(assets)}
     require(record.get("draft") is True, "invalid GitHub release draft state")
 
-    endpoint = f"repos/{repository}/releases/{release_id}"
-
     def read_draft():
-        if tagged:
-            check_tag(required=True)
-        current = json.loads(run(["gh", "api", endpoint]).stdout)
+        check_tag()
+        current = release_by_id(repository, release_id, run)
+        validate_release(
+            current, release_id, tag, source_sha, tagged, prerelease, draft=True
+        )
         require(
-            current.get("id") == release_id
-            and current.get("tag_name") == tag
-            and (tagged or current.get("target_commitish") == source_sha)
-            and current.get("draft") is True
-            and current.get("prerelease") is prerelease
-            and (
-                not tagged
-                or isinstance(current.get("body"), str)
-                and bool(current["body"].strip())
-            ),
-            "draft identity changed during upload or validated notes were removed",
+            not tagged
+            or isinstance(current.get("body"), str)
+            and bool(current["body"].strip()),
+            "validated release notes were removed from the draft",
         )
         return current
 
@@ -496,14 +558,14 @@ def publish(
     for name, digest in assets.items():
         require(observed[name] == digest, f"uploaded GitHub asset differs: {name}")
     check_tag()
-    record = json.loads(
+    published = json.loads(
         run(
             [
                 "gh",
                 "api",
                 "-X",
                 "PATCH",
-                endpoint,
+                f"repos/{repository}/releases/{release_id}",
                 "-F",
                 "draft=false",
                 "-F",
@@ -513,16 +575,18 @@ def publish(
             ]
         ).stdout
     )
+    validate_release(
+        published, release_id, tag, source_sha, tagged, prerelease, draft=False
+    )
+    record = release_by_id(repository, release_id, run)
+    validate_release(
+        record, release_id, tag, source_sha, tagged, prerelease, draft=False
+    )
     require(
-        record.get("id") == release_id
-        and record.get("draft") is False
-        and record.get("prerelease") is prerelease
-        and (tagged or record.get("target_commitish") == source_sha)
-        and record.get("tag_name") == tag
-        and listed_assets() == assets,
+        listed_assets() == assets,
         "published release did not match approved inventory",
     )
-    check_tag(required=True)
+    check_tag()
     return {"tag": tag, "assets": sorted(assets)}
 
 

@@ -28,6 +28,15 @@ For parser changes, use the Rust toolchain pinned in [parsers/rust-toolchain.tom
 
 After admission, `preview-tag` runs on `ubuntu-latest` in the dedicated `preview-tag` environment. It creates the generated tag with a repository-scoped GitHub App installation token from `PREVIEW_TAG_APP_ID` and `PREVIEW_TAG_PRIVATE_KEY`, then reads back the exact ref and commit. The job has no `GITHUB_TOKEN` permissions. A ruleset entry alone does not prove that the App can create the tag. A failed create or read blocks the registry publishers and GitHub Release. If the tag exists after a failure, keep it and inspect the original run; do not move or recreate it.
 
+The GitHub Release publisher creates a draft through the REST API, validates the
+creation response, and fetches that exact release by its returned ID before it
+reads assets or uploads files. Retries locate an existing draft only after a
+complete paginated release listing, then fetch and validate the selected ID.
+Missing IDs, conflicting matches, failed verification, or changed identity stop the
+publisher before asset writes. A create error or unverified response is not
+retried within that invocation; inspect the draft state before retrying. The
+publisher checks asset SHA-256 values and reads the same release ID after publish.
+
 ## Stable release checks
 
 Before any publisher runs, admission checks the stable image aliases in GHCR and Docker Hub. Each existing alias must match the immutable tag for the version reported by the image. A mismatch stops the release. Verify both digests against the original release evidence before deciding which reference to repair. Promotion repeats the checks before moving any alias.
