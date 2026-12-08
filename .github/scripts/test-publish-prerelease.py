@@ -75,11 +75,61 @@ class PublishTests(unittest.TestCase):
             "assets": [],
         }
         self.exists = True
+        self.created = False
+        self.hide_created_release = False
+        self.tag_exists = True
+        self.additional_releases = []
+        self.get_release_id_override = None
+        self.create_response_id = 42
         self.uploaded = set()
         self.calls = []
 
     def fake_cli(self, args):
         self.calls.append(args)
+        if args[:5] == [
+            "gh",
+            "api",
+            "-X",
+            "POST",
+            f"repos/{PUBLISH.REPOSITORY}/releases",
+        ]:
+            self.assertFalse(self.exists)
+
+            def parameter(name):
+                for flag, value in zip(args[5::2], args[6::2]):
+                    if flag in ("-f", "-F") and value.startswith(name + "="):
+                        return value.split("=", 1)[1]
+                self.fail(f"missing release creation parameter: {name}")
+
+            self.assertEqual(parameter("tag_name"), self.tag)
+            self.assertEqual(parameter("target_commitish"), self.sha)
+            self.assertEqual(parameter("name"), self.tag)
+            self.assertEqual(
+                parameter("body"), "validated notes" if self.tag.startswith("v") else ""
+            )
+            self.assertEqual(parameter("draft"), "true")
+            self.assertEqual(
+                parameter("prerelease"), str(self.record["prerelease"]).lower()
+            )
+            self.assertEqual(parameter("make_latest"), "false")
+            self.record.update(
+                tag_name=self.tag,
+                target_commitish=self.sha,
+                name=self.tag,
+                body=parameter("body"),
+                draft=True,
+                prerelease=parameter("prerelease") == "true",
+                assets=[],
+            )
+            self.exists = True
+            self.created = True
+            response = dict(self.record)
+            if self.create_response_id is None:
+                response.pop("id")
+            else:
+                response["id"] = self.create_response_id
+            return Result(json.dumps(response))
+
         if args[:4] == ["gh", "api", "-X", "POST"]:
             name = args[4].split("?name=", 1)[1]
             self.assertEqual(
@@ -93,6 +143,7 @@ class PublishTests(unittest.TestCase):
             )
             self.uploaded.add(name)
             return Result()
+
         if args[:2] == ["gh", "api"]:
             if "/commits/refs%2Ftags%2F" in args[2]:
                 self.assertEqual(
@@ -102,24 +153,41 @@ class PublishTests(unittest.TestCase):
                 return Result(json.dumps({"sha": getattr(self, "tag_sha", self.sha)}))
             if "/git/matching-refs/" in args[2]:
                 refs = (
-                    []
-                    if self.record["draft"]
-                    else [
+                    [
                         {
                             "ref": f"refs/tags/{self.tag}",
                             "object": {"type": "commit", "sha": self.sha},
                         }
                     ]
+                    if self.tag_exists
+                    else []
                 )
                 return Result(json.dumps(refs))
-            self.record["assets"] = [
-                {"name": n, "digest": "sha256:" + d}
-                for n, d in self.assets.items()
-                if n in self.uploaded
-            ]
             if args[2] == "--paginate":
-                return Result(json.dumps([[self.record] if self.exists else []]))
-            endpoint = f"repos/{PUBLISH.REPOSITORY}/releases/42"
+                self.record["assets"] = [
+                    {"name": n, "digest": "sha256:" + d}
+                    for n, d in self.assets.items()
+                    if n in self.uploaded
+                ]
+                entries = []
+                if self.exists and not (self.created and self.hide_created_release):
+                    entries.append(self.record)
+                entries.extend(self.additional_releases)
+                return Result(json.dumps([entries]))
+            if args[2] == "repos/datamitsu/datamitsu/releases/latest":
+                return Result(json.dumps(self.record))
+            endpoint = f"repos/{PUBLISH.REPOSITORY}/releases/{self.record['id']}"
+            if args[2] == endpoint:
+                self.assertTrue(self.exists)
+                self.record["assets"] = [
+                    {"name": n, "digest": "sha256:" + d}
+                    for n, d in self.assets.items()
+                    if n in self.uploaded
+                ]
+                result = dict(self.record)
+                if self.get_release_id_override is not None:
+                    result["id"] = self.get_release_id_override
+                return Result(json.dumps(result))
             if args[2:5] == ["-X", "PATCH", endpoint] and any(
                 value.startswith("body=") for value in args
             ):
@@ -133,24 +201,25 @@ class PublishTests(unittest.TestCase):
                     f"prerelease={str(self.record['prerelease']).lower()}", args
                 )
                 self.record["draft"] = False
-            else:
-                self.assertEqual(args[2], endpoint)
-            return Result(json.dumps(self.record))
-        if args[:3] == ["gh", "release", "create"]:
-            self.assertFalse(self.exists)
-            self.assertIn("--draft", args)
-            self.assertEqual("--prerelease" in args, self.record["prerelease"])
-            self.assertEqual("--verify-tag" in args, self.tag.startswith("v"))
-            self.assertNotIn("--generate-notes", args)
-            self.assertIn("--notes", args)
-            self.record["body"] = args[args.index("--notes") + 1]
-            self.assertEqual(
-                self.record["body"],
-                "validated notes" if self.tag.startswith("v") else "",
-            )
-            self.exists = True
-            return Result()
+                return Result(json.dumps(self.record))
+
         raise AssertionError("unexpected API/CLI call: " + repr(args))
+
+    def release_create_calls(self):
+        endpoint = f"repos/{PUBLISH.REPOSITORY}/releases"
+        return [
+            call
+            for call in self.calls
+            if call[:5] == ["gh", "api", "-X", "POST", endpoint]
+        ]
+
+    def asset_upload_calls(self):
+        return [
+            call
+            for call in self.calls
+            if call[:4] == ["gh", "api", "-X", "POST"]
+            and call[4].startswith("https://uploads.github.com/")
+        ]
 
     def test_tagged_notes_use_nearest_reachable_same_line_tag(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -221,9 +290,7 @@ class PublishTests(unittest.TestCase):
                 self.fake_cli,
             )
 
-        self.assertFalse(
-            any(call[:3] == ["gh", "release", "create"] for call in self.calls)
-        )
+        self.assertEqual(self.release_create_calls(), [])
         self.assertFalse(any("-X" in call for call in self.calls))
 
     def test_empty_draft_notes_failure_has_recovery_instruction(self):
@@ -231,7 +298,7 @@ class PublishTests(unittest.TestCase):
         self.prepare_tagged_assets(version)
         self.version = version
         self.tag = f"v{version}"
-        self.record.update(tag_name=self.tag, body="")
+        self.record.update(tag_name=self.tag, body="", prerelease=False)
         self.tagged_notes_mock.side_effect = ValueError("shallow history")
 
         with self.assertRaisesRegex(ValueError, "draft unpublished"):
@@ -270,11 +337,10 @@ class PublishTests(unittest.TestCase):
             run=self.fake_cli,
         )
         self.assertEqual(set(result["assets"]), set(self.assets))
-        uploads = [
-            call for call in self.calls if call[:4] == ["gh", "api", "-X", "POST"]
-        ]
-        self.assertEqual(len(uploads), len(self.assets))
-        self.assertTrue(all("--clobber" not in call for call in uploads))
+        self.assertEqual(len(self.asset_upload_calls()), len(self.assets))
+        self.assertTrue(
+            all("--clobber" not in call for call in self.asset_upload_calls())
+        )
         self.assertFalse(self.record["draft"])
 
     def test_retry_skips_matching_existing_assets(self):
@@ -287,13 +353,11 @@ class PublishTests(unittest.TestCase):
             repository=PUBLISH.REPOSITORY,
             run=self.fake_cli,
         )
-        uploads = [
-            call for call in self.calls if call[:4] == ["gh", "api", "-X", "POST"]
-        ]
-        self.assertEqual(len(uploads), len(self.assets) - 3)
+        self.assertEqual(len(self.asset_upload_calls()), len(self.assets) - 3)
 
-    def test_creates_missing_draft_and_reuses_published_release(self):
+    def test_created_release_id_survives_lagging_tag_listing(self):
         self.exists = False
+        self.hide_created_release = True
         PUBLISH.publish(
             self.directory,
             self.version,
@@ -304,6 +368,20 @@ class PublishTests(unittest.TestCase):
         )
         self.assertTrue(self.exists)
         self.assertFalse(self.record["draft"])
+        self.assertEqual(len(self.release_create_calls()), 1)
+        self.assertEqual(
+            sum(
+                call[2] == "--paginate"
+                for call in self.calls
+                if call[:2] == ["gh", "api"]
+            ),
+            1,
+        )
+        self.assertIn(
+            ["gh", "api", f"repos/{PUBLISH.REPOSITORY}/releases/42"], self.calls
+        )
+
+        self.hide_created_release = False
         self.calls.clear()
         PUBLISH.publish(
             self.directory,
@@ -313,9 +391,112 @@ class PublishTests(unittest.TestCase):
             repository=PUBLISH.REPOSITORY,
             run=self.fake_cli,
         )
+        self.assertEqual(self.release_create_calls(), [])
         self.assertTrue(
             all(call[:2] == ["gh", "api"] and "-X" not in call for call in self.calls)
         )
+
+    def test_missing_creation_id_fails_before_asset_writes(self):
+        self.exists = False
+        self.create_response_id = None
+        with self.assertRaisesRegex(ValueError, "no valid ID"):
+            PUBLISH.publish(
+                self.directory,
+                self.version,
+                self.tag,
+                self.sha,
+                repository=PUBLISH.REPOSITORY,
+                run=self.fake_cli,
+            )
+        self.assertTrue(self.exists)
+        self.assertEqual(len(self.release_create_calls()), 1)
+        self.assertEqual(self.asset_upload_calls(), [])
+        self.assertNotIn(
+            ["gh", "api", f"repos/{PUBLISH.REPOSITORY}/releases/42"], self.calls
+        )
+
+    def test_created_release_id_must_match_by_id_response(self):
+        self.exists = False
+        self.get_release_id_override = 43
+        with self.assertRaisesRegex(ValueError, "different release ID"):
+            PUBLISH.publish(
+                self.directory,
+                self.version,
+                self.tag,
+                self.sha,
+                repository=PUBLISH.REPOSITORY,
+                run=self.fake_cli,
+            )
+        self.assertEqual(len(self.release_create_calls()), 1)
+        self.assertEqual(self.asset_upload_calls(), [])
+
+    def test_lost_create_response_is_reconciled_without_second_create(self):
+        self.exists = False
+
+        def lose_create_response(args):
+            if args[:5] == [
+                "gh",
+                "api",
+                "-X",
+                "POST",
+                f"repos/{PUBLISH.REPOSITORY}/releases",
+            ]:
+                self.fake_cli(args)
+                raise subprocess.CalledProcessError(1, args, stderr="response lost")
+            return self.fake_cli(args)
+
+        with self.assertRaises(subprocess.CalledProcessError):
+            PUBLISH.publish(
+                self.directory,
+                self.version,
+                self.tag,
+                self.sha,
+                repository=PUBLISH.REPOSITORY,
+                run=lose_create_response,
+            )
+        self.assertEqual(len(self.release_create_calls()), 1)
+        self.assertEqual(self.asset_upload_calls(), [])
+
+        self.calls.clear()
+        PUBLISH.publish(
+            self.directory,
+            self.version,
+            self.tag,
+            self.sha,
+            repository=PUBLISH.REPOSITORY,
+            run=self.fake_cli,
+        )
+        self.assertEqual(self.release_create_calls(), [])
+        self.assertEqual(len(self.asset_upload_calls()), len(self.assets))
+
+    def test_ambiguous_release_listing_fails_before_writes(self):
+        self.additional_releases = [{**self.record, "id": 43}]
+        with self.assertRaisesRegex(ValueError, "multiple releases claim"):
+            PUBLISH.publish(
+                self.directory,
+                self.version,
+                self.tag,
+                self.sha,
+                repository=PUBLISH.REPOSITORY,
+                run=self.fake_cli,
+            )
+        self.assertEqual(self.release_create_calls(), [])
+        self.assertEqual(self.asset_upload_calls(), [])
+
+    def test_missing_admitted_tag_fails_before_release_creation(self):
+        self.exists = False
+        self.tag_exists = False
+        with self.assertRaisesRegex(ValueError, "Git tag does not point"):
+            PUBLISH.publish(
+                self.directory,
+                self.version,
+                self.tag,
+                self.sha,
+                repository=PUBLISH.REPOSITORY,
+                run=self.fake_cli,
+            )
+        self.assertEqual(self.release_create_calls(), [])
+        self.assertEqual(self.asset_upload_calls(), [])
 
     def test_preview_manifest_excludes_unpublished_rows(self):
         path = self.directory / "checksums.txt"
@@ -578,11 +759,13 @@ class PublishTests(unittest.TestCase):
     def test_stops_uploading_if_draft_becomes_public(self):
         def publish_after_first_upload(args):
             result = self.fake_cli(args)
-            if args[:4] == ["gh", "api", "-X", "POST"]:
+            if args[:4] == ["gh", "api", "-X", "POST"] and args[4].startswith(
+                "https://uploads.github.com/"
+            ):
                 self.record["draft"] = False
             return result
 
-        with self.assertRaisesRegex(ValueError, "draft identity changed"):
+        with self.assertRaisesRegex(ValueError, "draft state changed"):
             PUBLISH.publish(
                 self.directory,
                 self.version,
@@ -591,9 +774,8 @@ class PublishTests(unittest.TestCase):
                 repository=PUBLISH.REPOSITORY,
                 run=publish_after_first_upload,
             )
-        writes = [call for call in self.calls if "-X" in call]
+        writes = self.asset_upload_calls()
         self.assertEqual(len(writes), 1)
-        self.assertEqual(writes[0][:4], ["gh", "api", "-X", "POST"])
 
     def test_refuses_stale_checksums_before_api_calls(self):
         (self.directory / "checksums.txt").write_text("stale\n")
