@@ -92,7 +92,7 @@ func TestRuntimeRunUnixSignalHandoff(t *testing.T) {
 		}
 		marker := filepath.Join(p.Dir, "continued")
 		ready := marker + ".ready"
-		program := "touch " + shellQuoteRuntime(ready) + "; trap 'echo continued > " + shellQuoteRuntime(marker) + "; exit 0' CONT; while :; do sleep 1; done"
+		program := "trap 'echo continued > " + shellQuoteRuntime(marker) + "; exit 0' CONT; touch " + shellQuoteRuntime(ready) + "; while :; do sleep 1; done"
 		cliArgs := runtimeArgs(p, cfg, "run", "zed", "--", "-c", program)
 		quoted := make([]string, len(cliArgs)+1)
 		quoted[0] = shellQuoteRuntime(clitest.BuildOnce(t))
@@ -124,7 +124,7 @@ func TestRuntimeRunUnixSignalHandoff(t *testing.T) {
 		if _, err := unix.Write(master, []byte{26}); err != nil {
 			t.Fatalf("send terminal suspend: %v", err)
 		}
-		time.Sleep(200 * time.Millisecond)
+		waitForRuntimeForeground(t, master, cmd.Process.Pid)
 		if _, err := unix.Write(master, []byte("fg\n")); err != nil {
 			t.Fatalf("resume foreground job: %v", err)
 		}
@@ -137,6 +137,21 @@ func TestRuntimeRunUnixSignalHandoff(t *testing.T) {
 		}
 		done = true
 	})
+}
+
+func waitForRuntimeForeground(t *testing.T, master, foreground int) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		got, err := unix.IoctlGetInt(master, unix.TIOCGPGRP)
+		if err == nil && got == foreground {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("PTY foreground process group = %d, want invoking shell %d", got, foreground)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func waitForRuntimeFile(t *testing.T, path string) {

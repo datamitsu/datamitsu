@@ -124,13 +124,21 @@ jobs:
       - admit
     if: github.event_name == 'workflow_dispatch' && needs.plan.outputs.mode == 'prerelease'
     runs-on: ubuntu-latest
-    environment: release
-    permissions: {contents: write}
+    environment: preview-tag
+    permissions: {}
     steps:
+      - id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ vars.PREVIEW_TAG_APP_ID }}
+          owner: datamitsu
+          repositories: datamitsu
+          permission-contents: write
+          private-key: ${{ secrets.PREVIEW_TAG_PRIVATE_KEY }}
       - name: Create and confirm the admitted preview tag
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PREPARATION_SHA: ${{ needs.plan.outputs.sha }}
           SOURCE_TAG: ${{ needs.plan.outputs.source_tag }}
           VERSION: ${{ needs.plan.outputs.version }}
