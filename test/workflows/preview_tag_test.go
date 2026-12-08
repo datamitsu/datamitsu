@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -75,4 +76,105 @@ printf '{"ref":"refs/tags/%s","object":{"sha":"%s","type":"commit"}}\n' "$SOURCE
 			}
 		})
 	}
+}
+
+func TestPreviewTagUsesDedicatedAppTokenBeforePublications(t *testing.T) {
+	raw, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type step struct {
+		Name string            `yaml:"name"`
+		Uses string            `yaml:"uses"`
+		With map[string]string `yaml:"with"`
+		Env  map[string]string `yaml:"env"`
+	}
+	type job struct {
+		Environment string            `yaml:"environment"`
+		RunsOn      string            `yaml:"runs-on"`
+		Permissions map[string]string `yaml:"permissions"`
+		Needs       any               `yaml:"needs"`
+		If          string            `yaml:"if"`
+		Steps       []step            `yaml:"steps"`
+	}
+	var wf struct {
+		Jobs map[string]job `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		t.Fatal(err)
+	}
+	preview := wf.Jobs["preview-tag"]
+	if preview.RunsOn != "ubuntu-latest" || preview.Environment != "preview-tag" || len(preview.Permissions) != 0 {
+		t.Fatalf("preview tag writer lacks a dedicated runner/environment or has GITHUB_TOKEN rights: %+v", preview)
+	}
+	if len(preview.Steps) != 2 {
+		t.Fatalf("preview tag job has unexpected steps: %+v", preview.Steps)
+	}
+	app := preview.Steps[0]
+	if app.Uses != "actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1" {
+		t.Fatalf("preview tag job uses unexpected token action: %q", app.Uses)
+	}
+	for key, want := range map[string]string{
+		"app-id":              "${{ vars.PREVIEW_TAG_APP_ID }}",
+		"owner":               "datamitsu",
+		"repositories":        "datamitsu",
+		"permission-contents": "write",
+		"private-key":         "${{ secrets.PREVIEW_TAG_PRIVATE_KEY }}",
+	} {
+		if app.With[key] != want {
+			t.Errorf("App token input %s = %q, want %q", key, app.With[key], want)
+		}
+	}
+	if preview.Steps[1].Env["GH_TOKEN"] != "${{ steps.app-token.outputs.token }}" {
+		t.Fatal("tag creation does not use the installation token")
+	}
+	for _, name := range []string{"images", "parser"} {
+		job := wf.Jobs[name]
+		if !contains(job.Needs, "preview-tag") || !strings.Contains(job.If, "needs.preview-tag.result == 'success'") {
+			t.Errorf("%s can publish without confirmed preview tag creation", name)
+		}
+		if !strings.Contains(job.If, "needs.preview-tag.result == 'skipped'") ||
+			!strings.Contains(job.If, `"unstable","rc","stable"`) {
+			t.Errorf("%s no longer admits non-prerelease routes without a preview tag: %s", name, job.If)
+		}
+	}
+	for _, name := range []string{"npm", "github-release"} {
+		job := wf.Jobs[name]
+		if !contains(job.Needs, "images") || !contains(job.Needs, "parser") ||
+			!strings.Contains(job.If, "needs.images.result == 'success'") ||
+			!strings.Contains(job.If, "needs.parser.result == 'success'") {
+			t.Errorf("%s is not still gated on completed image and parser publications", name)
+		}
+	}
+	for name, job := range wf.Jobs {
+		if name == "preview-tag" {
+			continue
+		}
+		for _, step := range job.Steps {
+			if strings.Contains(step.With["private-key"], "PREVIEW_TAG_PRIVATE_KEY") {
+				t.Errorf("App private key is exposed to job %s", name)
+			}
+		}
+	}
+	if strings.Contains(wf.Jobs["preview-tag"].Steps[1].Env["GH_TOKEN"], "github.token") {
+		t.Fatal("preview tag creation still uses GITHUB_TOKEN")
+	}
+}
+
+func contains(values any, want string) bool {
+	switch items := values.(type) {
+	case string:
+		return items == want
+	case []string:
+		if slices.Contains(items, want) {
+			return true
+		}
+	case []any:
+		for _, item := range items {
+			if item == want {
+				return true
+			}
+		}
+	}
+	return false
 }

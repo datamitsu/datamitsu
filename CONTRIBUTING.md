@@ -26,7 +26,7 @@ For parser changes, use the Rust toolchain pinned in [parsers/rust-toolchain.tom
 
 ## Manual prerelease
 
-After admission, the `preview-tag` job in the `release` environment creates the generated tag with the workflow token and reads back its exact ref and commit. A ruleset entry alone does not prove that the token can create the tag. A failed create or read blocks the registry publishers and GitHub Release. If the tag exists after a failure, keep it and inspect the original run; do not move or recreate it.
+After admission, `preview-tag` runs on `ubuntu-latest` in the dedicated `preview-tag` environment. It creates the generated tag with a repository-scoped GitHub App installation token from `PREVIEW_TAG_APP_ID` and `PREVIEW_TAG_PRIVATE_KEY`, then reads back the exact ref and commit. The job has no `GITHUB_TOKEN` permissions. A ruleset entry alone does not prove that the App can create the tag. A failed create or read blocks the registry publishers and GitHub Release. If the tag exists after a failure, keep it and inspect the original run; do not move or recreate it.
 
 ## Stable release checks
 
@@ -35,6 +35,8 @@ Before any publisher runs, admission checks the stable image aliases in GHCR and
 Admission rejects a stable VSIX above the 32 MiB verification download limit before any publisher runs. The editor publisher submits the prepared VSIX once. If submission is ambiguous or the version is not yet visible, it polls the store for up to 15 minutes. Only an exact SHA-256 match confirms publication. Do not retry the upload on a timeout.
 
 For an existing setup-action tag without a GitHub Release, the action publisher checks the approved files, the remote tag and its ancestry on the destination's `main`. It does not move the tag. A release recovered for a historical tag is not marked Latest. This does not enable reruns of the product release workflow.
+
+Stable and RC releases use PyPI trusted publishing. The publisher uploads only missing wheels and confirms all six SHA-256 digests against the prepared files before promotion. Manual prereleases and unstable builds do not publish to PyPI.
 
 ## Recover a partial npm publication
 

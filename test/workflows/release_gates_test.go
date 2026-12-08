@@ -226,6 +226,8 @@ func TestReleaseResultFailsClosedForMissingFailedExtraAndUnexpectedVerifyWriter(
 		{"skipped Docker Hub stable", "stable", "images-dockerhub", "skipped"},
 		{"missing Docker Hub result", "rc", "images-dockerhub", "missing"},
 		{"unexpected Docker Hub preview", "prerelease", "images-dockerhub", "success"},
+		{"skipped PyPI stable", "stable", "pypi", "skipped"},
+		{"failed PyPI RC", "rc", "pypi", "failure"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			results := resultMap(tc.mode)
