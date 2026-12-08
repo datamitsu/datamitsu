@@ -29,8 +29,9 @@ func statusPlan(t *testing.T) sourcefarm.Plan {
 	t.Helper()
 	isolateCache(t)
 	return sourcefarm.Plan{
-		Root:    "/repo",
-		FarmDir: "/cache/projects/abc/bin",
+		RepositoryKind: "",
+		Root:           "/repo",
+		FarmDir:        "/cache/projects/abc/bin",
 		Entries: []sourcefarm.Entry{
 			{Provider: "", Command: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Name: "tflint", Kind: "binary", Strategy: sourcefarm.StrategyShim, Installed: false},
 			{Provider: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Name: "tofu", Kind: "binary", Strategy: sourcefarm.StrategySymlink, Command: "/store/.bin/tofu/deadbeef", Installed: true},
@@ -230,7 +231,7 @@ func TestManifestStatusStates(t *testing.T) {
 	// A manifest from a format version this build does not know is stale, not
 	// an error: an old datamitsu meeting a newer farm must re-bake.
 	future := filepath.Join(dir, "future.json")
-	data, err := sourcefarm.Encode(sourcefarm.Manifest{Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil, FormatVersion: sourcefarm.ManifestFormatVersion + 1})
+	data, err := sourcefarm.Encode(sourcefarm.Manifest{Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil, FormatVersion: sourcefarm.ManifestFormatVersion + 1})
 	if err != nil {
 		t.Fatalf("encode manifest: %v", err)
 	}
@@ -267,7 +268,7 @@ func TestManifestStatusDemotesAFarmThatIsNotThere(t *testing.T) {
 	}
 	writeFarmEntries(t, farm, "tofu")
 
-	plan := sourcefarm.Plan{Excluded: nil, Shadowed: nil, Root: root, FarmDir: farm, Entries: []sourcefarm.Entry{{Provider: "", Kind: "", Strategy: "", Command: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Installed: false, Name: "tofu"}}}
+	plan := sourcefarm.Plan{RepositoryKind: "", Excluded: nil, Shadowed: nil, Root: root, FarmDir: farm, Entries: []sourcefarm.Entry{{Provider: "", Kind: "", Strategy: "", Command: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Installed: false, Name: "tofu"}}}
 	m := sourcefarm.BuildManifest(plan, sourcefarm.OriginGitRoot, sourcefarm.WatchSet(sourcefarm.WatchPaths(root, nil)))
 	data, err := sourcefarm.Encode(m)
 	if err != nil {
@@ -345,7 +346,7 @@ func TestRenderSourceStatusReportsEverything(t *testing.T) {
 func TestRenderSourceStatusEmptyFarm(t *testing.T) {
 	isolateCache(t)
 	var buf bytes.Buffer
-	if err := renderSourceStatus(&buf, buildSourceStatus(sourcefarm.Plan{Entries: nil, Excluded: nil, Shadowed: nil, Root: "/repo", FarmDir: "/farm"}, gitRootTarget(t, "/repo"))); err != nil {
+	if err := renderSourceStatus(&buf, buildSourceStatus(sourcefarm.Plan{RepositoryKind: "", Entries: nil, Excluded: nil, Shadowed: nil, Root: "/repo", FarmDir: "/farm"}, gitRootTarget(t, "/repo"))); err != nil {
 		t.Fatalf("renderSourceStatus() error = %v", err)
 	}
 	if n := strings.Count(buf.String(), "  none\n"); n != 3 {

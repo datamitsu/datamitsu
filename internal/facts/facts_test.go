@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/datamitsu/datamitsu/internal/ldflags"
+	"github.com/datamitsu/datamitsu/internal/repository"
 )
 
 func TestCollectAllEnv(t *testing.T) {
@@ -413,4 +414,143 @@ func TestCollectExcludesObservationOnlyEnv(t *testing.T) {
 	if got := f.Env["DATAMITSU_OFFLINE"]; got != "1" {
 		t.Errorf("facts().env[DATAMITSU_OFFLINE] = %q, want %q", got, "1")
 	}
+}
+
+func TestCollectSelectedVCSFacts(t *testing.T) {
+	root := t.TempDir()
+	cwd := filepath.Join(root, "packages", "app")
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(cwd)
+	tests := []struct {
+		name            string
+		context         repository.Context
+		wantGit         bool
+		wantMonorepo    bool
+		wantReturnedGit string
+	}{
+		{
+			name:            "Mercurial is not a Git fact",
+			context:         repository.Context{Root: root, Kind: repository.KindHg, GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: filepath.Join(root, ".hg", "branch")},
+			wantGit:         false,
+			wantMonorepo:    false,
+			wantReturnedGit: "",
+		},
+		{
+			name:            "non-colocated Jujutsu is not a Git fact",
+			context:         repository.Context{Root: root, Kind: repository.KindJJ, GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: filepath.Join(root, ".jj", "repo"), StatePath: filepath.Join(root, ".jj", "working_copy", "checkout")},
+			wantGit:         false,
+			wantMonorepo:    false,
+			wantReturnedGit: "",
+		},
+		{
+			name:            "colocated Jujutsu uses Git ancestry",
+			context:         repository.Context{Root: root, Kind: repository.KindJJ, GitRoot: root, GitWorktreeRoot: root, GitBackendRoot: root, StatePath: filepath.Join(root, ".jj", "working_copy", "checkout")},
+			wantGit:         true,
+			wantMonorepo:    true,
+			wantReturnedGit: root,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			withRepoContext(t, tt.context, nil)
+			got, gitRoot, err := Collect(context.Background(), "")
+			if err != nil {
+				t.Fatalf("Collect() error = %v", err)
+			}
+			if got.IsInGitRepo != tt.wantGit || got.IsMonorepo != tt.wantMonorepo || gitRoot != tt.wantReturnedGit {
+				t.Fatalf("Collect() = Git=%v, monorepo=%v, root=%q; want Git=%v, monorepo=%v, root=%q", got.IsInGitRepo, got.IsMonorepo, gitRoot, tt.wantGit, tt.wantMonorepo, tt.wantReturnedGit)
+			}
+		})
+	}
+}
+
+func withRepoContext(t *testing.T, value repository.Context, err error) {
+	t.Helper()
+	previous := repoContextLookup
+	repoContextLookup = func(context.Context, string) (repository.Context, error) { return value, err }
+	resetRepoContextCache()
+	t.Cleanup(func() {
+		repoContextLookup = previous
+		resetRepoContextCache()
+	})
+}
+
+func TestGetRepoContextAtRejectsInvalidDirectory(t *testing.T) {
+	if _, err := GetRepoContextAt(context.Background(), "invalid\x00path"); err == nil {
+		t.Fatal("GetRepoContextAt() accepted a path containing NUL")
+	}
+}
+
+func TestGetRepoContextAtDoesNotCacheCanceledResolution(t *testing.T) {
+	root := t.TempDir()
+	var calls int
+	previous := repoContextLookup
+	repoContextLookup = func(ctx context.Context, _ string) (repository.Context, error) {
+		calls++
+		if calls == 1 {
+			return repository.Context{}, ctx.Err()
+		}
+		return repository.Context{Root: root, Kind: repository.KindHg, GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: filepath.Join(root, ".hg", "branch")}, nil
+	}
+	resetRepoContextCache()
+	t.Cleanup(func() {
+		repoContextLookup = previous
+		resetRepoContextCache()
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := GetRepoContextAt(ctx, root); err == nil {
+		t.Fatal("GetRepoContextAt() succeeded with a canceled context")
+	}
+	got, err := GetRepoContextAt(context.Background(), root)
+	if err != nil {
+		t.Fatalf("second GetRepoContextAt() error = %v", err)
+	}
+	if got.Root != root || calls != 2 {
+		t.Fatalf("second lookup = %+v after %d calls; want root %q after retry", got, calls, root)
+	}
+}
+
+func TestGetRepoContextAtReportsWorkingDirectoryFailure(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	if err := os.Remove(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetRepoContextAt(context.Background(), "relative"); err == nil {
+		t.Fatal("GetRepoContextAt() succeeded when cwd was removed")
+	}
+}
+
+func TestGetRepoContextReportsWorkingDirectoryFailure(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	if err := os.Remove(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetRepoContext(context.Background()); err == nil {
+		t.Fatal("GetRepoContext() succeeded when cwd was removed")
+	}
+}
+
+func TestCollectWithOptionsRepositoryContextFailurePolicy(t *testing.T) {
+	t.Run("strict", func(t *testing.T) {
+		root := t.TempDir()
+		t.Chdir(root)
+		withRepoContext(t, repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""}, os.ErrPermission)
+		if _, _, err := CollectWithOptions(context.Background(), "", CollectOptions{TolerateGitFailure: false}); err == nil || !strings.Contains(err.Error(), "failed to determine repository root") {
+			t.Fatalf("CollectWithOptions() error = %v; want strict repository failure", err)
+		}
+	})
+	t.Run("tolerated", func(t *testing.T) {
+		root := t.TempDir()
+		t.Chdir(root)
+		withRepoContext(t, repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""}, os.ErrPermission)
+		got, gitRoot, err := CollectWithOptions(context.Background(), "", CollectOptions{TolerateGitFailure: true})
+		if err != nil || gitRoot != "" || got.IsInGitRepo {
+			t.Fatalf("CollectWithOptions() = %+v, %q, %v; want tolerated empty repository", got, gitRoot, err)
+		}
+	})
 }

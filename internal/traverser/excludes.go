@@ -9,6 +9,7 @@ import (
 
 	"github.com/datamitsu/datamitsu/internal/env"
 	"github.com/datamitsu/datamitsu/internal/gitenv"
+	"github.com/datamitsu/datamitsu/internal/repository"
 )
 
 // maxGitLinkSize bounds the `.git` file of a linked worktree or submodule,
@@ -32,12 +33,38 @@ func repoExcludeFiles(ctx context.Context, root string) []string {
 	return append(files, filepath.Join(common, "info", "exclude"))
 }
 
+func repoExcludeFilesFor(ctx context.Context, root string, repoContext repository.Context) []string {
+	if repoContext.Kind == repository.KindJJ {
+		backend := repoContext.GitBackendRoot
+		if backend == "" {
+			return nil
+		}
+		files := []string{}
+		if global := globalExcludesFileForGitDir(ctx, root, backend); global != "" {
+			files = append(files, global)
+		}
+		return append(files, filepath.Join(backend, "info", "exclude"))
+	}
+	if repoContext.Kind == repository.KindGit {
+		return repoExcludeFiles(ctx, root)
+	}
+	return nil
+}
+
 // globalExcludesFile resolves core.excludesFile the way git does. The value is
 // read through git because it may come from any config scope, an include, or
 // need `~` expansion. An empty value disables the file; only an unset key (or
 // no usable git) falls back to git's own default.
 func globalExcludesFile(ctx context.Context, root string) string {
-	cmd := exec.CommandContext(ctx, "git", "config", "--path", "--get", "core.excludesFile")
+	return globalExcludesFileForGitDir(ctx, root, "")
+}
+
+func globalExcludesFileForGitDir(ctx context.Context, root, gitDir string) string {
+	args := []string{"config", "--path", "--get", "core.excludesFile"}
+	if gitDir != "" {
+		args = append([]string{"--git-dir", gitDir}, args...)
+	}
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = root
 	cmd.Env = gitenv.Environ()
 	if out, err := cmd.Output(); err == nil {

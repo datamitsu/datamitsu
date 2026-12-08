@@ -42,6 +42,7 @@ type Options struct {
 	// TolerateGitRootFailure degrades a broken git context (a .git directory
 	// exists but git cannot run) to "not in a git repository" instead of
 	// failing construction — see facts.CollectOptions.TolerateGitFailure.
+	// A failure caused by a cancelled or expired context is never tolerated.
 	TolerateGitRootFailure bool
 }
 
@@ -63,14 +64,21 @@ func NewWithOptions(ctx context.Context, binaryCommandOverride string, opts Opti
 
 	// Collect facts about the environment
 	factsSpan := trace.Start(trace.CatEngine, "facts.Collect")
-	projectFacts, gitRoot, err := facts.CollectWithOptions(ctx, binaryCommandOverride,
+	projectFacts, _, err := facts.CollectWithOptions(ctx, binaryCommandOverride,
 		facts.CollectOptions{TolerateGitFailure: opts.TolerateGitRootFailure})
 	factsSpan.End()
 	if err != nil {
 		return nil, err
 	}
-
-	rootPath, err := computeRootPath(gitRoot)
+	repoContext, repoErr := facts.GetRepoContext(ctx)
+	if repoErr != nil && (!opts.TolerateGitRootFailure || ctx.Err() != nil) {
+		return nil, repoErr
+	}
+	repoRoot := ""
+	if repoErr == nil {
+		repoRoot = repoContext.Root
+	}
+	rootPath, err := computeRootPath(repoRoot)
 	if err != nil {
 		return nil, fmt.Errorf("failed to compute root path: %w", err)
 	}

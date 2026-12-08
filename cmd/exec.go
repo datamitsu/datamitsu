@@ -9,10 +9,10 @@ import (
 
 	"github.com/datamitsu/datamitsu/internal/binmanager"
 	clr "github.com/datamitsu/datamitsu/internal/color"
+	"github.com/datamitsu/datamitsu/internal/facts"
 	"github.com/datamitsu/datamitsu/internal/ocibundle"
 	"github.com/datamitsu/datamitsu/internal/runtimemanager"
 	"github.com/datamitsu/datamitsu/internal/term"
-	"github.com/datamitsu/datamitsu/internal/traverser"
 	"github.com/datamitsu/datamitsu/internal/ui"
 
 	"github.com/spf13/cobra"
@@ -199,8 +199,8 @@ func execApp(ctx context.Context, appName string, args []string) error {
 	// a link refresh failure must never stop the requested tool from running.
 	if len(c.Apps[appName].Links) > 0 {
 		if cwd, cwdErr := os.Getwd(); cwdErr == nil {
-			if root, rootErr := traverser.GetGitRoot(ctx, cwd); rootErr == nil {
-				if _, linkErr := materializeInstalledLinks(root, c, b, bundleResolverFor(c, b), false); linkErr != nil {
+			if repoContext, rootErr := facts.GetRepoContextAt(ctx, cwd); rootErr == nil && repoContext.Root != "" {
+				if _, linkErr := materializeInstalledLinks(repoContext.Root, c, b, bundleResolverFor(c, b), false); linkErr != nil {
 					fmt.Fprintf(os.Stderr, "warning: could not refresh .datamitsu links for %s: %v\n", appName, linkErr)
 				}
 			}

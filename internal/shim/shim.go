@@ -11,9 +11,10 @@
 //
 // # What the dispatch costs
 //
-// getcwd, a walk up for .git, one read of a JSON manifest, a handful of lstat calls
+// getcwd, a walk up for the nearest .jj, .hg or .git that stops at the
+// filesystem boundary, one read of a JSON manifest, a handful of lstat calls
 // to check it is still current, one stat of the exec target, and execve. No
-// config load, no network, no second process: syscall.Exec replaces this process
+// config load, no network, no VCS, no second process: syscall.Exec replaces this process
 // image, so signals, exit codes, and the stdio the shell wired up are the
 // target's, not a child's.
 //
@@ -47,6 +48,7 @@ import (
 	"github.com/datamitsu/datamitsu/internal/binmanager"
 	"github.com/datamitsu/datamitsu/internal/env"
 	"github.com/datamitsu/datamitsu/internal/ldflags"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/shellquote"
 	"github.com/datamitsu/datamitsu/internal/sourcefarm"
 )
@@ -118,7 +120,26 @@ type Dispatcher struct {
 	// superprojectOf.
 	Superproject func(root string) (string, bool)
 
+	// Stat answers existence questions: a .git marker, a PATH candidate, an
+	// exec target. A .git marker is consulted only for its error, so a fake may
+	// return a nil FileInfo for it.
 	Stat func(path string) (os.FileInfo, error)
+
+	// Lstat inspects .jj and .hg markers without following a final symlink: a
+	// Jujutsu or Mercurial marker must be a real directory before its farm is
+	// used. Nil falls back to Stat, which only a synthetic filesystem should
+	// rely on.
+	Lstat func(path string) (os.FileInfo, error)
+
+	// Volume reports the filesystem a directory lives on, so the marker walk
+	// stops before stepping onto another one. Nil disables that stop, which only
+	// a synthetic filesystem should rely on.
+	Volume func(path string) (uint64, bool)
+
+	// OwnedByCaller reports whether the current user owns a path. A Jujutsu or
+	// Mercurial workspace and its marker must both be owned before its farm is
+	// used. Nil means repository.OwnedByCaller.
+	OwnedByCaller func(path string) bool
 
 	// Exec replaces this process with another program. It returns only on
 	// failure.
@@ -138,11 +159,13 @@ type Dispatcher struct {
 	// under the answer; see computeThroughFarm.
 	throughFarm    bool
 	invokedFarmDir string
+	repoKind       string
 }
 
 // New returns a Dispatcher wired to the real process.
 func New() *Dispatcher {
 	return &Dispatcher{
+		repoKind:       "",
 		throughFarm:    false,
 		invokedFarmDir: "",
 		Args:           os.Args,
@@ -157,6 +180,9 @@ func New() *Dispatcher {
 		Validate:       sourcefarm.Validate,
 		Superproject:   superprojectOf,
 		Stat:           os.Stat,
+		Lstat:          os.Lstat,
+		Volume:         repository.VolumeOf,
+		OwnedByCaller:  repository.OwnedByCaller,
 		Exec:           execProcess,
 		Spawn:          spawnDatamitsu,
 		Stderr:         os.Stderr,
@@ -204,22 +230,14 @@ func (d *Dispatcher) Dispatch() (int, bool) {
 		return d.runManifest(name, configManifestPath, configManifest)
 	}
 
-	nearest, inRepo := d.nearestRoot()
+	nearest, repoKind, inRepo := d.nearestRoot()
 	if !inRepo {
-		// Outside a repository there is no manifest to consult, so the name
-		// cannot be one of ours.
-		return d.decline(name, "", "the current directory is not inside a git repository")
+		return d.decline(name, "", "the current directory is not inside a git repository, Jujutsu workspace, or Mercurial repository")
 	}
-
-	manifestPath, manifest, root, err := d.loadManifest(nearest)
+	manifestPath, manifest, root, err := d.loadManifest(nearest, repoKind)
 	if err != nil {
-		// An activated shell that cds into a never-activated repository lands
-		// here. The farm is deliberately not baked implicitly: baking evaluates
-		// that repository's JavaScript, and typing a tool name is not consent to
-		// run code from a tree the user has not activated.
 		return d.decline(name, root, err.Error())
 	}
-
 	return d.runManifest(name, manifestPath, manifest)
 }
 
@@ -238,7 +256,7 @@ func (d *Dispatcher) runManifest(name, manifestPath string, manifest sourcefarm.
 	// work on a single line: it is a comparison of recorded stat tuples, so it
 	// happens on every invocation rather than on a prompt hook that a compound
 	// command never fires.
-	if !d.Validate(manifest) {
+	if !d.validateManifest(manifest) {
 		res := d.rebake(manifestPath, name, manifest, entry)
 		manifest, entry = res.manifest, res.entry
 		if res.retired {
@@ -257,6 +275,13 @@ func (d *Dispatcher) runManifest(name, manifestPath string, manifest sourcefarm.
 	return d.execEntry(entry, manifest)
 }
 
+func (d *Dispatcher) validateManifest(manifest sourcefarm.Manifest) bool {
+	if manifest.Origin == sourcefarm.OriginGitRoot && manifest.RepositoryKind != d.repoKind {
+		return false
+	}
+	return d.Validate(manifest)
+}
+
 // invokedName returns the base name the executable was invoked under, with a
 // Windows .exe suffix removed so the same manifest entry matches on either
 // platform.
@@ -271,10 +296,15 @@ func invokedName(args []string) string {
 	return strings.TrimSuffix(base, ".exe")
 }
 
-// nearestRoot returns the innermost working-tree root at or above the current
-// directory. It is a deliberately cheap approximation of the resolution
-// facts.GetGitRoot performs: it only selects *which* manifest to open, and the
-// manifest records the authoritative root the config loader resolved.
+// nearestRoot returns the innermost working-copy root at or above the current
+// directory, and the kind of its marker. It is the marker walk
+// repository.Resolve uses — the nearest directory wins, Jujutsu before
+// Mercurial before Git within one directory, a marker that cannot be inspected
+// is never climbed past, and the walk stops before stepping onto another
+// filesystem — but it never runs a VCS: it only selects *which* manifest to
+// open, and the manifest records the authoritative root the config loader
+// resolved. A walk that cannot decide reports no repository, which a farm
+// invocation turns into a loud decline.
 //
 // The authoritative root is physical. facts resolves the working directory
 // through EvalSymlinks (and `git rev-parse --show-toplevel` reports a physical
@@ -282,10 +312,10 @@ func invokedName(args []string) string {
 // cd'd through. On macOS every repository under /tmp or /var is reached
 // logically, so hashing the logical path keys a farm that was never baked. The
 // cwd is resolved here for the same reason.
-func (d *Dispatcher) nearestRoot() (string, bool) {
+func (d *Dispatcher) nearestRoot() (string, string, bool) {
 	dir, err := d.Getwd()
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
 	if d.EvalSymlinks != nil {
 		if resolved, resolveErr := d.EvalSymlinks(dir); resolveErr == nil {
@@ -293,16 +323,26 @@ func (d *Dispatcher) nearestRoot() (string, bool) {
 		}
 	}
 
-	for {
-		if _, err := d.Stat(filepath.Join(dir, ".git")); err == nil {
-			return dir, true
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", false
-		}
-		dir = parent
+	marker, err := d.probe().Nearest(dir)
+	if err != nil || marker.Root == "" {
+		return "", "", false
 	}
+	return marker.Root, string(marker.Kind), true
+}
+
+// probe is the filesystem view the marker walk and the Jujutsu/Mercurial
+// boundary read through, assembled from the Dispatcher's seams. Stat keeps
+// answering for .git, exactly as before; only .jj and .hg go through Lstat.
+func (d *Dispatcher) probe() repository.Probe {
+	lstat := d.Lstat
+	if lstat == nil {
+		lstat = d.Stat
+	}
+	owned := d.OwnedByCaller
+	if owned == nil {
+		owned = repository.OwnedByCaller
+	}
+	return repository.Probe{Stat: d.Stat, Lstat: lstat, Volume: d.Volume, Owned: owned}
 }
 
 // loadManifest opens the farm manifest for the nearest root that has one,
@@ -321,22 +361,56 @@ func (d *Dispatcher) nearestRoot() (string, bool) {
 // repository is never used implicitly", and the answer here is the documented
 // one: exit 127 naming the root to activate.
 //
+// A Jujutsu or Mercurial root is held to the boundary repository.Resolve
+// applies before it runs that VCS: its marker must be a real directory, and the
+// workspace and marker must both belong to the current user. The check runs on
+// the nearest root and again on every root a proven climb lands on, before that
+// root's farm is read. A climbed root is classified exactly — that directory,
+// nothing above it — and the kind validated against the manifest is the kind
+// found at the root the farm belongs to, never the kind the search started in
+// or the one the manifest claims. A plain submodule of a colocated Jujutsu
+// superproject is therefore served the superproject's farm as the "jj" farm it
+// is, rather than judging it stale on every run.
+//
 // The error names the nearest root, because that is the repository the user is
 // standing in and the one `datamitsu source bash` would activate.
-func (d *Dispatcher) loadManifest(nearest string) (string, sourcefarm.Manifest, string, error) {
-	root := nearest
+func (d *Dispatcher) loadManifest(nearest, repoKind string) (string, sourcefarm.Manifest, string, error) {
+	probe := d.probe()
+	current := repository.Marker{Kind: repository.Kind(repoKind), Root: nearest, Colocated: false}
 	for range maxSuperprojectClimb {
-		if manifestPath, manifest, ok := d.tryLoad(root); ok {
-			return manifestPath, manifest, root, nil
+		if err := probe.CheckWorkspace(current); err != nil {
+			return "", sourcefarm.Manifest{}, nearest, err
 		}
-		if d.Superproject == nil {
+		d.repoKind = string(current.Kind)
+		if manifestPath, manifest, ok := d.tryLoad(current.Root); ok {
+			return manifestPath, manifest, current.Root, nil
+		}
+		if current.Kind != repository.KindGit || d.Superproject == nil {
 			break
 		}
-		super, ok := d.Superproject(root)
+		super, ok := d.Superproject(current.Root)
 		if !ok {
 			break
 		}
-		root = super
+		cwd, err := d.Getwd()
+		if err != nil {
+			return "", sourcefarm.Manifest{}, nearest, err
+		}
+		if d.EvalSymlinks != nil {
+			cwd, err = d.EvalSymlinks(cwd)
+			if err != nil {
+				return "", sourcefarm.Manifest{}, nearest, err
+			}
+		}
+		next, err := probe.SuperprojectMarker(cwd, super)
+		if err != nil {
+			return "", sourcefarm.Manifest{}, nearest, err
+		}
+		if next.Root == "" {
+			// The climb itself proved a Git superproject here.
+			next = repository.Marker{Kind: repository.KindGit, Root: super, Colocated: false}
+		}
+		current = next
 	}
 	return "", sourcefarm.Manifest{}, nearest,
 		errors.New("no source-mode farm has been created for this repository")
@@ -347,11 +421,11 @@ func (d *Dispatcher) loadManifest(nearest string) (string, sourcefarm.Manifest, 
 func (d *Dispatcher) tryLoad(root string) (string, sourcefarm.Manifest, bool) {
 	manifestPath, err := d.ManifestPath(root)
 	if err != nil {
-		return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, false
+		return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, false
 	}
 	manifest, err := d.Load(manifestPath)
 	if err != nil {
-		return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, false
+		return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, false
 	}
 	return manifestPath, manifest, true
 }
@@ -457,12 +531,12 @@ func (d *Dispatcher) computeThroughFarm() bool {
 // git-root path answers both.
 func (d *Dispatcher) explicitConfigFarm(name string) (string, sourcefarm.Manifest, bool, string) {
 	if !d.throughFarm {
-		return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, false, ""
+		return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, false, ""
 	}
 	dir := filepath.Clean(d.invokedFarmDir)
 
 	if d.inNamespace(dir, projectsDirName) {
-		return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, false, ""
+		return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, false, ""
 	}
 
 	manifestPath := filepath.Join(filepath.Dir(dir), env.ProjectManifestFileName)
@@ -480,26 +554,26 @@ func (d *Dispatcher) explicitConfigFarm(name string) (string, sourcefarm.Manifes
 				// case already refuses: send a machine-level tool name into git
 				// discovery, and evaluate the config of whatever repository the
 				// shell happened to be standing in.
-				return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, true, fmt.Sprintf(
+				return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, true, fmt.Sprintf(
 					"datamitsu: %s: the explicit-config farm %s has a manifest recording a different origin (%q)\n"+
 						"datamitsu: re-activate it with `datamitsu source bash --config <path>` (or your shell)",
 					name, dir, manifest.Origin)
 			}
 			// A project farm answered the name. Its manifest records the
 			// authoritative root, and the ordinary path is where that is read.
-			return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, false, ""
+			return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, false, ""
 		}
 		return manifestPath, manifest, true, ""
 	}
 	if knownConfigFarm {
-		return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, true, fmt.Sprintf(
+		return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, true, fmt.Sprintf(
 			"datamitsu: %s: the explicit-config farm %s has no readable manifest: %v\n"+
 				"datamitsu: re-activate it with `datamitsu source bash --config <path>` (or your shell)",
 			name, dir, err)
 	}
 	// A farm only the activation variable identifies. Its origin is unknowable
 	// without the manifest, so the message names neither one.
-	return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, true, fmt.Sprintf(
+	return "", sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil}, true, fmt.Sprintf(
 		"datamitsu: %s: the farm %s has no readable manifest: %v\n"+
 			"datamitsu: re-activate it with `datamitsu source bash` (add `--config <path>` for a machine-level farm)",
 		name, dir, err)

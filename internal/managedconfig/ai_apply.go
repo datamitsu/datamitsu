@@ -14,19 +14,20 @@ import (
 
 	"github.com/datamitsu/datamitsu/internal/digest"
 	"github.com/datamitsu/datamitsu/internal/gitenv"
+	"github.com/datamitsu/datamitsu/internal/repository"
 )
 
 const aiDirectoryMarker = ".datamitsu-owned"
 
 // applyAI publishes generated AI artifacts without replacing unrelated files.
-func applyAI(ctx context.Context, gitRoot string, artifacts map[string]aiArtifact, beforePublish func() (bool, error), diagnostic func(string, ...any)) (bool, error) {
-	root, err := os.OpenRoot(gitRoot)
+func applyAI(ctx context.Context, repoContext repository.Context, artifacts map[string]aiArtifact, beforePublish func() (bool, error), diagnostic func(string, ...any)) (bool, error) {
+	root, err := os.OpenRoot(repoContext.Root)
 	if err != nil {
 		return false, fmt.Errorf("open repository root: %w", err)
 	}
 	defer func() { _ = root.Close() }()
 
-	tracked, err := trackedPaths(ctx, gitRoot)
+	tracked, err := trackedPaths(ctx, repoContext)
 	if err != nil {
 		return false, err
 	}
@@ -75,6 +76,11 @@ func applyAI(ctx context.Context, gitRoot string, artifacts map[string]aiArtifac
 	if err != nil {
 		return false, err
 	}
+	if repoContext.Kind == repository.KindJJ {
+		if err := checkJJDestinations(root, desired, current); err != nil {
+			return false, err
+		}
+	}
 	if beforePublish == nil {
 		beforePublish = func() (bool, error) { return false, nil }
 	}
@@ -115,6 +121,12 @@ func applyAI(ctx context.Context, gitRoot string, artifacts map[string]aiArtifac
 			continue
 		}
 		if existing.directory {
+			if repoContext.Kind == repository.KindJJ {
+				if diagnostic != nil {
+					diagnostic("preserving stale JJ skill directory without a content manifest: %s", path)
+				}
+				continue
+			}
 			if !existing.markerPresent || !existing.markerExact || len(existing.marker) != 0 {
 				continue
 			}
@@ -174,21 +186,88 @@ type aiCurrent struct {
 	markerExact   bool
 }
 
-func trackedPaths(ctx context.Context, gitRoot string) (map[string]bool, error) {
+// JJ's last snapshot cannot distinguish a new user file from ignored output.
+// Only an existing ownership marker authorizes replacing a destination.
+func checkJJDestinations(root *os.Root, desired map[string]aiArtifact, current map[string]aiCurrent) error {
+	for path, artifact := range desired {
+		old, exists := current[path]
+		if exists {
+			owned := old.markerPresent && old.directory == (artifact.files != nil)
+			if old.directory {
+				owned = owned && old.markerExact && len(old.marker) == 0
+				if owned && !equalAIFiles(old.files, artifact.files) {
+					return fmt.Errorf("refusing to replace changed JJ skill directory %s: move it aside and run init again", path)
+				}
+			} else {
+				owned = owned && string(old.marker) == digest.XXH3Of(old.data).String()
+			}
+			if !owned {
+				return fmt.Errorf("refusing to replace AI artifact without a matching ownership marker: %s", path)
+			}
+		} else if artifact.files == nil {
+			marker := sidecar(path)
+			if _, err := root.Lstat(filepath.FromSlash(marker)); err == nil {
+				return fmt.Errorf("refusing to replace orphan AI marker %s", marker)
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("inspect AI marker %s: %w", marker, err)
+			}
+		}
+	}
+	return nil
+}
+
+func trackedPaths(ctx context.Context, repoContext repository.Context) (map[string]bool, error) {
+	var cmd *exec.Cmd
+	switch repoContext.Kind {
+	case repository.KindGit:
+		cmd = exec.CommandContext(ctx, "git", "ls-files", "-z", "--cached")
+		cmd.Dir = repoContext.Root
+		cmd.Env = gitenv.Environ()
+	case repository.KindJJ:
+		// Do not snapshot generated files into JJ before restoring their excludes.
+		// #nosec G204 -- jj is fixed and the repository root is an argument, not shell input.
+		cmd = exec.CommandContext(ctx, "jj", "--repository", repoContext.Root, "--ignore-working-copy", "file", "list", "--template", `path ++ "\0"`)
+	case repository.KindHg:
+		cmd = exec.CommandContext(ctx, "hg", "files", "-T", `{path}\0`)
+		cmd.Dir = repoContext.Root
+	default:
+		return nil, fmt.Errorf("cannot check tracked AI paths for repository kind %q", repoContext.Kind)
+	}
+	out, err := cmd.Output()
+	if err != nil {
+		var exitErr *exec.ExitError
+		if repoContext.Kind != repository.KindHg || !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 || len(out) != 0 {
+			return nil, fmt.Errorf("list tracked files for %s: %w", repoContext.Kind, err)
+		}
+	}
+	tracked := make(map[string]bool)
+	addTrackedPaths(tracked, out)
+	if repoContext.Kind != repository.KindGit && repoContext.GitWorktreeRoot == repoContext.Root {
+		if err := addGitTrackedPaths(ctx, repoContext.GitWorktreeRoot, tracked); err != nil {
+			return nil, err
+		}
+	}
+	return tracked, nil
+}
+
+func addGitTrackedPaths(ctx context.Context, root string, tracked map[string]bool) error {
 	cmd := exec.CommandContext(ctx, "git", "ls-files", "-z", "--cached")
-	cmd.Dir = gitRoot
+	cmd.Dir = root
 	cmd.Env = gitenv.Environ()
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("list tracked files: %w", err)
+		return fmt.Errorf("list colocated Git tracked files: %w", err)
 	}
-	tracked := make(map[string]bool)
+	addTrackedPaths(tracked, out)
+	return nil
+}
+
+func addTrackedPaths(tracked map[string]bool, out []byte) {
 	for path := range bytes.SplitSeq(out, []byte{0}) {
 		if len(path) != 0 {
 			tracked[filepath.ToSlash(string(path))] = true
 		}
 	}
-	return tracked, nil
 }
 
 func trackedExactOrAncestor(tracked map[string]bool, path string) bool {

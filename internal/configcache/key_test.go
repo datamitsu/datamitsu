@@ -49,9 +49,12 @@ func baseInputs() Inputs {
 			IsInGitRepo:   true,
 			IsMonorepo:    true,
 		},
-		CWD:     "/repo/pkg",
-		GitRoot: "/repo",
-		GitHead: "ref: refs/heads/main",
+		CWD:             "/repo/pkg",
+		GitRoot:         "/repo",
+		GitHead:         "ref: refs/heads/main",
+		RepositoryRoot:  "",
+		RepositoryKind:  "",
+		RepositoryState: ChainFile{Path: "", ContentHash: "", Exists: false},
 	}
 }
 
@@ -148,6 +151,11 @@ func TestKeyChangesForEveryInput(t *testing.T) {
 		{"cwd", func(in *Inputs) { in.CWD = "/repo/other" }},
 		{"git root", func(in *Inputs) { in.GitRoot = "/other" }},
 		{"git HEAD", func(in *Inputs) { in.GitHead = "ref: refs/heads/feature" }},
+		{"repository root", func(in *Inputs) { in.RepositoryRoot = "/repo" }},
+		{"repository kind", func(in *Inputs) { in.RepositoryKind = "hg" }},
+		{"repository state", func(in *Inputs) {
+			in.RepositoryState = ChainFile{Path: "/repo/.hg/branch", ContentHash: "cccc", Exists: true}
+		}},
 	}
 
 	base := Key(baseInputs())
@@ -176,6 +184,7 @@ func TestKeyCoversEveryInputsField(t *testing.T) {
 		"AutoConfigCandidates", "BinaryIdentity", "CWD", "ChainFiles",
 		"ColorEnabled", "ConfigInputs", "Environ", "Facts", "FormatVersion",
 		"GitHead", "GitRoot", "NoAutoConfig", "RemoteConfigs",
+		"RepositoryKind", "RepositoryRoot", "RepositoryState",
 		"SkipRemoteConfig", "Version",
 	}
 	t.Run("Inputs", func(t *testing.T) { assertFields(t, reflect.TypeFor[Inputs](), want) })

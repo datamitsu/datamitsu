@@ -10,6 +10,7 @@ import (
 	zerovalue_cienv "github.com/datamitsu/datamitsu/internal/cienv"
 	"github.com/datamitsu/datamitsu/internal/config"
 	"github.com/datamitsu/datamitsu/internal/exitcode"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/tooling"
 )
 
@@ -86,6 +87,7 @@ func TestExplainAndExecutingPathsAgreeOnCoverage(t *testing.T) {
 	}
 
 	explain := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		preparedTools:        false,
 		parserPrewarmed:      false,
 		bundledFixFindings:   nil,
@@ -98,6 +100,7 @@ func TestExplainAndExecutingPathsAgreeOnCoverage(t *testing.T) {
 	explain.recordNarrowingSkips(skips)
 
 	executing := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		preparedTools:        false,
 		parserPrewarmed:      false,
 		bundledFixFindings:   nil,
@@ -129,6 +132,7 @@ func TestExplainAndExecutingPathsAgreeOnCoverage(t *testing.T) {
 
 func TestRecordCoverage(t *testing.T) {
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		preparedTools:        false,
 		parserPrewarmed:      false,
 		bundledFixFindings:   nil,
@@ -200,6 +204,7 @@ func TestTargetLine(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			sc := &sharedContext{
+				repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 				preparedTools:        false,
 				parserPrewarmed:      false,
 				bundledFixFindings:   nil,

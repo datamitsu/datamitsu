@@ -14,6 +14,27 @@ import (
 	"go.uber.org/zap/zapcore"
 )
 
+func TestGitDiscoveryAcrossFilesystem(t *testing.T) {
+	for _, test := range []struct {
+		value string
+		want  bool
+	}{
+		{value: "", want: false},
+		{value: "YES", want: true},
+		{value: "off", want: false},
+		{value: "0", want: false},
+		{value: "-1", want: true},
+		{value: "invalid", want: false},
+	} {
+		t.Run(test.value, func(t *testing.T) {
+			t.Setenv("GIT_DISCOVERY_ACROSS_FILESYSTEM", test.value)
+			if got := GitDiscoveryAcrossFilesystem(); got != test.want {
+				t.Fatalf("GitDiscoveryAcrossFilesystem(%q) = %v, want %v", test.value, got, test.want)
+			}
+		})
+	}
+}
+
 func TestConfigHome(t *testing.T) {
 	t.Run("XDG_CONFIG_HOME wins", func(t *testing.T) {
 		t.Setenv("XDG_CONFIG_HOME", "/xdg/config")

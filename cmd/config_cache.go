@@ -16,6 +16,7 @@ import (
 	"github.com/datamitsu/datamitsu/internal/facts"
 	"github.com/datamitsu/datamitsu/internal/ldflags"
 	"github.com/datamitsu/datamitsu/internal/logger"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/runtimeconfig"
 	"github.com/datamitsu/datamitsu/internal/sourcefarm"
 	"github.com/datamitsu/datamitsu/internal/trace"
@@ -47,17 +48,14 @@ type configCacheParams struct {
 	sources []configSource
 	// explicitChain is the chain the user named on the command line
 	// (--before-config then --config). It identifies the namespace of a load
-	// that has no git root to be identified by.
+	// that has no repository root to be identified by.
 	explicitChain []string
 	noAutoConfig  bool
+	repoContext   repository.Context
 	gitRoot       string
 	cwd           string
-	// prior is the content snapshot taken BEFORE any config file was read,
-	// keyed by absolute path. It holds the auto config alone — the only file
-	// read that early. Every other chain file, flag-given or declared, is first
-	// read during evaluation and is covered by the post-evaluation re-check.
-	prior map[string]configcache.ChainFile
-	opts  loadConfigOptions
+	prior         map[string]configcache.ChainFile
+	opts          loadConfigOptions
 }
 
 // configCacheUsable reports whether a load with these options may consult the
@@ -101,7 +99,14 @@ func newConfigCache(ctx context.Context, p configCacheParams) *configCache {
 	if !configCacheUsable(p.opts) {
 		return nil
 	}
-	namespace, err := configCacheNamespace(p.gitRoot, p.explicitChain)
+	repoRoot := p.repoContext.Root
+	if repoRoot == "" {
+		repoRoot = p.gitRoot
+	}
+	if p.noAutoConfig && len(p.explicitChain) == 0 {
+		repoRoot = ""
+	}
+	namespace, err := configCacheNamespace(repoRoot, p.explicitChain)
 	if err != nil {
 		logger.Logger.Debug("config evaluation cache disabled for this chain", zap.Error(err))
 		return nil
@@ -131,9 +136,9 @@ func newConfigCache(ctx context.Context, p configCacheParams) *configCache {
 // itself. There is deliberately no fall back to cwd — two directories sharing a
 // namespace is how a cache serves another directory's config — so a load with
 // neither a git root nor an explicit chain simply does not cache.
-func configCacheNamespace(gitRoot string, explicitChain []string) (string, error) {
-	if gitRoot != "" {
-		return configcache.ProjectNamespace(gitRoot)
+func configCacheNamespace(repoRoot string, explicitChain []string) (string, error) {
+	if repoRoot != "" {
+		return configcache.ProjectNamespace(repoRoot)
 	}
 	return configcache.ChainNamespace(explicitChain)
 }
@@ -146,18 +151,29 @@ func configCacheInputs(ctx context.Context, p configCacheParams) (configcache.In
 	if err != nil {
 		return configcache.Inputs{}, nil, err
 	}
-
-	// Under --no-auto-config the loader never resolves a git root, but every
-	// engine still does: computeRootPath makes it the base of tools.path.rel, so
-	// it is JS-visible whether or not discovery ran. Falling back to the root
-	// facts collection just resolved keeps it in the key — the discovery-only
-	// inputs below stay on p.gitRoot, since nothing was discovered.
-	gitRoot := p.gitRoot
+	gitRoot := p.repoContext.GitRoot
+	if gitRoot == "" {
+		gitRoot = p.gitRoot
+	}
 	if gitRoot == "" {
 		gitRoot = factsGitRoot
 	}
-
+	repoRoot := p.repoContext.Root
+	if repoRoot == "" {
+		repoRoot = p.gitRoot
+	}
+	if p.noAutoConfig && len(p.explicitChain) == 0 {
+		repoRoot = ""
+	}
+	repoKind := string(p.repoContext.Kind)
+	if repoKind == "" && repoRoot != "" {
+		repoKind = "git"
+	}
 	chain := hashConfigChain(p.sources)
+	state := configcache.ChainFile{Path: "", ContentHash: "", Exists: false}
+	if p.repoContext.StatePath != "" {
+		state = configcache.HashChainFile(p.repoContext.StatePath)
+	}
 	return configcache.Inputs{
 		RemoteConfigs:        nil,
 		FormatVersion:        configcache.FormatVersion,
@@ -165,17 +181,20 @@ func configCacheInputs(ctx context.Context, p configCacheParams) (configcache.In
 		BinaryIdentity:       binaryIdentity(),
 		ChainFiles:           chain,
 		NoAutoConfig:         p.noAutoConfig,
-		AutoConfigCandidates: autoConfigCandidates(p.gitRoot),
+		AutoConfigCandidates: autoConfigCandidates(repoRoot),
 		SkipRemoteConfig:     SkipRemoteConfig,
 		Environ:              env.EnvironAll(),
 		ConfigInputs: configcache.ConfigInputs{
 			MinimumReleaseAgeMinutes: effectiveRuntimeConfig().MinimumReleaseAgeMinutes,
 		},
-		Facts:        configcache.FactsFrom(f),
-		CWD:          p.cwd,
-		GitRoot:      gitRoot,
-		GitHead:      gitHeadContent(gitRoot),
-		ColorEnabled: color.LibraryEnabled(),
+		Facts:           configcache.FactsFrom(f),
+		CWD:             p.cwd,
+		GitRoot:         gitRoot,
+		GitHead:         gitHeadContent(gitRoot),
+		RepositoryRoot:  repoRoot,
+		RepositoryKind:  repoKind,
+		RepositoryState: state,
+		ColorEnabled:    color.LibraryEnabled(),
 	}, chain, nil
 }
 

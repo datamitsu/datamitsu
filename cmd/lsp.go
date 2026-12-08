@@ -12,6 +12,7 @@ import (
 	"github.com/datamitsu/datamitsu/internal/config"
 	"github.com/datamitsu/datamitsu/internal/facts"
 	"github.com/datamitsu/datamitsu/internal/lsp"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/sourcefarm"
 
 	"github.com/spf13/cobra"
@@ -189,20 +190,22 @@ func newLspLoader() lspLoader {
 	return lspLoader{before: absPaths(BeforeConfigPaths), configs: absPaths(ConfigPaths), noAuto: NoAutoConfig}
 }
 
-// Root resolves dir's root with the resolver the loader itself uses, so the two
-// never disagree about which repository is served.
+// Root resolves dir's selected repository root, matching the configuration loader.
 func (l lspLoader) Root(ctx context.Context, dir string) (string, error) {
 	if err := os.Chdir(dir); err != nil {
 		return "", fmt.Errorf("enter %s: %w", dir, err)
 	}
-	root, err := facts.GetGitRoot(ctx)
+	repoContext, err := facts.GetRepoContextAt(ctx, dir)
 	if err != nil {
-		return "", fmt.Errorf("determine git root: %w", err)
+		if errors.Is(err, repository.ErrGitRootResolution) {
+			return "", fmt.Errorf("determine git root: %w", err)
+		}
+		return "", fmt.Errorf("determine repository root: %w", err)
 	}
-	if root == "" {
-		return "", errors.New("determine git root: no git repository contains it")
+	if repoContext.Root == "" {
+		return "", errors.New("determine git root or repository root: no repository contains it")
 	}
-	return root, nil
+	return repoContext.Root, nil
 }
 
 func (l lspLoader) Load(ctx context.Context, root string) (*config.Config, []string, error) {

@@ -731,18 +731,10 @@ listed on that invocation — and to the operation when none was. A snapshot is
 taken after a group that failed or was cancelled too: a formatter may have
 written part of its files.
 
-- **What is observed.** Tracked and untracked files under the repository root,
-  as `git status` lists them. Ignored files and the contents of submodules and
-  nested repositories are not; a rename is a deletion and a creation.
-  `changesScope` says so in the report.
-- **What "not observed" means.** Without git, outside a repository, or when a
-  status fails, `changesObserved` is `false` with the reason — never an empty
-  list that would read as "nothing changed". A `lint` operation takes no
-  snapshot (`no-fix-task`).
-- **For an agent.** `--output agent` prints
-  `fix changed 2 files: src/a.ts, src/b.ts` — read those files again before
-  editing them — or `fix changes not observed: <reason>`, after which every file
-  the fix could have touched has to be read again.
+- **What is observed.** For Git runs, tracked and untracked files under the repository root, as `git status` lists them. Ignored files and the contents of submodules and nested repositories are not; a rename is a deletion and a creation. `changesScope` says so in the report.
+- **Other VCS workspaces.** Fix-change snapshots are currently Git-only. Jujutsu (including colocated JJ/Git) and Mercurial runs report `changesObserved: false` with `snapshot-failed` and an explanatory detail. Datamitsu never reports an empty change list when it did not observe the worktree.
+- **What "not observed" means.** Outside a Git repository, when Git is unavailable, or when a status command fails, `changesObserved` is `false` with the reason — never an empty list that would read as "nothing changed". A `lint` operation takes no snapshot (`no-fix-task`).
+- **For an agent.** `--output agent` prints `fix changed 2 files: src/a.ts, src/b.ts` — read those files again before editing them — or `fix changes not observed: <reason>`, after which every file the fix could have touched has to be read again.
 - **For a person.** The Markdown report and the step summary list the changed
   files under the fix operation.
 

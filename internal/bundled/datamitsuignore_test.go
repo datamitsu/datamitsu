@@ -3,6 +3,7 @@ package bundled
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -35,6 +36,9 @@ func writeTestFile(t *testing.T, path, content string) {
 // config-placement check reports them; they are never linted or fixed here.
 func TestFindIgnoreFiles(t *testing.T) {
 	root := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", root).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
 
 	dirs := []string{
 		"subdir",
@@ -71,8 +75,8 @@ func TestFindIgnoreFiles(t *testing.T) {
 // path is neither linted/fixed here nor applied at runtime (no divergence).
 func TestFindIgnoreFilesRespectsGitignore(t *testing.T) {
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
-		t.Fatal(err)
+	if out, err := exec.Command("git", "init", "-q", root).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
 	}
 	if err := os.MkdirAll(filepath.Join(root, "ignored"), 0o755); err != nil {
 		t.Fatal(err)

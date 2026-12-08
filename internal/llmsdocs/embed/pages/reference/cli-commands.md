@@ -10,7 +10,7 @@ These flags apply to all commands:
 | ------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `--config <file>`         | Additional configuration file(s) to load and merge (repeatable)                                        |
 | `--before-config <file>`  | Configuration file(s) to load before auto-discovery (repeatable; for wrappers/libraries)               |
-| `--no-auto-config`        | Disable auto-discovery of datamitsu.config.\{js,mjs,ts\} at git root                                   |
+| `--no-auto-config`        | Skip the config at the repository root; explicit config files still load if VCS metadata is unusable   |
 | `--binary-command <name>` | Override the binary command name. Also settable via `DATAMITSU_BINARY_COMMAND`                         |
 | `--log-format <format>`   | Status output format: `console` or newline-delimited `jsonl`. Also settable via `DATAMITSU_LOG_FORMAT` |
 | `--no-oci`                | Disable OCI bundle store seeding. Also settable via `DATAMITSU_NO_OCI`                                 |

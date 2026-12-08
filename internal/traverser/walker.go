@@ -9,6 +9,8 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/datamitsu/datamitsu/internal/facts"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/trace"
 
 	"golang.org/x/sync/errgroup"
@@ -84,9 +86,8 @@ func (w *Walker) walk(ctx context.Context, results *[]string, mu *sync.Mutex) er
 
 		name := d.Name()
 
-		// A linked worktree or a submodule has a `.git` file, not a directory.
-		// Git never tracks either, so neither is a repository file.
-		if name == ".git" {
+		// VCS metadata is not an input file.
+		if name == ".git" || name == ".jj" || name == ".hg" {
 			continue
 		}
 
@@ -153,18 +154,42 @@ func FindFilesFromPath(ctx context.Context, rootPath string, scanPath string) ([
 // into, scanPath itself included — after .git, symlink and gitignore filtering,
 // so only directories that would be walked are reported. The walk fans out
 // across goroutines, so onDir must be safe for concurrent use.
+//
+// Repository discovery errors (for example a malformed .git marker) are
+// returned unchanged before any directory is visited and without any files. A
+// directory with no repository marker is not an error: it is walked as a
+// rootless scan.
 func FindFilesFromPathVisit(ctx context.Context, rootPath string, scanPath string, onDir func(absPath string)) ([]string, error) {
-	// Instrumented here, at the one entry point every caller goes through, so a
-	// trace shows how many full repository walks one invocation actually
-	// performs — the planner runs two concurrently, and the bundled lint/fix
-	// helpers add more.
+	repoContext, err := facts.GetRepoContextAt(ctx, rootPath)
+	if err != nil {
+		return nil, err
+	}
+	return walkFiles(ctx, repoContext, rootPath, scanPath, onDir)
+}
+
+// WalkRepository visits the root selected from the invocation directory. It does
+// not probe that root again: colocated markers can have different precedence
+// when discovery starts on the other side of a filesystem boundary.
+func WalkRepository(ctx context.Context, repo repository.Context, onDir func(string)) ([]string, error) {
+	return walkFiles(ctx, repo, repo.Root, repo.Root, onDir)
+}
+
+func walkFiles(ctx context.Context, repoContext repository.Context, rootPath, scanPath string, onDir func(string)) ([]string, error) {
 	cntWalks.Add(1)
 	walkSpan := trace.Start(trace.CatWalk, "traverser.walk")
-
 	git := NewGitIgnore(rootPath)
+	git.repoContext = repoContext
 	rulesSpan := trace.Start(trace.CatWalk, "gitignore.compile")
-	_ = git.CollectRules(ctx, rootPath)
-	_ = git.Compile()
+	if err := git.CollectRules(ctx, rootPath); err != nil {
+		rulesSpan.End()
+		walkSpan.End()
+		return nil, err
+	}
+	if err := git.Compile(); err != nil {
+		rulesSpan.End()
+		walkSpan.End()
+		return nil, err
+	}
 	rulesSpan.End()
 
 	w := Walker{

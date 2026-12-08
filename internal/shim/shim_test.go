@@ -91,8 +91,12 @@ func newHarness(t *testing.T) *harness {
 	}
 
 	h.d = &Dispatcher{
+		Lstat:          nil,
+		Volume:         nil,
+		OwnedByCaller:  nil,
 		Args:           nil,
 		QuietFarm:      nil,
+		repoKind:       "",
 		throughFarm:    false,
 		invokedFarmDir: "",
 		Getwd:          func() (string, error) { return root, nil },
@@ -199,6 +203,7 @@ func TestDispatchDeclinesOwnName(t *testing.T) {
 func TestDispatchDeclinesRenamedBinary(t *testing.T) {
 	h := newHarness(t)
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -231,6 +236,7 @@ func TestDispatchDeclinesRenamedBinary(t *testing.T) {
 func TestDispatchUnknownNameThroughFarmExits127(t *testing.T) {
 	h := newHarness(t)
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -270,6 +276,7 @@ func TestDispatchUnknownNameThroughFarmExits127(t *testing.T) {
 func TestDispatchExcludedNameReportsReason(t *testing.T) {
 	h := newHarness(t)
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -302,7 +309,7 @@ func TestDispatchRecreatesToolCacheWithoutInstalling(t *testing.T) {
 	h := newHarness(t)
 	cacheDir := filepath.Join(h.d.CacheRoot(), "tools", "tofu")
 	tool := h.tool("tofu")
-	h.writeManifest(sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Excluded: nil, Shadowed: nil, Entries: []sourcefarm.Entry{{Provider: "", Kind: "", Strategy: "", Args: nil, Artifact: "", RequiredPaths: nil, Env: nil, Name: "tofu", Command: tool, ToolCacheDir: cacheDir, ToolCacheSlots: []string{"default", "providers"}, Installed: true}}})
+	h.writeManifest(sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Excluded: nil, Shadowed: nil, Entries: []sourcefarm.Entry{{Provider: "", Kind: "", Strategy: "", Args: nil, Artifact: "", RequiredPaths: nil, Env: nil, Name: "tofu", Command: tool, ToolCacheDir: cacheDir, ToolCacheSlots: []string{"default", "providers"}, Installed: true}}})
 	h.invokeThroughFarm("tofu")
 
 	code, handled := h.d.Dispatch()
@@ -335,7 +342,7 @@ func TestDispatchDoesNotExecWhenToolCacheCreationFails(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h.writeManifest(sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Excluded: nil, Shadowed: nil, Entries: []sourcefarm.Entry{{Provider: "", Kind: "", Strategy: "", Args: nil, Artifact: "", RequiredPaths: nil, Env: nil, Name: "tofu", Command: tool, ToolCacheDir: filepath.Join(blocker, "tofu"), ToolCacheSlots: []string{"providers"}, Installed: true}}})
+	h.writeManifest(sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Excluded: nil, Shadowed: nil, Entries: []sourcefarm.Entry{{Provider: "", Kind: "", Strategy: "", Args: nil, Artifact: "", RequiredPaths: nil, Env: nil, Name: "tofu", Command: tool, ToolCacheDir: filepath.Join(blocker, "tofu"), ToolCacheSlots: []string{"providers"}, Installed: true}}})
 	h.invokeThroughFarm("tofu")
 
 	code, handled := h.d.Dispatch()
@@ -418,6 +425,7 @@ func TestDispatchPassesArgvVerbatim(t *testing.T) {
 	h := newHarness(t)
 	tool := h.tool("tofu")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -462,6 +470,7 @@ func TestDispatchPrependsArgsAndMergesEnv(t *testing.T) {
 	h := newHarness(t)
 	java := h.tool("java")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -525,6 +534,7 @@ func TestDispatchPrependsRatherThanReplacesPATH(t *testing.T) {
 	h := newHarness(t)
 	node := h.tool("eslint")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -578,6 +588,7 @@ func TestDispatchStaleManifestRebakesOnce(t *testing.T) {
 	oldTool := h.tool("tofu-v1")
 	newTool := h.tool("tofu-v2")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -598,6 +609,7 @@ func TestDispatchStaleManifestRebakesOnce(t *testing.T) {
 	h.spawnFunc = func(args []string) error {
 		if args[0] == "source" {
 			h.writeManifest(sourcefarm.Manifest{
+				RepositoryKind:   "",
 				FormatVersion:    0,
 				Origin:           "",
 				Root:             "",
@@ -636,6 +648,7 @@ func TestDispatchRebakeFailureKeepsPreviousFarm(t *testing.T) {
 	h := newHarness(t)
 	tool := h.tool("tofu")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -678,6 +691,7 @@ func TestDispatchRebakeFailureOnARetiredManifestExits127(t *testing.T) {
 	h := newHarness(t)
 	tool := h.tool("tofu")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		Origin:           "",
 		Root:             "",
 		ConfigPaths:      nil,
@@ -715,6 +729,7 @@ func TestDispatchRebakeDroppingTheEntryExits127(t *testing.T) {
 	h := newHarness(t)
 	tool := h.tool("tofu")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -734,7 +749,7 @@ func TestDispatchRebakeDroppingTheEntryExits127(t *testing.T) {
 	h.d.Validate = func(sourcefarm.Manifest) bool { return false }
 	h.spawnFunc = func([]string) error {
 		// The branch that made the manifest stale also removed the app.
-		h.writeManifest(sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil})
+		h.writeManifest(sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil})
 		return nil
 	}
 	h.invokeThroughFarm("tofu")
@@ -761,6 +776,7 @@ func TestDispatchRebakeThatLandsElsewhereExits127(t *testing.T) {
 	h := newHarness(t)
 	tool := h.tool("tofu")
 	stale := sourcefarm.Manifest{
+		RepositoryKind:   "",
 		Origin:           "",
 		Root:             "",
 		ConfigPaths:      nil,
@@ -807,6 +823,7 @@ func TestDispatchInstallsOnDemandExactlyOnce(t *testing.T) {
 	h := newHarness(t)
 	target := filepath.Join(t.TempDir(), "tflint")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -860,6 +877,7 @@ func TestDispatchInstallsWhenARequiredPathIsMissing(t *testing.T) {
 		t.Fatalf("write command: %v", err)
 	}
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -922,6 +940,7 @@ func TestDispatchSkipsInstallWhenEveryRequiredPathIsPresent(t *testing.T) {
 		}
 	}
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -976,6 +995,7 @@ func TestDispatchAfterInstallSpawnsNothing(t *testing.T) {
 	h := newHarness(t)
 	target := filepath.Join(t.TempDir(), "tflint")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -1030,6 +1050,7 @@ func TestSpawnArgsReplayTheRecordedConfigChain(t *testing.T) {
 	tool := h.tool("tofu")
 	chain := []string{"--before-config", "/abs/shared.js"}
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -1068,6 +1089,7 @@ func TestSpawnArgsReplayOnInstall(t *testing.T) {
 	h := newHarness(t)
 	target := filepath.Join(t.TempDir(), "wrapper-tool")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -1102,6 +1124,7 @@ func TestDispatchInstallWithoutRecordedPathRefreshes(t *testing.T) {
 	h := newHarness(t)
 	target := filepath.Join(t.TempDir(), "prettier")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -1124,6 +1147,7 @@ func TestDispatchInstallWithoutRecordedPathRefreshes(t *testing.T) {
 			return os.WriteFile(target, []byte("#!/bin/sh\n"), 0o755)
 		case "source":
 			h.writeManifest(sourcefarm.Manifest{
+				RepositoryKind:   "",
 				FormatVersion:    0,
 				Origin:           "",
 				Root:             "",
@@ -1170,6 +1194,7 @@ func TestDispatchBareArgv0ResolvesThroughPATH(t *testing.T) {
 	t.Run("found in the farm, fails loudly", func(t *testing.T) {
 		h := newHarness(t)
 		h.writeManifest(sourcefarm.Manifest{
+			RepositoryKind:   "",
 			FormatVersion:    0,
 			Origin:           "",
 			Root:             "",
@@ -1238,6 +1263,7 @@ func TestDispatchThroughFarmIsDecidedBeforeARebake(t *testing.T) {
 	h.d.Args = []string{"tofu"}
 	h.d.Validate = func(sourcefarm.Manifest) bool { return false }
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -1259,7 +1285,7 @@ func TestDispatchThroughFarmIsDecidedBeforeARebake(t *testing.T) {
 		if err := os.Remove(entry); err != nil {
 			return err
 		}
-		h.writeManifest(sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil})
+		h.writeManifest(sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil})
 		return nil
 	}
 
@@ -1295,6 +1321,7 @@ func TestDispatchSpawnResolvesTheFarmSymlink(t *testing.T) {
 
 	target := filepath.Join(t.TempDir(), "tflint")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -1350,6 +1377,7 @@ func TestDispatchRefusesToSpawnAFarmEntry(t *testing.T) {
 	}
 	h.d.Executable = func() (string, error) { return entry, nil }
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -1384,6 +1412,7 @@ func TestDispatchRefusesToSpawnAFarmEntry(t *testing.T) {
 func TestDispatchInstallFailureExits127(t *testing.T) {
 	h := newHarness(t)
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -1420,6 +1449,7 @@ func TestDispatchMissingTargetIsReportedNotRun(t *testing.T) {
 	h := newHarness(t)
 	missing := filepath.Join(t.TempDir(), "tofu")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -1453,6 +1483,7 @@ func TestDispatchExecFailureExits126(t *testing.T) {
 	h := newHarness(t)
 	tool := h.tool("tofu")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -1489,6 +1520,7 @@ func TestDispatchUsesTheManifestForTheCurrentDirectory(t *testing.T) {
 	}
 	h.d.Getwd = func() (string, error) { return other, nil }
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -1522,7 +1554,7 @@ func TestDispatchIgnoresABinDirectoryOutsideTheCache(t *testing.T) {
 	// it as one would turn `/opt/tool/bin/tofu` into an exit 127 for a binary
 	// datamitsu has nothing to do with.
 	h := newHarness(t)
-	h.writeManifest(sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil})
+	h.writeManifest(sourcefarm.Manifest{FormatVersion: 0, Origin: "", Root: "", RepositoryKind: "", ConfigPaths: nil, FarmDir: "", DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Entries: nil, Excluded: nil, Shadowed: nil})
 	elsewhere := filepath.Join(t.TempDir(), "opt", "bin")
 	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
 		t.Fatalf("create directory: %v", err)
@@ -1540,6 +1572,7 @@ func TestDispatchSpawnsTheRunningExecutable(t *testing.T) {
 	h := newHarness(t)
 	tool := h.tool("tofu")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -1745,7 +1778,7 @@ func BenchmarkDispatch(b *testing.B) {
 		})
 	}
 	entries = append(entries, sourcefarm.Entry{Provider: "", Kind: "", Strategy: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: nil, Name: "tofu", Command: tool, Installed: true})
-	data, err := sourcefarm.Encode(sourcefarm.Manifest{FormatVersion: 0, Origin: "", ConfigPaths: nil, DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Excluded: nil, Shadowed: nil, Root: root, FarmDir: farmDir, Entries: entries})
+	data, err := sourcefarm.Encode(sourcefarm.Manifest{FormatVersion: 0, Origin: "", RepositoryKind: "", ConfigPaths: nil, DatamitsuVersion: "", OS: "", Arch: "", ShimTarget: "", StalenessKey: "", Watch: nil, ConfigArgs: nil, Excluded: nil, Shadowed: nil, Root: root, FarmDir: farmDir, Entries: entries})
 	if err != nil {
 		b.Fatalf("encode manifest: %v", err)
 	}
@@ -1762,9 +1795,13 @@ func BenchmarkDispatch(b *testing.B) {
 	environ := append(os.Environ(), "PATH="+farmDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	d := &Dispatcher{
+		Lstat:          nil,
+		Volume:         nil,
+		OwnedByCaller:  nil,
 		EvalSymlinks:   nil,
 		Superproject:   nil,
 		QuietFarm:      nil,
+		repoKind:       "",
 		throughFarm:    false,
 		invokedFarmDir: "",
 		Args:           []string{"tofu", "plan"},
@@ -1848,6 +1885,7 @@ func TestSpawnRunsOutsideTheFarm(t *testing.T) {
 	h := newHarness(t)
 	tool := h.tool("tofu")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -1915,6 +1953,7 @@ func TestSpawnInheritsTheCwdWhenTheRootIsGone(t *testing.T) {
 	h := newHarness(t)
 	tool := h.tool("tofu")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -1964,6 +2003,7 @@ func TestExecEntryResolvesABareInterpreterOutsideTheFarm(t *testing.T) {
 	h.d.Environ = func() []string { return []string{"PATH=" + h.farmDir + ":" + system} }
 	jar := h.tool("spotless.jar")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -2020,6 +2060,7 @@ func TestExecEntryBareInterpreterNotOnPATHFailsLoudly(t *testing.T) {
 	h.d.Environ = func() []string { return []string{"PATH=" + h.farmDir} }
 	jar := h.tool("spotless.jar")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -2149,6 +2190,7 @@ func TestLoadManifestClimbsPastASubmodule(t *testing.T) {
 	h.onlySuperprojectHasAManifest()
 	tool := h.tool("tofu")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -2192,6 +2234,7 @@ func TestLoadManifestRefusesASubmoduleTheSuperprojectNoLongerRecords(t *testing.
 	h.onlySuperprojectHasAManifest()
 	tool := h.tool("tofu")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -2237,6 +2280,7 @@ func TestLoadManifestRefusesAnUnrelatedNestedRepo(t *testing.T) {
 	h.onlySuperprojectHasAManifest()
 	tool := h.tool("tofu")
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -2291,6 +2335,7 @@ func TestLoadManifestRefusesALinkedWorktreeOfAnotherRepo(t *testing.T) {
 	h.d.Getwd = func() (string, error) { return wt, nil }
 	h.onlySuperprojectHasAManifest()
 	h.writeManifest(sourcefarm.Manifest{
+		RepositoryKind:   "",
 		FormatVersion:    0,
 		Origin:           "",
 		Root:             "",
@@ -2316,5 +2361,59 @@ func TestLoadManifestRefusesALinkedWorktreeOfAnotherRepo(t *testing.T) {
 	}
 	if len(h.execs) != 0 {
 		t.Errorf("Dispatch() exec'd %+v from a linked worktree of another repository", h.execs)
+	}
+}
+
+func TestNearestRootSelectsClosestVCSMarker(t *testing.T) {
+	h := newHarness(t)
+	outer := t.TempDir()
+	if err := os.Mkdir(filepath.Join(outer, ".hg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	inner := filepath.Join(outer, "nested")
+	if err := os.MkdirAll(filepath.Join(inner, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h.d.Getwd = func() (string, error) { return inner, nil }
+	h.d.EvalSymlinks = filepath.EvalSymlinks
+	h.d.Stat = os.Stat
+	root, kind, ok := h.d.nearestRoot()
+	inner, err := filepath.EvalSymlinks(inner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok || root != inner || kind != "git" {
+		t.Fatalf("nearestRoot() = %q, %q, %v; want nested Git root", root, kind, ok)
+	}
+}
+
+func TestNearestRootPrefersJujutsuMarkerAtSameRoot(t *testing.T) {
+	h := newHarness(t)
+	root := t.TempDir()
+	for _, marker := range []string{".jj", ".hg", ".git"} {
+		if err := os.Mkdir(filepath.Join(root, marker), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.d.Getwd = func() (string, error) { return root, nil }
+	h.d.EvalSymlinks = filepath.EvalSymlinks
+	h.d.Stat = os.Stat
+	gotRoot, kind, ok := h.d.nearestRoot()
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok || gotRoot != root || kind != "jj" {
+		t.Fatalf("nearestRoot() = %q, %q, %v; want colocated JJ root", gotRoot, kind, ok)
+	}
+}
+
+func TestProjectManifestValidationIncludesRepositoryKind(t *testing.T) {
+	h := newHarness(t)
+	h.d.repoKind = "hg"
+	var manifest sourcefarm.Manifest
+	manifest.Origin, manifest.Root, manifest.RepositoryKind = sourcefarm.OriginGitRoot, h.root, "git"
+	if h.d.validateManifest(manifest) {
+		t.Fatal("validateManifest() accepted a farm created for another VCS")
 	}
 }

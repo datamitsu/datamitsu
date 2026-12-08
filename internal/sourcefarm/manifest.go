@@ -95,7 +95,7 @@ import (
 // Version 14 retires entries that recorded a single-file binary app's command as the bare
 // content-addressed file older cores published; the command is now the executable named after
 // the app inside its installation directory, under a new store identity.
-const ManifestFormatVersion = 14
+const ManifestFormatVersion = 15
 
 // Origin records how the farm's root was established.
 type Origin string
@@ -138,17 +138,12 @@ type Manifest struct {
 	// Origin is how the root was established.
 	Origin Origin `json:"origin"`
 
-	// Root is the *authoritative* git root — the one the config loader resolved,
-	// not the one a cheap upward walk for .git would find. The two disagree
-	// inside a submodule, where root discovery climbs to the topmost
-	// superproject. The shim's walk selects which manifest to open; this field
-	// decides what the root actually is.
-	//
-	// Empty for an OriginExplicitConfig farm, which has no git root. Nothing
-	// synthetic is put here: a fabricated root would be indistinguishable from a
-	// real one to every later reader, and the shim's origin branch would be
-	// deciding on a lie. ConfigPaths carries that farm's identity instead.
+	// Root is the authoritative selected repository root. It is empty for an
+	// OriginExplicitConfig farm.
 	Root string `json:"root"`
+
+	// RepositoryKind records which VCS workspace owns Root.
+	RepositoryKind string `json:"repositoryKind,omitempty"`
 
 	// ConfigPaths is the resolved, absolute, ordered config chain an
 	// OriginExplicitConfig farm was baked from — the exact input its identity
@@ -308,13 +303,27 @@ func WatchSet(paths []string) []WatchFile {
 // Duplicates are collapsed by BuildManifest, which sorts and de-duplicates
 // before stat'ing.
 func WatchPaths(root string, configFiles []string) []string {
-	paths := make([]string, 0, len(configFiles)+2+len(AutoConfigNames))
+	return WatchRepositoryPaths(root, "git", "", "", configFiles)
+}
+
+// WatchRepositoryPaths returns the config and VCS state paths for a project farm.
+func WatchRepositoryPaths(root, repoKind, statePath, gitWorktreeRoot string, configFiles []string) []string {
+	paths := make([]string, 0, len(configFiles)+5+len(AutoConfigNames))
 	paths = append(paths, configFiles...)
 	if root != "" {
-		paths = append(paths,
-			GitHeadPath(root),
-			filepath.Join(root, "pnpm-lock.yaml"),
-		)
+		if repoKind == "git" {
+			paths = append(paths, GitHeadPath(root))
+		} else if gitWorktreeRoot != "" {
+			paths = append(paths, GitHeadPath(gitWorktreeRoot))
+		}
+		if statePath != "" {
+			paths = append(paths, statePath)
+		}
+		if repoKind == "hg" {
+			// cspell:words dirstate
+			paths = append(paths, filepath.Join(root, ".hg", "dirstate"), filepath.Join(root, ".hg", "bookmarks.current"))
+		}
+		paths = append(paths, filepath.Join(root, "pnpm-lock.yaml"))
 		for _, name := range AutoConfigNames {
 			paths = append(paths, filepath.Join(root, name))
 		}
@@ -384,20 +393,19 @@ var AutoConfigNames = []string{
 	ldflags.PackageName + ".config.ts",
 }
 
-// ComputeStalenessKey fingerprints everything that, when changed, must produce a
-// different farm: the format version, the datamitsu version, the authoritative
-// root, the platform, the ordered watch-set tuples, and datamitsu's own
-// environment variables.
-//
-// datamitsuEnv is passed in rather than read here so the key stays a pure
-// function of its inputs and tests can vary it without touching the process
-// environment. Production callers pass env.Environ().
+// ComputeStalenessKey fingerprints a Git-root farm using the legacy Git identity.
 func ComputeStalenessKey(formatVersion int, datamitsuVersion, root, goos, goarch string, watch []WatchFile, datamitsuEnv []string) string {
-	parts := make([][]byte, 0, 5+len(watch)+len(datamitsuEnv))
+	return ComputeRepositoryStalenessKey(formatVersion, datamitsuVersion, root, "git", goos, goarch, watch, datamitsuEnv)
+}
+
+// ComputeRepositoryStalenessKey includes the selected repository kind in farm identity.
+func ComputeRepositoryStalenessKey(formatVersion int, datamitsuVersion, root, repoKind, goos, goarch string, watch []WatchFile, datamitsuEnv []string) string {
+	parts := make([][]byte, 0, 6+len(watch)+len(datamitsuEnv))
 	parts = append(parts,
 		[]byte(strconv.Itoa(formatVersion)),
 		[]byte(datamitsuVersion),
 		[]byte(root),
+		[]byte(repoKind),
 		[]byte(goos),
 		[]byte(goarch),
 	)
@@ -425,13 +433,14 @@ func ComputeStalenessKey(formatVersion int, datamitsuVersion, root, goos, goarch
 // See cmd.bakeSourceFarm, which snapshots before the load for that reason.
 func BuildManifest(plan Plan, origin Origin, watch []WatchFile) Manifest {
 	m := Manifest{
+		FormatVersion:    ManifestFormatVersion,
+		Origin:           origin,
+		Root:             plan.Root,
+		RepositoryKind:   plan.RepositoryKind,
 		ConfigPaths:      nil,
 		ShimTarget:       "",
 		StalenessKey:     "",
 		ConfigArgs:       nil,
-		FormatVersion:    ManifestFormatVersion,
-		Origin:           origin,
-		Root:             plan.Root,
 		FarmDir:          plan.FarmDir,
 		DatamitsuVersion: ldflags.Version,
 		OS:               runtime.GOOS,
@@ -441,7 +450,7 @@ func BuildManifest(plan Plan, origin Origin, watch []WatchFile) Manifest {
 		Excluded:         plan.Excluded,
 		Shadowed:         plan.Shadowed,
 	}
-	m.StalenessKey = ComputeStalenessKey(m.FormatVersion, m.DatamitsuVersion, m.Root, m.OS, m.Arch, watch, env.Environ())
+	m.StalenessKey = ComputeRepositoryStalenessKey(m.FormatVersion, m.DatamitsuVersion, m.Root, m.RepositoryKind, m.OS, m.Arch, watch, env.Environ())
 	return m
 }
 
@@ -578,5 +587,5 @@ func Validate(m Manifest) bool {
 
 	// The key comparison is what catches a changed DATAMITSU_* variable, which
 	// no amount of stat'ing would reveal.
-	return ComputeStalenessKey(m.FormatVersion, m.DatamitsuVersion, m.Root, m.OS, m.Arch, current, env.Environ()) == m.StalenessKey
+	return ComputeRepositoryStalenessKey(m.FormatVersion, m.DatamitsuVersion, m.Root, m.RepositoryKind, m.OS, m.Arch, current, env.Environ()) == m.StalenessKey
 }

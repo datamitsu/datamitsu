@@ -8,6 +8,7 @@ import (
 	zerovalue_cienv "github.com/datamitsu/datamitsu/internal/cienv"
 	"github.com/datamitsu/datamitsu/internal/config"
 	"github.com/datamitsu/datamitsu/internal/report"
+	"github.com/datamitsu/datamitsu/internal/repository"
 	"github.com/datamitsu/datamitsu/internal/tooling"
 )
 
@@ -209,6 +210,7 @@ func TestPrintAgentOperationRecordsAreOneMaskedLineEach(t *testing.T) {
 	}
 	acc := report.NewAccumulator(report.Options{Root: "", Tools: nil, Apps: nil, FailOn: "", Parsers: nil, Secrets: nil})
 	sc := &sharedContext{
+		repoContext:          repository.Context{Root: "", Kind: "", GitRoot: "", GitWorktreeRoot: "", GitBackendRoot: "", StatePath: ""},
 		preparedTools:        false,
 		parserPrewarmed:      false,
 		bundledFixFindings:   nil,

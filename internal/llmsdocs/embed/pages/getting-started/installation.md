@@ -4,8 +4,23 @@
 
 ## Prerequisites
 
-- **Git** — datamitsu uses your git root to locate configuration files and manage project-scoped caches
-- **Platform support**: Linux (amd64, arm64), macOS (amd64, arm64), Windows (amd64, arm64). Windows requires Developer Mode for symlinks.
+- **Git** — required for Git worktrees and Git-backed Jujutsu ignore handling
+- **Jujutsu (`jj`)** — required when a project uses a Git-backed Jujutsu workspace
+- **Mercurial (`hg`)** — required when a project uses a Mercurial working copy
+- **Project root discovery** — Git, Jujutsu, and Mercurial each select the repository root used for configuration and project-scoped caches
+
+## Supported Platforms
+
+Native release binaries are published for several operating systems, including
+Linux, macOS, Windows, and FreeBSD. See [GitHub Releases](./github-releases.md)
+for the complete list of platforms and architectures in each release.
+
+### Windows: Enable Developer Mode for Symlinks
+
+Some datamitsu features create symbolic links. On Windows, creating symlinks
+without administrator rights requires **Developer Mode**. Enable it under
+**Settings → System → For developers** (Windows 11) or **Settings → Update &
+Security → For developers** (Windows 10), then open a new terminal.
 
 ## Install Methods
 

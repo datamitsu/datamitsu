@@ -2,7 +2,7 @@
 
 > Complete reference for the datamitsu configuration API
 
-datamitsu uses JavaScript configuration files powered by the [goja](https://github.com/dop251/goja) JavaScript runtime. Configuration is defined in `datamitsu.config.js`, `datamitsu.config.mjs`, or `datamitsu.config.ts` at your git repository root.
+datamitsu uses JavaScript configuration files powered by the [goja](https://github.com/dop251/goja) JavaScript runtime. Configuration is defined in `datamitsu.config.js`, `datamitsu.config.mjs`, or `datamitsu.config.ts` at the selected repository root (Git, Git-backed Jujutsu, or Mercurial).
 
 ## Required Exports
 
@@ -12,7 +12,7 @@ Every config file must export:
 - **`getConfig(config)`** — Receives the previous layer's config and returns a new `Config` object.
 - **`version`** — Required top-level configuration release label, validated after all layers resolve. It must be nonempty, one line, at most 80 characters, with no leading or trailing whitespace. It may be a package release version or a static label such as `core`; semver is not required. It is inherited as a scalar and may be overridden by later layers. It is independent of `getMinVersion()`, which names the minimum compatible datamitsu core version.
 - **`getRemoteConfigs()`** _(optional)_ — Returns remote parent configs to load before this config.
-- **`getBeforeConfigs()`** _(optional)_ — Returns local config files to load as under-layers, the config-declared equivalent of the `--before-config` flag. Honoured **only** in the auto-discovered git-root config, and **not evaluated** when a `--before-config` flag is passed (the flag wins).
+- **`getBeforeConfigs()`** _(optional)_ — Returns local config files to load as under-layers, the config-declared equivalent of the `--before-config` flag. Honoured **only** in the auto-discovered config at the selected repository root, and **not evaluated** when a `--before-config` flag is passed (the flag wins).
 
 ```typescript
 function getMinVersion(): string;
@@ -1006,11 +1006,11 @@ const toolsConfig = {
 
 ### Scope Types
 
-| Scope         | Description                         | Working Directory |
-| ------------- | ----------------------------------- | ----------------- |
-| `repository`  | Runs once for the entire repository | Git root          |
-| `per-project` | Runs once per detected project      | Project root      |
-| `per-file`    | Runs once per matched file          | Project root      |
+| Scope         | Description                                  | Working Directory        |
+| ------------- | -------------------------------------------- | ------------------------ |
+| `repository`  | Runs once for the entire selected repository | Selected repository root |
+| `per-project` | Runs once per detected project               | Project root             |
+| `per-file`    | Runs once per matched file                   | Project root             |
 
 See [Template Placeholders](./template-placeholders.md) for the `{file}`, `{files}`, `{target}`, `{root}`, `{cwd}`, and `{toolCache}` placeholders available in `args` (and `{root}`, `{cwd}`, `{toolCache}` in `env`). Unknown placeholders fail config loading rather than being passed through to the tool.
 
@@ -1601,15 +1601,15 @@ The `content` function receives a context object:
 ```typescript
 interface ConfigContext {
   cwdPath: string; // Current working directory
-  rootPath: string; // Git repository root
+  rootPath: string; // Selected repository root
   datamitsuDir: string; // Relative path from cwdPath to .datamitsu/
   datamitsuDirFromOutput?: string; // Relative path from outputDir to .datamitsu/
   outputPath?: string; // Absolute path the result is written to
   outputDir?: string; // Directory of outputPath
   placement: "repo" | "internal"; // Repository file, or .datamitsu/configs/ render
-  isRoot: boolean; // Is cwdPath the git root?
+  isRoot: boolean; // Is cwdPath the selected repository root?
   projectTypes: string[]; // Detected project types
-  projectLocations: Array<{ type: string; path: string }>; // Git-root-relative markers
+  projectLocations: Array<{ type: string; path: string }>; // Selected-root-relative markers
   existingContent?: string; // Previous layer's generated content (if any)
   existingPath?: string; // Current file path (if exists)
   originalContent?: string; // Unmodified content from disk
@@ -1660,7 +1660,13 @@ Names start with `dm-`. A skill source is a directory inside an installed bundle
 
 An empty target object enables it. Set `enabled: false` on an entry or target to disable it without discarding inherited settings. A missing required bundle blocks AI installation and cleanup, including under `--skip-download`.
 
-A configured destination is reserved for Datamitsu. Init can replace untracked content there; it protects tracked paths even when their capitalization differs, and does not follow symlinks. For destinations no longer configured, init removes only entries it can identify as owned. Flat profiles use a neighboring fingerprint marker; a stale profile with changed bytes is preserved. Repository-local Git exclude rules keep generated artifacts out of Git status. These rules are shared by linked worktrees and do not affect tracked files.
+{/* cspell:words hgrc */}
+
+A configured destination is reserved for Datamitsu. Init protects tracked paths even when their capitalization differs, and does not follow symlinks. In Git and Mercurial it can replace untracked content at a configured destination. In Jujutsu it replaces an existing profile only if its neighboring ownership marker matches the current bytes. An ignore rule alone does not grant ownership. Init checks the last JJ snapshot without creating a new one, so it can restore a missing exclude file without tracking its own output.
+
+In Jujutsu the skill directory marker does not identify which files Datamitsu generated. Init leaves a matching skill in place. If its files differ from the requested skill, move the directory aside before running init again. Init also leaves the directory in place if you remove the skill from the configuration.
+
+For destinations no longer configured, init removes only entries it can identify as owned. A stale profile with changed bytes is preserved. Git excludes generated artifacts through `info/exclude`; Git-backed Jujutsu uses its backend's `info/exclude`. Mercurial uses a local `.hg/hgrc-not-shared` `ui.ignore.datamitsu` entry that points to `.hg/datamitsu-ai.ignore`; shared working copies do not inherit this machine-generated setting. These excludes do not affect tracked files.
 
 If an existing profile, skill directory, or ownership marker differs from a requested path only in capitalization, init stops before writing AI artifacts. Rename the existing entry to resolve the conflict.
 
@@ -2135,11 +2141,13 @@ const info = facts();
 // info.os       → "linux", "darwin", "windows", etc.
 // info.arch     → "amd64", "arm64"
 // info.libc     → "glibc", "musl", "unknown" (Linux-only detection)
-// info.isInGitRepo → true/false
-// info.isMonorepo  → true/false
+// info.isInGitRepo → true when the selected workspace is a Git worktree (including a colocated workspace)
+// info.isMonorepo  → true when cwd is below the Git root
 // info.env      → process environment, except observation-only datamitsu variables
 // info.ci       → { vendor, isCI, isPR, sha, ref, baseRef, prNumber }
 ```
+
+`isInGitRepo` remains Git-specific. It is false for a standalone Jujutsu or Mercurial workspace, even when that workspace is nested inside Git or uses a hidden Git backend. It is true when the selected workspace also has a Git working tree, including a colocated Jujutsu/Git workspace. `isMonorepo` remains relative to the resolved Git root.
 
 `facts().env` omits `DATAMITSU_TRACE`, `DATAMITSU_TRACE_DIR`, and
 `DATAMITSU_CONFIG_CACHE`: they only observe execution or control evaluation
