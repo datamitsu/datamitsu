@@ -121,6 +121,7 @@ func TestWarmPerFileCacheRerunsWhenAnInheritedValueChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(c.Shutdown)
 	e := NewExecutor(root, false, false, &mockAppManager{
 		binaries: nil,
 		err:      nil, commands: map[string]*binmanager.CommandInfo{

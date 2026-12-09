@@ -166,6 +166,7 @@ func c1Project(t *testing.T, parser DiagnosticParser) (e *Executor, c *cache.Cac
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(c.Shutdown)
 	e = NewExecutor(root, false, false, &mockAppManager{
 		binaries: nil,
 		err:      nil, commands: map[string]*binmanager.CommandInfo{

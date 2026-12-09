@@ -27,6 +27,7 @@ func TestExecutorCacheFilterRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCache() error = %v", err)
 	}
+	t.Cleanup(c.Shutdown)
 	e := NewExecutor(projectPath, false, false, nil, c)
 
 	task := Task{

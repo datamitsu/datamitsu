@@ -89,6 +89,7 @@ func TestPerFileCacheRecordsAgainstTheBytesTheToolSaw(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(c.Shutdown)
 	shell := func(name string) *binmanager.CommandInfo {
 		return &binmanager.CommandInfo{Env: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Type: "shell", Command: "/bin/sh", Args: []string{"-c", `echo "$0" >> "$MARKER"`, name}}
 	}
@@ -171,6 +172,7 @@ func TestLintPassIsNotRecordedForAFileThatChangedDuringTheRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(c.Shutdown)
 	e := NewExecutor(root, false, false, &mockAppManager{
 		binaries: nil,
 		err:      nil, commands: map[string]*binmanager.CommandInfo{
