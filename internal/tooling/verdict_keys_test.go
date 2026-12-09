@@ -23,6 +23,7 @@ func newVerdictExecutor(t *testing.T) (*Executor, string) {
 	if err != nil {
 		t.Fatalf("NewCache: %v", err)
 	}
+	t.Cleanup(c.Shutdown)
 	return &Executor{dryRun: false, failFast: false, appManager: nil, resultCallback: nil, taskStartCallback: nil, fileProgressCallback: nil, parser: nil, parserModules: nil, gate: nil, envObserver: nil, stepCallback: nil, steps: 0, capturePatches: false, limits: ParseLimits{InputBytes: 0, Findings: 0}, cmdInfos: zerovalue_atomic.Pointer[commandInfoMemo]{}, rootPath: root, cache: c}, root
 }
 

@@ -43,6 +43,7 @@ func tracedVerdictFixture(t *testing.T, n int) (*Executor, Task) {
 	if err != nil {
 		t.Fatalf("NewCache: %v", err)
 	}
+	t.Cleanup(c.Shutdown)
 	appMgr := &mockAppManager{
 		binaries: nil,
 		err:      nil, commands: map[string]*binmanager.CommandInfo{

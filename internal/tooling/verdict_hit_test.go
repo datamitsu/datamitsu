@@ -33,6 +33,7 @@ func TestExecuteTaskHitsTheVerdictCache(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCache: %v", err)
 	}
+	t.Cleanup(c.Shutdown)
 
 	// A command that would fail loudly if it ever ran.
 	appMgr := &mockAppManager{
@@ -121,6 +122,7 @@ func TestFilterFilesByCacheSkipsNonFileGranularity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCache: %v", err)
 	}
+	t.Cleanup(c.Shutdown)
 	e := NewExecutor(root, false, false, &mockAppManager{binaries: nil, err: nil, commands: nil}, c)
 
 	files := []string{filepath.Join(root, "a.ts"), filepath.Join(root, "b.ts")}
