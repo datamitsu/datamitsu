@@ -413,8 +413,32 @@ def tree_delta(repository, before_sha, after_sha, expected_files, prefix=""):
     require(changed == allowed, "WinGet branch diff has unrelated or missing manifests")
 
 
+def require_ancestor(repository, base_sha, head_sha, message):
+    if base_sha == head_sha:
+        return
+    comparison = gh_api("GET", f"/repos/{repository}/compare/{base_sha}...{head_sha}")
+    require(
+        comparison.get("base_commit", {}).get("sha") == base_sha
+        and comparison.get("merge_base_commit", {}).get("sha") == base_sha
+        and comparison.get("status") == "ahead",
+        message,
+    )
+
+
+def require_winget_targets_unchanged(parent_sha, master_sha, expected_files):
+    if parent_sha == master_sha:
+        return
+    for path in expected_files:
+        before, _ = read_current("microsoft/winget-pkgs", parent_sha, path)
+        after, _ = read_current("microsoft/winget-pkgs", master_sha, path)
+        require(
+            before == after,
+            f"WinGet master changed a target manifest path: {path}",
+        )
+
+
 def verify_winget_branch(
-    repository, ref, expected_branch, expected_files, upstream_sha
+    repository, ref, expected_branch, expected_files, upstream_sha, return_parent=False
 ):
     head_sha = ref.get("object", {}).get("sha")
     require(
@@ -433,15 +457,13 @@ def verify_winget_branch(
         "WinGet branch must contain exactly one verifiable release commit",
     )
     parent_sha = parents[0]["sha"]
-    ancestry = gh_api(
-        "GET", f"/repos/microsoft/winget-pkgs/compare/{parent_sha}...{upstream_sha}"
-    )
-    require(
-        ancestry.get("base_commit", {}).get("sha") == parent_sha
-        and ancestry.get("merge_base_commit", {}).get("sha") == parent_sha
-        and ancestry.get("status") in ("identical", "ahead"),
+    require_ancestor(
+        "microsoft/winget-pkgs",
+        parent_sha,
+        upstream_sha,
         "WinGet release commit parent is not an ancestor of pinned master",
     )
+    require_winget_targets_unchanged(parent_sha, upstream_sha, expected_files)
     before_tree = (
         gh_api("GET", f"/repos/microsoft/winget-pkgs/git/commits/{parent_sha}")
         .get("tree", {})
@@ -453,26 +475,225 @@ def verify_winget_branch(
         "invalid WinGet commit tree response",
     )
     tree_delta("datamitsu/winget-pkgs", before_tree, after_tree, expected_files)
-    return head_sha
+    return (head_sha, parent_sha) if return_parent else head_sha
 
 
-def verify_winget_pr(pr, branch, head_sha, base_sha):
+def verify_winget_pr(
+    pr, branch, head_sha, base_sha, parent_sha=None, expected_files=None
+):
+    base = pr.get("base") if isinstance(pr, dict) else None
+    head = pr.get("head") if isinstance(pr, dict) else None
+    base_repo = base.get("repo") if isinstance(base, dict) else None
+    head_repo = head.get("repo") if isinstance(head, dict) else None
+    pr_base_sha = base.get("sha") if isinstance(base, dict) else None
     require(
         isinstance(pr, dict)
         and pr.get("state") == "open"
-        and pr.get("base", {}).get("ref") == "master"
-        and pr.get("base", {}).get("sha") == base_sha
-        and pr.get("base", {}).get("repo", {}).get("full_name")
-        == "microsoft/winget-pkgs"
-        and pr.get("head", {}).get("ref") == branch
-        and pr.get("head", {}).get("repo", {}).get("full_name")
-        == "datamitsu/winget-pkgs"
-        and pr.get("head", {}).get("sha") == head_sha,
-        "existing WinGet pull request does not match the verified branch and base",
+        and isinstance(base, dict)
+        and base.get("ref") == "master"
+        and isinstance(base_repo, dict)
+        and base_repo.get("full_name") == "microsoft/winget-pkgs"
+        and isinstance(head, dict)
+        and head.get("ref") == branch
+        and isinstance(head_repo, dict)
+        and head_repo.get("full_name") == "datamitsu/winget-pkgs"
+        and head.get("sha") == head_sha
+        and isinstance(pr_base_sha, str)
+        and re.fullmatch(r"[0-9a-f]{40}", pr_base_sha) is not None,
+        "WinGet pull request does not match the verified branch and repositories",
     )
+    if parent_sha is None:
+        require(
+            pr_base_sha == base_sha,
+            "WinGet pull request base is not the verified upstream master",
+        )
+    else:
+        require_ancestor(
+            "microsoft/winget-pkgs",
+            parent_sha,
+            pr_base_sha,
+            "WinGet pull request base diverged from the verified release branch",
+        )
+        require(
+            isinstance(expected_files, dict) and bool(expected_files),
+            "WinGet PR validation requires the expected manifest paths",
+        )
+        require_winget_targets_unchanged(parent_sha, pr_base_sha, expected_files)
+        require_ancestor(
+            "microsoft/winget-pkgs",
+            pr_base_sha,
+            base_sha,
+            "WinGet pull request base is not an ancestor of current master",
+        )
+        require_winget_targets_unchanged(pr_base_sha, base_sha, expected_files)
     number = pr.get("number")
     require(type(number) is int and number > 0, "WinGet PR has no valid number")
     return f"https://github.com/microsoft/winget-pkgs/pull/{number}"
+
+
+def read_winget_master_sha(upstream):
+    ref = gh_api("GET", f"/repos/{upstream}/git/ref/heads/master")
+    sha = ref.get("object", {}).get("sha")
+    require(
+        isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}", sha) is not None,
+        "invalid upstream WinGet master ref",
+    )
+    return sha
+
+
+def list_winget_prs(upstream, branch):
+    head = urllib.parse.quote(f"datamitsu:{branch}", safe=":")
+    prs = gh_api(
+        "GET",
+        f"/repos/{upstream}/pulls?head={head}&state=all&per_page=100&page=1",
+    )
+    require(isinstance(prs, list), "invalid WinGet pull request response")
+    require(len(prs) < 100, "incomplete WinGet pull request search")
+    require(len(prs) <= 1, "multiple WinGet pull requests claim the release branch")
+    return prs
+
+
+def verified_winget_branch_snapshot(fork, branch, expected_files):
+    ref_path = f"/repos/{fork}/git/ref/heads/{urllib.parse.quote(branch, safe='')}"
+    master_before = read_winget_master_sha("microsoft/winget-pkgs")
+    ref_before = gh_api("GET", ref_path)
+    head_sha, parent_sha = verify_winget_branch(
+        fork, ref_before, branch, expected_files, master_before, return_parent=True
+    )
+    master_after = read_winget_master_sha("microsoft/winget-pkgs")
+    require_ancestor(
+        "microsoft/winget-pkgs",
+        master_before,
+        master_after,
+        "WinGet master diverged during branch validation",
+    )
+    require_winget_targets_unchanged(master_before, master_after, expected_files)
+    ref_after = gh_api("GET", ref_path)
+    require(
+        ref_before.get("ref") == f"refs/heads/{branch}"
+        and ref_after.get("ref") == f"refs/heads/{branch}"
+        and ref_after.get("object", {}).get("sha") == head_sha,
+        "WinGet release branch changed during validation",
+    )
+    return master_after, head_sha, parent_sha
+
+
+def reconcile_winget_pr(
+    fork,
+    upstream,
+    branch,
+    expected_head,
+    expected_parent,
+    expected_files,
+    pr_number=None,
+):
+    master_before = read_winget_master_sha(upstream)
+    ref_path = f"/repos/{fork}/git/ref/heads/{urllib.parse.quote(branch, safe='')}"
+    ref_before = gh_api("GET", ref_path)
+    head_sha, parent_sha = verify_winget_branch(
+        fork, ref_before, branch, expected_files, master_before, return_parent=True
+    )
+    require(
+        head_sha == expected_head and parent_sha == expected_parent,
+        "WinGet release branch moved during pull request reconciliation",
+    )
+    if pr_number is None:
+        prs = list_winget_prs(upstream, branch)
+        require(
+            len(prs) == 1,
+            "no exact WinGet pull request is visible after creation; refusing a duplicate create",
+        )
+        pr_number = prs[0].get("number")
+    require(type(pr_number) is int and pr_number > 0, "WinGet PR has no valid number")
+    prs = list_winget_prs(upstream, branch)
+    require(
+        len(prs) == 1 and prs[0].get("number") == pr_number,
+        "WinGet PR list does not identify the expected pull request",
+    )
+    pr = gh_api("GET", f"/repos/{upstream}/pulls/{pr_number}")
+    master_after = read_winget_master_sha(upstream)
+    require_ancestor(
+        upstream,
+        master_before,
+        master_after,
+        "WinGet master diverged during pull request reconciliation",
+    )
+    require_winget_targets_unchanged(master_before, master_after, expected_files)
+    ref_after = gh_api("GET", ref_path)
+    require(
+        ref_before.get("ref") == f"refs/heads/{branch}"
+        and ref_after.get("ref") == f"refs/heads/{branch}"
+        and ref_after.get("object", {}).get("sha") == head_sha,
+        "WinGet release branch changed during final verification",
+    )
+    return verify_winget_pr(
+        pr,
+        branch,
+        head_sha,
+        master_after,
+        parent_sha=parent_sha,
+        expected_files=expected_files,
+    )
+
+
+def submit_winget_pr(fork, upstream, branch, head_sha, parent_sha, files, version):
+    payload = {
+        "title": f"datamitsu.datamitsu: {version}",
+        "head": f"datamitsu:{branch}",
+        "base": "master",
+        "body": f"Update datamitsu to {version}.",
+    }
+    try:
+        created = gh_api("POST", f"/repos/{upstream}/pulls", payload, expected=(201,))
+    except (ValueError, OSError) as error:
+        try:
+            prs = list_winget_prs(upstream, branch)
+            require(
+                len(prs) == 1,
+                "no exact WinGet pull request is visible after the ambiguous create",
+            )
+            number = prs[0].get("number")
+            return reconcile_winget_pr(
+                fork, upstream, branch, head_sha, parent_sha, files, number
+            )
+        except (ValueError, OSError) as reconcile_error:
+            raise ValueError(
+                "WinGet pull request creation outcome is unconfirmed; refusing to create again: "
+                + str(reconcile_error)
+            ) from error
+    number = created.get("number") if isinstance(created, dict) else None
+    if type(number) is not int or number <= 0:
+        return reconcile_winget_pr(fork, upstream, branch, head_sha, parent_sha, files)
+    return reconcile_winget_pr(
+        fork, upstream, branch, head_sha, parent_sha, files, number
+    )
+
+
+def create_winget_pr(fork, upstream, branch, files, version, branch_created):
+    _, head_sha, parent_sha = verified_winget_branch_snapshot(fork, branch, files)
+    prs = list_winget_prs(upstream, branch)
+    if prs:
+        return reconcile_winget_pr(
+            fork, upstream, branch, head_sha, parent_sha, files, prs[0].get("number")
+        )
+    require(
+        branch_created,
+        "WinGet release branch already exists without a matching PR; refusing a duplicate create",
+    )
+    # Recheck the upstream and exact branch after the PR search, immediately before POST.
+    _, latest_head, latest_parent = verified_winget_branch_snapshot(fork, branch, files)
+    require(
+        latest_head == head_sha and latest_parent == parent_sha,
+        "WinGet release branch moved before pull request creation",
+    )
+    prs = list_winget_prs(upstream, branch)
+    if prs:
+        return reconcile_winget_pr(
+            fork, upstream, branch, head_sha, parent_sha, files, prs[0].get("number")
+        )
+    return submit_winget_pr(
+        fork, upstream, branch, head_sha, parent_sha, files, version
+    )
 
 
 def publish_winget(args, assets, release_date):
@@ -481,13 +702,8 @@ def publish_winget(args, assets, release_date):
     branch = f"datamitsu-v{args.version}"
     files = winget_files(args.version, args.source, assets, release_date)
     # Establish destination visibility before interpreting version/ref 404s.
-    upstream_ref = gh_api("GET", f"/repos/{upstream}/git/ref/heads/master")
+    master_sha = read_winget_master_sha(upstream)
     fork_ref = gh_api("GET", f"/repos/{fork}/git/ref/heads/master")
-    master_sha = upstream_ref.get("object", {}).get("sha")
-    require(
-        isinstance(master_sha, str) and re.fullmatch(r"[0-9a-f]{40}", master_sha),
-        "invalid upstream WinGet master ref",
-    )
     require(
         isinstance(fork_ref.get("object", {}).get("sha"), str),
         "invalid fork WinGet master ref",
@@ -502,11 +718,26 @@ def publish_winget(args, assets, release_date):
             )
             present_upstream += 1
     if present_upstream == len(files):
+        current_master = read_winget_master_sha(upstream)
+        require_ancestor(
+            upstream,
+            master_sha,
+            current_master,
+            "WinGet master diverged while verifying existing manifests",
+        )
+        for path, expected in files.items():
+            current, _ = read_current(upstream, current_master, path)
+            require(
+                current == expected,
+                f"WinGet manifest changed during verification: {path}",
+            )
         return "upstream"
     require(present_upstream == 0, "WinGet already has an incomplete version directory")
+
     ref_path = f"/repos/{fork}/git/ref/heads/{urllib.parse.quote(branch, safe='')}"
     existing_ref = gh_api("GET", ref_path, missing_ok=True)
-    if existing_ref is None:
+    branch_created = existing_ref is None
+    if branch_created:
         parent_tree = gh_api("GET", f"/repos/{upstream}/git/commits/{master_sha}")[
             "tree"
         ]["sha"]
@@ -537,57 +768,25 @@ def publish_winget(args, assets, release_date):
             },
             expected=(201,),
         )
-        gh_api(
-            "POST",
-            f"/repos/{fork}/git/refs",
-            {"ref": f"refs/heads/{branch}", "sha": commit["sha"]},
-            expected=(201,),
+        latest_master = read_winget_master_sha(upstream)
+        require_ancestor(
+            upstream,
+            master_sha,
+            latest_master,
+            "WinGet master diverged before release branch creation",
         )
-    ref_path = f"/repos/{fork}/git/ref/heads/{urllib.parse.quote(branch, safe='')}"
-    current_ref = gh_api("GET", ref_path)
-    head_sha = verify_winget_branch(fork, current_ref, branch, files, master_sha)
-    prs = gh_api(
-        "GET", f"/repos/{upstream}/pulls?head=datamitsu:{branch}&base=master&state=open"
-    )
-    require(isinstance(prs, list), "invalid WinGet pull request response")
-    require(len(prs) <= 1, "multiple WinGet pull requests claim the release branch")
-    if prs:
-        require(
-            gh_api("GET", f"/repos/{upstream}/git/ref/heads/master")
-            .get("object", {})
-            .get("sha")
-            == master_sha,
-            "WinGet master advanced while validating the existing pull request",
-        )
-        latest_ref = gh_api("GET", ref_path)
-        latest_sha = verify_winget_branch(fork, latest_ref, branch, files, master_sha)
-        require(
-            latest_sha == head_sha,
-            "WinGet branch moved while validating the pull request",
-        )
-        return verify_winget_pr(prs[0], branch, head_sha, master_sha)
-    require(
-        gh_api("GET", f"/repos/{upstream}/git/ref/heads/master")
-        .get("object", {})
-        .get("sha")
-        == master_sha,
-        "WinGet master advanced before pull request creation",
-    )
-    latest_ref = gh_api("GET", ref_path)
-    latest_sha = verify_winget_branch(fork, latest_ref, branch, files, master_sha)
-    require(latest_sha == head_sha, "WinGet branch moved before pull request creation")
-    created_pr = gh_api(
-        "POST",
-        f"/repos/{upstream}/pulls",
-        {
-            "title": f"datamitsu.datamitsu: {args.version}",
-            "head": f"datamitsu:{branch}",
-            "base": "master",
-            "body": f"Update datamitsu to {args.version}.",
-        },
-        expected=(201,),
-    )
-    return verify_winget_pr(created_pr, branch, head_sha, master_sha)
+        require_winget_targets_unchanged(master_sha, latest_master, files)
+        raced_ref = gh_api("GET", ref_path, missing_ok=True)
+        if raced_ref is None:
+            gh_api(
+                "POST",
+                f"/repos/{fork}/git/refs",
+                {"ref": f"refs/heads/{branch}", "sha": commit["sha"]},
+                expected=(201,),
+            )
+        else:
+            branch_created = False
+    return create_winget_pr(fork, upstream, branch, files, args.version, branch_created)
 
 
 def run(args):

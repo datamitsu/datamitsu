@@ -47,6 +47,8 @@ For an existing setup-action tag without a GitHub Release, the action publisher 
 
 Stable and RC releases use PyPI trusted publishing. The publisher uploads only missing wheels and confirms all six SHA-256 digests against the prepared files before promotion. Manual prereleases and unstable builds do not publish to PyPI.
 
+WinGet's `upstream` receipt means the exact versioned manifests were read from upstream `master`. A PR URL means only that the expected open PR was read back with the verified fork branch, head SHA, upstream base and manifest-only change; it does not mean the version is available in the catalog. The publisher accepts an upstream fast-forward only when it descends from the branch base and leaves the target manifest paths unchanged. If PR creation is ambiguous, it searches for that exact branch and never sends a second create request. If no matching PR can be verified, inspect the branch and PR state read-only; do not retry creation blindly.
+
 ## Recover a partial npm publication
 
 Do not rerun a failed `unstable` release. Start a **new dispatch** on `main`. For each npm package, admission accepts the exact legacy cutover version or requires an older run of the same workflow. If tags differ, it checks the version and SHA-512 of each non-cutover package against that run's original build bundle. It does not publish missing archives from the old version or move their tags. Missing, expired or conflicting evidence blocks publication. `preview` still requires consistent tags.
