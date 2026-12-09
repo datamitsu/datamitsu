@@ -55,7 +55,7 @@ class ReleaseManifestTests(unittest.TestCase):
                 PUBLISHER.publish_winget(args, assets, "2026-01-01"), "upstream"
             )
 
-        self.assertEqual(len(reads), len(contents))
+        self.assertEqual(len(reads), 2 * len(contents))
         self.assertTrue(all(ref == master_sha for _, ref, _ in reads))
 
     def test_scoop_uses_exact_versioned_release_urls(self):
@@ -200,7 +200,7 @@ class ReleaseManifestTests(unittest.TestCase):
             ],
         }
 
-        def verify(extra=False, truncated=False):
+        def verify(extra=False, truncated=False, touched=False, diverged=False):
             calls = []
 
             def api(method, path, *args, **kwargs):
@@ -211,8 +211,10 @@ class ReleaseManifestTests(unittest.TestCase):
                     )
                     return {
                         "base_commit": {"sha": "a" * 40},
-                        "merge_base_commit": {"sha": "a" * 40},
-                        "status": "ahead",
+                        "merge_base_commit": {
+                            "sha": "x" * 40 if diverged else "a" * 40
+                        },
+                        "status": "diverged" if diverged else "ahead",
                     }
                 if path.endswith("/git/commits/" + "b" * 40):
                     return {
@@ -236,9 +238,23 @@ class ReleaseManifestTests(unittest.TestCase):
                     return {"truncated": truncated, "tree": result}
                 raise AssertionError(path)
 
-            with patch.object(PUBLISHER, "gh_api", side_effect=api):
+            def read_current(repository, ref, path):
+                self.assertEqual(repository, "microsoft/winget-pkgs")
+                self.assertEqual(path, "manifests/d/example.yaml")
+                if touched and ref == "c" * 40:
+                    return b"upstream changed manifest", "changed-blob"
+                return None, None
+
+            with (
+                patch.object(PUBLISHER, "gh_api", side_effect=api),
+                patch.object(PUBLISHER, "read_current", side_effect=read_current),
+            ):
                 head = PUBLISHER.verify_winget_branch(
-                    "datamitsu/winget-pkgs", ref, "datamitsu-v1.2.3", files, "c" * 40
+                    "datamitsu/winget-pkgs",
+                    ref,
+                    "datamitsu-v1.2.3",
+                    files,
+                    "c" * 40,
                 )
             return head, calls
 
@@ -249,6 +265,11 @@ class ReleaseManifestTests(unittest.TestCase):
             verify(extra=True)
         with self.assertRaisesRegex(ValueError, "truncated WinGet tree"):
             verify(truncated=True)
+        with self.assertRaisesRegex(ValueError, "changed a target manifest path"):
+            verify(touched=True)
+
+        with self.assertRaisesRegex(ValueError, "parent is not an ancestor"):
+            verify(diverged=True)
 
     def test_winget_rejects_multiple_commit_branch(self):
         ref = {"ref": "refs/heads/datamitsu-v1.2.3", "object": {"sha": "b" * 40}}
@@ -293,6 +314,297 @@ class ReleaseManifestTests(unittest.TestCase):
         pr["head"]["sha"] = "d" * 40
         with self.assertRaisesRegex(ValueError, "does not match"):
             PUBLISHER.verify_winget_pr(pr, "datamitsu-v1.2.3", "b" * 40, "c" * 40)
+
+    def test_winget_pr_accepts_only_unrelated_master_fast_forward(self):
+        pr = {
+            "state": "open",
+            "number": 123,
+            "base": {
+                "ref": "master",
+                "sha": "d" * 40,
+                "repo": {"full_name": "microsoft/winget-pkgs"},
+            },
+            "head": {
+                "ref": "datamitsu-v1.2.3",
+                "repo": {"full_name": "datamitsu/winget-pkgs"},
+                "sha": "b" * 40,
+            },
+        }
+        files = {"manifests/d/example.yaml": b"expected bytes"}
+
+        def verify(touched=False):
+            calls = []
+
+            def api(method, path, *args, **kwargs):
+                calls.append(path)
+                if path.endswith("/compare/" + "a" * 40 + "..." + "d" * 40):
+                    return {
+                        "base_commit": {"sha": "a" * 40},
+                        "merge_base_commit": {"sha": "a" * 40},
+                        "status": "ahead",
+                    }
+                if path.endswith("/compare/" + "d" * 40 + "..." + "e" * 40):
+                    return {
+                        "base_commit": {"sha": "d" * 40},
+                        "merge_base_commit": {"sha": "d" * 40},
+                        "status": "ahead",
+                    }
+                raise AssertionError(f"unexpected API call: {method} {path}")
+
+            def read_current(repository, ref, path):
+                self.assertEqual(repository, "microsoft/winget-pkgs")
+                self.assertEqual(path, "manifests/d/example.yaml")
+                if touched and ref == "d" * 40:
+                    return b"upstream changed target", "changed-blob"
+                return None, None
+
+            with (
+                patch.object(PUBLISHER, "gh_api", side_effect=api),
+                patch.object(PUBLISHER, "read_current", side_effect=read_current),
+            ):
+                receipt = PUBLISHER.verify_winget_pr(
+                    pr,
+                    "datamitsu-v1.2.3",
+                    "b" * 40,
+                    "e" * 40,
+                    parent_sha="a" * 40,
+                    expected_files=files,
+                )
+            return receipt, calls
+
+        receipt, calls = verify()
+        self.assertEqual(receipt, "https://github.com/microsoft/winget-pkgs/pull/123")
+        self.assertEqual(len(calls), 2)
+        with self.assertRaisesRegex(ValueError, "changed a target manifest path"):
+            verify(touched=True)
+
+    def test_winget_pr_rejects_closed_or_mismatched_identity(self):
+        def valid_pr():
+            return {
+                "state": "open",
+                "number": 123,
+                "base": {
+                    "ref": "master",
+                    "sha": "c" * 40,
+                    "repo": {"full_name": "microsoft/winget-pkgs"},
+                },
+                "head": {
+                    "ref": "datamitsu-v1.2.3",
+                    "repo": {"full_name": "datamitsu/winget-pkgs"},
+                    "sha": "b" * 40,
+                },
+            }
+
+        cases = (
+            ("closed", lambda pr: pr.update(state="closed")),
+            ("wrong base ref", lambda pr: pr["base"].update(ref="main")),
+            (
+                "wrong base repository",
+                lambda pr: pr["base"]["repo"].update(full_name="other/winget-pkgs"),
+            ),
+            ("wrong head ref", lambda pr: pr["head"].update(ref="other-branch")),
+            (
+                "wrong head repository",
+                lambda pr: pr["head"]["repo"].update(full_name="other/winget-pkgs"),
+            ),
+            ("wrong head SHA", lambda pr: pr["head"].update(sha="d" * 40)),
+            ("wrong base SHA", lambda pr: pr["base"].update(sha="d" * 40)),
+        )
+        for name, mutate in cases:
+            with self.subTest(name=name):
+                pr = valid_pr()
+                mutate(pr)
+                with self.assertRaisesRegex(
+                    ValueError, "does not match|not the verified upstream master"
+                ):
+                    PUBLISHER.verify_winget_pr(
+                        pr, "datamitsu-v1.2.3", "b" * 40, "c" * 40
+                    )
+
+    def test_create_winget_pr_allows_unrelated_master_advance_before_post(self):
+        snapshots = iter(
+            [
+                ("a" * 40, "b" * 40, "c" * 40),
+                ("d" * 40, "b" * 40, "c" * 40),
+            ]
+        )
+        url = "https://github.com/microsoft/winget-pkgs/pull/123"
+        with (
+            patch.object(
+                PUBLISHER, "verified_winget_branch_snapshot", side_effect=snapshots
+            ),
+            patch.object(PUBLISHER, "list_winget_prs", side_effect=[[], []]),
+            patch.object(PUBLISHER, "submit_winget_pr", return_value=url) as submit,
+        ):
+            result = PUBLISHER.create_winget_pr(
+                "datamitsu/winget-pkgs",
+                "microsoft/winget-pkgs",
+                "datamitsu-v1.2.3",
+                {"file": b"bytes"},
+                "1.2.3",
+                True,
+            )
+        self.assertEqual(result, url)
+        submit.assert_called_once()
+
+    def test_existing_branch_without_pr_never_retries_creation(self):
+        with (
+            patch.object(
+                PUBLISHER,
+                "verified_winget_branch_snapshot",
+                return_value=("a" * 40, "b" * 40, "c" * 40),
+            ),
+            patch.object(PUBLISHER, "list_winget_prs", return_value=[]),
+            patch.object(PUBLISHER, "submit_winget_pr") as submit,
+            self.assertRaisesRegex(ValueError, "refusing a duplicate create"),
+        ):
+            PUBLISHER.create_winget_pr(
+                "datamitsu/winget-pkgs",
+                "microsoft/winget-pkgs",
+                "datamitsu-v1.2.3",
+                {"file": b"bytes"},
+                "1.2.3",
+                False,
+            )
+        submit.assert_not_called()
+
+    def test_ambiguous_pr_create_reads_back_while_master_keeps_advancing(self):
+        branch = "datamitsu-v1.2.3"
+        files = {"manifests/d/example.yaml": b"expected bytes"}
+        blob_sha = hashlib.sha1(
+            b"blob "
+            + str(len(files["manifests/d/example.yaml"])).encode()
+            + b"\0"
+            + files["manifests/d/example.yaml"]
+        ).hexdigest()
+        pr_base_sha = "f" * 40
+
+        def current_pr():
+            return {
+                "state": "open",
+                "number": 123,
+                "base": {
+                    "ref": "master",
+                    "sha": pr_base_sha,
+                    "repo": {"full_name": "microsoft/winget-pkgs"},
+                },
+                "head": {
+                    "ref": branch,
+                    "repo": {"full_name": "datamitsu/winget-pkgs"},
+                    "sha": "b" * 40,
+                },
+            }
+
+        trees = {
+            "base-tree": [],
+            "head-tree": [
+                {
+                    "path": "manifests",
+                    "type": "tree",
+                    "mode": "040000",
+                    "sha": "head-manifests",
+                }
+            ],
+            "head-manifests": [
+                {"path": "d", "type": "tree", "mode": "040000", "sha": "head-d"}
+            ],
+            "head-d": [
+                {
+                    "path": "example.yaml",
+                    "type": "blob",
+                    "mode": "100644",
+                    "sha": blob_sha,
+                }
+            ],
+        }
+        master_sequence = "cdef01"
+        master_read_count = 0
+        reads_after_post = 0
+        master_observations = []
+        posts = []
+        pr_visible = False
+
+        def api(method, path, payload=None, expected=(200,), missing_ok=False):
+            nonlocal pr_visible, master_read_count, reads_after_post, pr_base_sha
+            if method == "POST" and path == "/repos/microsoft/winget-pkgs/pulls":
+                posts.append(path)
+                pr_base_sha = master_observations[-1]
+                pr_visible = True
+                raise TimeoutError("mocked lost PR creation response")
+            if path == "/repos/microsoft/winget-pkgs/git/ref/heads/master":
+                letter = master_sequence[master_read_count]
+                master_read_count += 1
+                sha = letter * 40
+                master_observations.append(sha)
+                if pr_visible:
+                    reads_after_post += 1
+                return {"object": {"sha": sha}}
+            if path == f"/repos/datamitsu/winget-pkgs/git/ref/heads/{branch}":
+                return {"ref": f"refs/heads/{branch}", "object": {"sha": "b" * 40}}
+            if path == "/repos/microsoft/winget-pkgs/pulls/123":
+                return current_pr()
+            if "/compare/" in path:
+                base, head = path.split("/compare/", 1)[1].split("...")
+                rank = {letter * 40: index for index, letter in enumerate("acdef01")}
+                self.assertLessEqual(rank[base], rank[head])
+                return {
+                    "base_commit": {"sha": base},
+                    "merge_base_commit": {"sha": base},
+                    "status": "ahead" if base != head else "identical",
+                }
+            if path.endswith("/git/commits/" + "b" * 40):
+                return {"tree": {"sha": "head-tree"}, "parents": [{"sha": "a" * 40}]}
+            if path.endswith("/git/commits/" + "a" * 40):
+                return {"tree": {"sha": "base-tree"}}
+            if "/git/trees/" in path:
+                return {"truncated": False, "tree": trees[path.rsplit("/", 1)[1]]}
+            if "/pulls?head=" in path:
+                return [current_pr()] if pr_visible else []
+            raise AssertionError(f"unexpected API call: {method} {path}")
+
+        with (
+            patch.object(PUBLISHER, "gh_api", side_effect=api),
+            patch.object(PUBLISHER, "read_current", return_value=(None, None)),
+        ):
+            result = PUBLISHER.create_winget_pr(
+                "datamitsu/winget-pkgs",
+                "microsoft/winget-pkgs",
+                branch,
+                files,
+                "1.2.3",
+                True,
+            )
+        self.assertEqual(result, "https://github.com/microsoft/winget-pkgs/pull/123")
+        self.assertEqual(len(posts), 1)
+        self.assertEqual(master_read_count, len(master_observations))
+        self.assertGreaterEqual(reads_after_post, 2)
+        self.assertEqual(len(set(master_observations)), master_read_count)
+
+    def test_ambiguous_pr_create_without_exact_receipt_does_not_retry(self):
+        posts = []
+
+        def api(method, path, payload=None, expected=(200,), missing_ok=False):
+            if method == "POST" and path == "/repos/microsoft/winget-pkgs/pulls":
+                posts.append(path)
+                raise TimeoutError("mocked lost PR creation response")
+            if "/pulls?head=" in path:
+                return []
+            raise AssertionError(f"unexpected API call: {method} {path}")
+
+        with (
+            patch.object(PUBLISHER, "gh_api", side_effect=api),
+            self.assertRaisesRegex(ValueError, "refusing to create again"),
+        ):
+            PUBLISHER.submit_winget_pr(
+                "datamitsu/winget-pkgs",
+                "microsoft/winget-pkgs",
+                "datamitsu-v1.2.3",
+                "b" * 40,
+                "a" * 40,
+                {"file": b"bytes"},
+                "1.2.3",
+            )
+        self.assertEqual(posts, ["/repos/microsoft/winget-pkgs/pulls"])
 
 
 if __name__ == "__main__":
