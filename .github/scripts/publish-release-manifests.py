@@ -605,12 +605,13 @@ def reconcile_winget_pr(
         )
         pr_number = prs[0].get("number")
     require(type(pr_number) is int and pr_number > 0, "WinGet PR has no valid number")
-    prs = list_winget_prs(upstream, branch)
-    require(
-        len(prs) == 1 and prs[0].get("number") == pr_number,
-        "WinGet PR list does not identify the expected pull request",
-    )
     pr = gh_api("GET", f"/repos/{upstream}/pulls/{pr_number}")
+    require(
+        isinstance(pr, dict)
+        and type(pr.get("number")) is int
+        and pr.get("number") == pr_number,
+        "WinGet PR ID lookup differed from the requested ID",
+    )
     master_after = read_winget_master_sha(upstream)
     require_ancestor(
         upstream,
