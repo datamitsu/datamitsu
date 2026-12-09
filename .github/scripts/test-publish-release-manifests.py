@@ -2,11 +2,14 @@ import hashlib
 import importlib.util
 import io
 import json
+import sys
 import tempfile
 import unittest
 import urllib.error
+from contextlib import redirect_stdout
 from email.message import Message
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 SCRIPT = Path(__file__).with_name("publish-release-manifests.py")
@@ -18,6 +21,10 @@ SPEC.loader.exec_module(PUBLISHER)
 
 
 class ReleaseManifestTests(unittest.TestCase):
+    OLD_WINGET_MANIFEST = (
+        "manifests/d/datamitsu/datamitsu/0.7.2/datamitsu.datamitsu.yaml"
+    )
+
     def setUp(self):
         token = patch.dict(PUBLISHER.os.environ, {"GH_TOKEN": "offline-fixture"})
         token.start()
@@ -67,6 +74,287 @@ class ReleaseManifestTests(unittest.TestCase):
 
         return api, calls, list_calls
 
+    @staticmethod
+    def git_blob_sha(content):
+        return hashlib.sha1(
+            b"blob " + str(len(content)).encode() + b"\0" + content
+        ).hexdigest()
+
+    @classmethod
+    def git_tree(cls, files):
+        root = {}
+        for path, content in files.items():
+            parts = path.split("/")
+            node = root
+            for part in parts[:-1]:
+                child = node.setdefault(part, {})
+                if not isinstance(child, dict):
+                    raise TypeError(f"tree path collision at {path}")
+                node = child
+            if parts[-1] in node:
+                raise AssertionError(f"duplicate tree path: {path}")
+            node[parts[-1]] = content
+
+        trees = {}
+
+        def encode(node):
+            entries = []
+            for name, child in sorted(node.items()):
+                if isinstance(child, dict):
+                    entries.append(
+                        {
+                            "path": name,
+                            "mode": "040000",
+                            "type": "tree",
+                            "sha": encode(child),
+                        }
+                    )
+                else:
+                    entries.append(
+                        {
+                            "path": name,
+                            "mode": "100644",
+                            "type": "blob",
+                            "sha": cls.git_blob_sha(child),
+                        }
+                    )
+            tree_sha = hashlib.sha1(
+                json.dumps(entries, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+            trees[tree_sha] = entries
+            return tree_sha
+
+        return encode(root), trees
+
+    @staticmethod
+    def staged_dist(directory, version):
+        dist = Path(directory) / "dist"
+        dist.mkdir()
+        checksums = []
+        for suffix in PUBLISHER.ARCHES:
+            extension = ".zip" if suffix.startswith("windows") else ".tar.gz"
+            filename = f"datamitsu_{version}_{suffix}{extension}"
+            content = f"fixture {suffix}".encode()
+            (dist / filename).write_bytes(content)
+            checksums.append(f"{hashlib.sha256(content).hexdigest()}  {filename}")
+        (dist / "checksums.txt").write_text("\n".join(checksums) + "\n")
+        return dist
+
+    def winget_main_api(
+        self,
+        version,
+        files,
+        fork_files,
+        upstream_files,
+        prepared_files,
+        fork_master_reads=None,
+        fork_is_ancestor=True,
+        upstream_master_reads=None,
+        upstream_files_by_sha=None,
+        existing_branch_sha=None,
+        existing_parent_sha=None,
+        existing_parent_files=None,
+        existing_pr=None,
+    ):
+        fork_sha = "a" * 40
+        upstream_sha = "b" * 40
+        commit_sha = "c" * 40
+        branch = f"datamitsu-v{version}"
+        branch_ref = f"refs/heads/{branch}"
+        branch_parent_sha = existing_parent_sha or fork_sha
+        branch_parent_files = (
+            existing_parent_files if existing_parent_files is not None else fork_files
+        )
+        fork_tree, fork_trees = self.git_tree(fork_files)
+        parent_tree, parent_trees = self.git_tree(branch_parent_files)
+        upstream_snapshots = {upstream_sha: upstream_files}
+        upstream_snapshots.update(upstream_files_by_sha or {})
+        upstream_master_values = upstream_master_reads or [upstream_sha]
+        upstream_tree_shas = {}
+        upstream_trees = {}
+        for sha, snapshot in upstream_snapshots.items():
+            tree_sha, tree_entries = self.git_tree(snapshot)
+            upstream_tree_shas[sha] = tree_sha
+            upstream_trees.update(tree_entries)
+        prepared_tree, prepared_trees = self.git_tree(prepared_files)
+        trees = {**fork_trees, **parent_trees, **upstream_trees, **prepared_trees}
+        state: dict[str, Any] = {
+            "branch_sha": existing_branch_sha,
+            "fork_master_reads": 0,
+            "fork_master_values": fork_master_reads or [fork_sha],
+            "upstream_master_reads": 0,
+            "upstream_master_values": upstream_master_values,
+            "writes": [],
+            "calls": [],
+            "pull_requests": [existing_pr] if existing_pr is not None else [],
+        }
+        commits = {
+            fork_sha: {
+                "sha": fork_sha,
+                "tree": {"sha": fork_tree},
+                "parents": [{"sha": branch_parent_sha}]
+                if branch_parent_sha != fork_sha
+                else [],
+            },
+            branch_parent_sha: {
+                "sha": branch_parent_sha,
+                "tree": {"sha": parent_tree},
+                "parents": [],
+            },
+            commit_sha: {
+                "sha": commit_sha,
+                "tree": {"sha": prepared_tree},
+                "parents": [{"sha": branch_parent_sha}],
+            },
+        }
+        upstream_parents = [fork_sha, *upstream_master_values[:-1]]
+        for sha, parent_sha in zip(upstream_master_values, upstream_parents):
+            commits[sha] = {
+                "sha": sha,
+                "tree": {"sha": upstream_tree_shas[sha]},
+                "parents": [{"sha": parent_sha}],
+            }
+        release = {
+            "draft": False,
+            "prerelease": False,
+            "tag_name": f"v{version}",
+            "published_at": "2026-01-02T03:04:05Z",
+        }
+
+        def api(
+            method: str,
+            path: str,
+            payload: Any = None,
+            expected: tuple[int, ...] = (200,),
+            missing_ok: bool = False,
+        ) -> Any:
+            state["calls"].append((method, path, payload))
+            if method == "POST":
+                state["writes"].append((path, payload))
+            if path == f"/repos/datamitsu/datamitsu/releases/tags/v{version}":
+                return release
+            if path == "/repos/microsoft/winget-pkgs/git/ref/heads/master":
+                index = state["upstream_master_reads"]
+                state["upstream_master_reads"] += 1
+                values = state["upstream_master_values"]
+                return {"object": {"sha": values[min(index, len(values) - 1)]}}
+            if path == "/repos/datamitsu/winget-pkgs/git/ref/heads/master":
+                index = state["fork_master_reads"]
+                state["fork_master_reads"] += 1
+                values = state["fork_master_values"]
+                return {"object": {"sha": values[min(index, len(values) - 1)]}}
+            if path == f"/repos/datamitsu/winget-pkgs/git/ref/heads/{branch}":
+                if state["branch_sha"] is None:
+                    if missing_ok:
+                        return None
+                    raise AssertionError("release branch ref is missing")
+                return {"ref": branch_ref, "object": {"sha": state["branch_sha"]}}
+            if "/compare/" in path:
+                base, head = path.split("/compare/", 1)[1].split("...")
+                lineage = []
+                for sha in (branch_parent_sha, fork_sha, *upstream_master_values):
+                    if sha not in lineage:
+                        lineage.append(sha)
+                rank = {sha: index for index, sha in enumerate(lineage)}
+                valid = (
+                    base in rank
+                    and head in rank
+                    and rank[base] < rank[head]
+                    and not (base == fork_sha and not fork_is_ancestor)
+                )
+                return {
+                    "base_commit": {"sha": base},
+                    "merge_base_commit": {"sha": base if valid else "d" * 40},
+                    "status": "ahead" if valid else "diverged",
+                }
+            if "/git/commits/" in path:
+                commit = commits.get(path.rsplit("/", 1)[1])
+                if commit is None:
+                    raise AssertionError(f"unexpected commit lookup: {path}")
+                return commit
+            if "/git/trees/" in path:
+                tree = trees.get(path.rsplit("/", 1)[1])
+                if tree is None:
+                    raise AssertionError(f"unexpected tree lookup: {path}")
+                return {"truncated": False, "tree": tree}
+            if method == "POST" and path == "/repos/datamitsu/winget-pkgs/git/blobs":
+                content = PUBLISHER.base64.b64decode(payload["content"])
+                self.assertIn(content, files.values())
+                return {"sha": self.git_blob_sha(content)}
+            if method == "POST" and path == "/repos/datamitsu/winget-pkgs/git/trees":
+                self.assertEqual(payload["base_tree"], fork_tree)
+                self.assertEqual(
+                    {entry["path"] for entry in payload["tree"]}, set(files)
+                )
+                for entry in payload["tree"]:
+                    self.assertEqual(entry["type"], "blob")
+                    self.assertEqual(entry["mode"], "100644")
+                    self.assertEqual(
+                        entry["sha"], self.git_blob_sha(files[entry["path"]])
+                    )
+                return {"sha": prepared_tree}
+            if method == "POST" and path == "/repos/datamitsu/winget-pkgs/git/commits":
+                self.assertEqual(payload["tree"], prepared_tree)
+                self.assertEqual(payload["parents"], [fork_sha])
+                return {"sha": commit_sha, "tree": {"sha": prepared_tree}}
+            if method == "POST" and path == "/repos/datamitsu/winget-pkgs/git/refs":
+                self.assertEqual(payload, {"ref": branch_ref, "sha": commit_sha})
+                state["branch_sha"] = commit_sha
+                return {"ref": branch_ref, "object": {"sha": commit_sha}}
+            if "/pulls?head=" in path:
+                return list(state["pull_requests"])
+            if method == "POST" and path == "/repos/microsoft/winget-pkgs/pulls":
+                self.assertEqual(payload["head"], f"datamitsu:{branch}")
+                self.assertEqual(payload["base"], "master")
+                pr = {
+                    "state": "open",
+                    "number": 123,
+                    "base": {
+                        "ref": "master",
+                        "sha": upstream_master_values[-1],
+                        "repo": {"full_name": "microsoft/winget-pkgs"},
+                    },
+                    "head": {
+                        "ref": branch,
+                        "sha": commit_sha,
+                        "repo": {"full_name": "datamitsu/winget-pkgs"},
+                    },
+                }
+                state["pull_requests"].append(pr)
+                return {"number": 123}
+            if path == "/repos/microsoft/winget-pkgs/pulls/123":
+                return state["pull_requests"][-1]
+            raise AssertionError(f"unexpected API call: {method} {path}")
+
+        return api, state, fork_sha, upstream_sha, commit_sha
+
+    def run_winget_main(self, version, dist, output, api):
+        stdout = io.StringIO()
+        with (
+            patch.object(PUBLISHER, "gh_api", side_effect=api),
+            patch.object(PUBLISHER, "read_current", return_value=(None, None)),
+            patch.object(
+                sys,
+                "argv",
+                [
+                    "publish-release-manifests.py",
+                    "winget",
+                    str(dist),
+                    version,
+                    "e" * 40,
+                ],
+            ),
+            patch.dict(PUBLISHER.os.environ, {"GITHUB_OUTPUT": str(output)}),
+            patch.object(
+                PUBLISHER.urllib.request,
+                "urlopen",
+                side_effect=AssertionError("unexpected network request"),
+            ),
+            redirect_stdout(stdout),
+        ):
+            PUBLISHER.main()
+        return stdout.getvalue()
+
     def test_winget_checks_existing_manifests_at_captured_master_sha(self):
         version = "1.2.3"
         args = type("Args", (), {"version": version, "source": "owner/repo"})()
@@ -78,29 +366,356 @@ class ReleaseManifestTests(unittest.TestCase):
         master_sha = "a" * 40
         reads = []
 
-        def api(method: str, path: str, *args, **kwargs) -> dict:
-            if path == "/repos/microsoft/winget-pkgs/git/ref/heads/master":
-                return {"object": {"sha": master_sha}}
-            if path == "/repos/datamitsu/winget-pkgs/git/ref/heads/master":
-                return {"object": {"sha": "b" * 40}}
-            raise AssertionError(f"unexpected API call: {method} {path}")
+        def read_master(repository):
+            self.assertEqual(repository, "microsoft/winget-pkgs")
+            return master_sha
 
-        def read_current(repository, ref, path):
-            reads.append((repository, ref, path))
+        def verify_directory(repository, ref, observed_version, expected_files):
+            reads.append((repository, ref, observed_version))
             self.assertEqual(repository, "microsoft/winget-pkgs")
             self.assertEqual(ref, master_sha)
-            return contents[path], "blob-sha"
+            self.assertEqual(observed_version, version)
+            self.assertEqual(expected_files, contents)
+            return True
 
         with (
-            patch.object(PUBLISHER, "gh_api", side_effect=api),
-            patch.object(PUBLISHER, "read_current", side_effect=read_current),
+            patch.object(PUBLISHER, "read_winget_master_sha", side_effect=read_master),
+            patch.object(
+                PUBLISHER,
+                "verify_winget_version_directory",
+                side_effect=verify_directory,
+            ),
         ):
             self.assertEqual(
                 PUBLISHER.publish_winget(args, assets, "2026-01-01"), "upstream"
             )
 
-        self.assertEqual(len(reads), 2 * len(contents))
-        self.assertTrue(all(ref == master_sha for _, ref, _ in reads))
+        self.assertEqual(
+            reads,
+            [
+                ("microsoft/winget-pkgs", master_sha, version),
+                ("microsoft/winget-pkgs", master_sha, version),
+            ],
+        )
+
+    def test_main_winget_builds_fork_based_branch_and_reads_pr_id(self):
+        version = "1.2.3"
+        with tempfile.TemporaryDirectory() as directory:
+            dist = self.staged_dist(directory, version)
+            assets = PUBLISHER.validate_dist(dist, version, "e" * 40)
+            files = PUBLISHER.winget_files(
+                version, "datamitsu/datamitsu", assets, "2026-01-02"
+            )
+            old_files = {self.OLD_WINGET_MANIFEST: b"older version"}
+            workflow = ".github/workflows/domain-validation-assist.lock.yml"
+            fork_files = dict(old_files)
+            upstream_files = {**old_files, workflow: b"upstream-only workflow"}
+            prepared_files = {**old_files, **files}
+            api, state, fork_sha, upstream_sha, commit_sha = self.winget_main_api(
+                version, files, fork_files, upstream_files, prepared_files
+            )
+            output = Path(directory) / "github-output"
+
+            stdout = self.run_winget_main(version, dist, output, api)
+
+            receipt = "https://github.com/microsoft/winget-pkgs/pull/123"
+            self.assertEqual(stdout, f"WinGet manifest: {receipt}\n")
+            self.assertEqual(output.read_text(), f"winget_receipt={receipt}\n")
+            self.assertEqual(state["branch_sha"], commit_sha)
+            self.assertEqual(
+                set(prepared_files) - set(fork_files),
+                set(files),
+            )
+            self.assertIn(workflow, upstream_files)
+            self.assertNotIn(workflow, fork_files)
+            self.assertNotIn(workflow, prepared_files)
+            tree_payload = next(
+                payload
+                for path, payload in state["writes"]
+                if path == "/repos/datamitsu/winget-pkgs/git/trees"
+            )
+            self.assertEqual(tree_payload["base_tree"], self.git_tree(fork_files)[0])
+            self.assertEqual(
+                {entry["path"] for entry in tree_payload["tree"]}, set(files)
+            )
+            commit_payload = next(
+                payload
+                for path, payload in state["writes"]
+                if path == "/repos/datamitsu/winget-pkgs/git/commits"
+            )
+            self.assertEqual(commit_payload["parents"], [fork_sha])
+            ref_writes = [
+                payload
+                for path, payload in state["writes"]
+                if path == "/repos/datamitsu/winget-pkgs/git/refs"
+            ]
+            self.assertEqual(
+                ref_writes,
+                [{"ref": "refs/heads/datamitsu-v1.2.3", "sha": commit_sha}],
+            )
+            self.assertEqual(len(state["pull_requests"]), 1)
+            self.assertEqual(state["pull_requests"][0]["head"]["sha"], commit_sha)
+            self.assertEqual(state["pull_requests"][0]["base"]["sha"], upstream_sha)
+            self.assertIn(
+                (
+                    "GET",
+                    f"/repos/microsoft/winget-pkgs/compare/{fork_sha}...{upstream_sha}",
+                    None,
+                ),
+                state["calls"],
+            )
+
+    def test_existing_winget_pr_survives_a_fork_master_sync(self):
+        version = "1.2.3"
+        with tempfile.TemporaryDirectory() as directory:
+            dist = self.staged_dist(directory, version)
+            assets = PUBLISHER.validate_dist(dist, version, "e" * 40)
+            files = PUBLISHER.winget_files(
+                version, "datamitsu/datamitsu", assets, "2026-01-02"
+            )
+            old_files = {self.OLD_WINGET_MANIFEST: b"older version"}
+            workflow = ".github/workflows/domain-validation-assist.lock.yml"
+            fork_files = {**old_files, workflow: b"synced workflow"}
+            upstream_files = dict(fork_files)
+            prepared_files = {**old_files, **files}
+            fork_parent_sha = "9" * 40
+            existing_head = "c" * 40
+            upstream_sha = "b" * 40
+            branch = f"datamitsu-v{version}"
+            existing_pr = {
+                "state": "open",
+                "number": 123,
+                "base": {
+                    "ref": "master",
+                    "sha": upstream_sha,
+                    "repo": {"full_name": "microsoft/winget-pkgs"},
+                },
+                "head": {
+                    "ref": branch,
+                    "sha": existing_head,
+                    "repo": {"full_name": "datamitsu/winget-pkgs"},
+                },
+            }
+            api, state, fork_sha, _, commit_sha = self.winget_main_api(
+                version,
+                files,
+                fork_files,
+                upstream_files,
+                prepared_files,
+                existing_branch_sha=existing_head,
+                existing_parent_sha=fork_parent_sha,
+                existing_parent_files=old_files,
+                existing_pr=existing_pr,
+            )
+
+            output = Path(directory) / "github-output"
+            stdout = self.run_winget_main(version, dist, output, api)
+
+            receipt = "https://github.com/microsoft/winget-pkgs/pull/123"
+            self.assertEqual(stdout, f"WinGet manifest: {receipt}\n")
+            self.assertEqual(output.read_text(), f"winget_receipt={receipt}\n")
+            self.assertNotEqual(fork_sha, fork_parent_sha)
+            self.assertEqual(commit_sha, existing_head)
+            self.assertEqual(state["fork_master_reads"], 1)
+            self.assertEqual(state["writes"], [])
+            self.assertIn(
+                (
+                    "GET",
+                    f"/repos/microsoft/winget-pkgs/compare/{fork_parent_sha}...{upstream_sha}",
+                    None,
+                ),
+                state["calls"],
+            )
+
+    def test_main_winget_confirms_exact_upstream_version_before_ref(self):
+        version = "1.2.3"
+        with tempfile.TemporaryDirectory() as directory:
+            dist = self.staged_dist(directory, version)
+            assets = PUBLISHER.validate_dist(dist, version, "e" * 40)
+            files = PUBLISHER.winget_files(
+                version, "datamitsu/datamitsu", assets, "2026-01-02"
+            )
+            old_files = {self.OLD_WINGET_MANIFEST: b"older version"}
+            workflow = ".github/workflows/domain-validation-assist.lock.yml"
+            fork_files = dict(old_files)
+            upstream_files = {**old_files, workflow: b"upstream-only workflow"}
+            latest_master = "d" * 40
+            exact_upstream_files = {**upstream_files, **files}
+            upstream_sha = "b" * 40
+            api, state, _, _, _ = self.winget_main_api(
+                version,
+                files,
+                fork_files,
+                upstream_files,
+                {**old_files, **files},
+                upstream_master_reads=[upstream_sha, latest_master],
+                upstream_files_by_sha={latest_master: exact_upstream_files},
+            )
+
+            output = Path(directory) / "github-output"
+            stdout = self.run_winget_main(version, dist, output, api)
+
+            self.assertEqual(stdout, "WinGet manifest: upstream\n")
+            self.assertEqual(output.read_text(), "winget_receipt=upstream\n")
+            self.assertFalse(
+                any(
+                    path == "/repos/datamitsu/winget-pkgs/git/refs"
+                    for path, _ in state["writes"]
+                )
+            )
+            self.assertFalse(
+                any(
+                    path == "/repos/microsoft/winget-pkgs/pulls"
+                    for path, _ in state["writes"]
+                )
+            )
+            self.assertEqual(state["upstream_master_reads"], 3)
+
+    def test_main_winget_rejects_divergence_and_occupied_version_directories(self):
+        version = "1.2.3"
+        for scenario in (
+            "diverged fork",
+            "partial fork directory",
+            "extra upstream file",
+        ):
+            with (
+                self.subTest(scenario=scenario),
+                tempfile.TemporaryDirectory() as directory,
+            ):
+                dist = self.staged_dist(directory, version)
+                assets = PUBLISHER.validate_dist(dist, version, "e" * 40)
+                files = PUBLISHER.winget_files(
+                    version, "datamitsu/datamitsu", assets, "2026-01-02"
+                )
+                old_files = {self.OLD_WINGET_MANIFEST: b"older version"}
+                workflow = ".github/workflows/domain-validation-assist.lock.yml"
+                fork_files = dict(old_files)
+                upstream_files = {**old_files, workflow: b"upstream-only workflow"}
+                fork_is_ancestor = True
+                message = (
+                    "WinGet version directory has incomplete or extra manifest files"
+                )
+                if scenario == "diverged fork":
+                    fork_is_ancestor = False
+                    message = "fork master is not an ancestor of upstream master"
+                elif scenario == "partial fork directory":
+                    path, content = next(iter(files.items()))
+                    fork_files[path] = content
+                else:
+                    upstream_files[
+                        f"manifests/d/datamitsu/datamitsu/{version}/unexpected.yaml"
+                    ] = b"extra file"
+                prepared_files = {**old_files, **files}
+                api, state, _, _, _ = self.winget_main_api(
+                    version,
+                    files,
+                    fork_files,
+                    upstream_files,
+                    prepared_files,
+                    fork_is_ancestor=fork_is_ancestor,
+                )
+
+                with self.assertRaisesRegex(ValueError, message):
+                    self.run_winget_main(
+                        version, dist, Path(directory) / "github-output", api
+                    )
+                self.assertEqual(state["writes"], [])
+
+    def test_main_winget_rechecks_fork_master_before_creating_ref(self):
+        version = "1.2.3"
+        with tempfile.TemporaryDirectory() as directory:
+            dist = self.staged_dist(directory, version)
+            assets = PUBLISHER.validate_dist(dist, version, "e" * 40)
+            files = PUBLISHER.winget_files(
+                version, "datamitsu/datamitsu", assets, "2026-01-02"
+            )
+            old_files = {self.OLD_WINGET_MANIFEST: b"older version"}
+            workflow = ".github/workflows/domain-validation-assist.lock.yml"
+            api, state, _, _, _ = self.winget_main_api(
+                version,
+                files,
+                old_files,
+                {**old_files, workflow: b"upstream-only workflow"},
+                {**old_files, **files},
+                fork_master_reads=["a" * 40, "d" * 40],
+            )
+
+            with self.assertRaisesRegex(ValueError, "fork master changed before"):
+                self.run_winget_main(
+                    version, dist, Path(directory) / "github-output", api
+                )
+
+            self.assertFalse(
+                any(
+                    path == "/repos/datamitsu/winget-pkgs/git/refs"
+                    for path, _ in state["writes"]
+                )
+            )
+            self.assertFalse(
+                any(
+                    path == "/repos/microsoft/winget-pkgs/pulls"
+                    for path, _ in state["writes"]
+                )
+            )
+
+    def test_winget_version_directory_requires_exact_files(self):
+        version = "1.2.3"
+        files = {
+            f"manifests/d/datamitsu/datamitsu/{version}/one.yaml": b"one",
+            f"manifests/d/datamitsu/datamitsu/{version}/two.yaml": b"two",
+            f"manifests/d/datamitsu/datamitsu/{version}/three.yaml": b"three",
+        }
+        entries = {
+            Path(path).name: {
+                "type": "blob",
+                "mode": "100644",
+                "sha": self.git_blob_sha(content),
+            }
+            for path, content in files.items()
+        }
+        with patch.object(
+            PUBLISHER, "read_winget_version_directory", return_value=entries
+        ):
+            self.assertTrue(
+                PUBLISHER.verify_winget_version_directory(
+                    "microsoft/winget-pkgs", "a" * 40, version, files
+                )
+            )
+        incomplete = dict(list(entries.items())[:-1])
+        extra = {**entries, "extra.yaml": entries["one.yaml"]}
+        for invalid in (incomplete, extra):
+            with (
+                patch.object(
+                    PUBLISHER,
+                    "read_winget_version_directory",
+                    return_value=invalid,
+                ),
+                self.assertRaisesRegex(ValueError, "incomplete or extra"),
+            ):
+                PUBLISHER.verify_winget_version_directory(
+                    "microsoft/winget-pkgs", "a" * 40, version, files
+                )
+        wrong_bytes = dict(entries)
+        wrong_bytes["one.yaml"] = {**entries["one.yaml"], "sha": "f" * 40}
+        with (
+            patch.object(
+                PUBLISHER,
+                "read_winget_version_directory",
+                return_value=wrong_bytes,
+            ),
+            self.assertRaisesRegex(ValueError, "different bytes"),
+        ):
+            PUBLISHER.verify_winget_version_directory(
+                "microsoft/winget-pkgs", "a" * 40, version, files
+            )
+        with patch.object(
+            PUBLISHER, "read_winget_version_directory", return_value=None
+        ):
+            self.assertFalse(
+                PUBLISHER.verify_winget_version_directory(
+                    "microsoft/winget-pkgs", "a" * 40, version, files
+                )
+            )
 
     def test_scoop_uses_exact_versioned_release_urls(self):
         assets = {}
@@ -262,11 +877,12 @@ class ReleaseManifestTests(unittest.TestCase):
                     }
                 if path.endswith("/git/commits/" + "b" * 40):
                     return {
+                        "sha": "b" * 40,
                         "tree": {"sha": "head-tree"},
                         "parents": [{"sha": "a" * 40}],
                     }
                 if path.endswith("/git/commits/" + "a" * 40):
-                    return {"tree": {"sha": "base-tree"}}
+                    return {"sha": "a" * 40, "tree": {"sha": "base-tree"}}
                 if "/git/trees/" in path:
                     tree = path.rsplit("/", 1)[1]
                     result = json.loads(json.dumps(trees[tree]))
@@ -322,6 +938,7 @@ class ReleaseManifestTests(unittest.TestCase):
                 PUBLISHER,
                 "gh_api",
                 return_value={
+                    "sha": "b" * 40,
                     "tree": {"sha": "tree"},
                     "parents": [{"sha": "a" * 40}, {"sha": "c" * 40}],
                 },
@@ -643,9 +1260,13 @@ class ReleaseManifestTests(unittest.TestCase):
                     "status": "ahead" if base != head else "identical",
                 }
             if path.endswith("/git/commits/" + "b" * 40):
-                return {"tree": {"sha": "head-tree"}, "parents": [{"sha": "a" * 40}]}
+                return {
+                    "sha": "b" * 40,
+                    "tree": {"sha": "head-tree"},
+                    "parents": [{"sha": "a" * 40}],
+                }
             if path.endswith("/git/commits/" + "a" * 40):
-                return {"tree": {"sha": "base-tree"}}
+                return {"sha": "a" * 40, "tree": {"sha": "base-tree"}}
             if "/git/trees/" in path:
                 return {"truncated": False, "tree": trees[path.rsplit("/", 1)[1]]}
             if "/pulls?head=" in path:
