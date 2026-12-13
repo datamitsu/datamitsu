@@ -9,7 +9,7 @@ require (
 	github.com/dop251/goja v0.0.0-20261110204830-f493a2b600d6
 	github.com/evanw/esbuild v0.28.2
 	github.com/fatih/color v1.19.0
-	github.com/go-git/go-git/v6 v6.0.0-beta.1
+	github.com/go-git/go-git/v6 v6.0.0-beta.2
 	github.com/goccy/go-yaml v1.19.2
 	github.com/klauspost/compress v1.20.5
 	github.com/mattn/go-isatty v0.0.24
@@ -46,7 +46,7 @@ require (
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
-	github.com/pjbgf/sha1cd v0.7.0 // indirect
+	github.com/pjbgf/sha1cd v0.8.0 // indirect
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/xyproto/randomstring v1.2.0 // indirect
 	github.com/zeebo/assert v1.3.1 // indirect
