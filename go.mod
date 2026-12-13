@@ -21,7 +21,7 @@ require (
 	github.com/shamaton/msgpack/v2 v2.4.6
 	github.com/spf13/cobra v1.10.2
 	github.com/tetratelabs/wazero v1.12.0
-	github.com/ulikunitz/xz v0.5.17
+	github.com/ulikunitz/xz v0.5.18
 	github.com/vbauerster/cupwriter v0.0.5
 	github.com/vbauerster/mpb/v8 v8.16.3
 	github.com/zeebo/xxh3 v1.1.0
