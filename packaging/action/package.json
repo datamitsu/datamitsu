@@ -17,7 +17,7 @@
     "@actions/tool-cache": "4.0.0",
     "@shibanet0/datamitsu-config": "catalog:",
     "@types/node": "26.6.11",
-    "tsdown": "0.23.7",
+    "tsdown": "0.23.8",
     "tsx": "4.23.15"
   },
   "engines": {
