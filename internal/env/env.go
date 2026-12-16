@@ -74,6 +74,14 @@ func GetCacheBaseDir() string {
 	return getBasePath()
 }
 
+// BindCacheBase sets the cache base for this process and its children.
+func BindCacheBase(base string) error {
+	if err := os.Setenv(cacheDir.Name, base); err != nil {
+		return fmt.Errorf("bind cache base: %w", err)
+	}
+	return nil
+}
+
 // GetCachePath returns the cache directory ({base}/cache) for ephemeral data.
 func GetCachePath() string {
 	return filepath.Join(getBasePath(), "cache")
