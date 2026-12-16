@@ -45,6 +45,8 @@ export default defineConfig((config) => ({
     "darkk",
   ],
   words: [
+    "checksumdep",
+    "dirhash",
     "endlocal",
     "msys",
     "setlocal",
