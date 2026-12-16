@@ -216,6 +216,14 @@ func (d *Dispatcher) Dispatch() (int, bool) {
 	// read from: an invocation that arrived through a farm must fail loudly even
 	// when the config change that made the manifest stale is what removed it.
 	d.throughFarm = d.computeThroughFarm()
+	if d.invokedFarmDir != "" && d.isCustomConfigFarmPath(d.invokedFarmDir) {
+		manifestPath, manifest, err := d.recoverConfigFarm(name)
+		if err != nil {
+			return d.fail(fmt.Sprintf("datamitsu: %s: %v", name, err)), true
+		}
+		d.throughFarm = true
+		return d.runManifest(name, manifestPath, manifest)
+	}
 
 	// The origin branch, and with it the trust boundary. An explicit-config farm
 	// is answered entirely from what it recorded: no getcwd, no walk up for
@@ -470,11 +478,67 @@ func (d *Dispatcher) computeThroughFarm() bool {
 		return false
 	}
 	dir := filepath.Dir(filepath.Clean(resolved))
-	if !d.isFarmDir(dir) {
-		return false
+	if d.isFarmDir(dir) {
+		d.invokedFarmDir = dir
+		return true
 	}
-	d.invokedFarmDir = dir
-	return true
+	if d.isCustomConfigFarmPath(dir) {
+		d.invokedFarmDir = dir
+	}
+	return false
+}
+
+func (d *Dispatcher) isCustomConfigFarmPath(dir string) bool {
+	parent := filepath.Dir(dir)
+	namespace := filepath.Dir(parent)
+	cache := filepath.Dir(namespace)
+	identity := filepath.Base(parent)
+	return filepath.IsAbs(dir) && filepath.Base(dir) == farmDirName &&
+		filepath.Base(namespace) == configsDirName && filepath.Base(cache) == "cache" &&
+		len(identity) == 32 && strings.Trim(identity, "0123456789abcdef") == "" &&
+		!d.inNamespace(dir, configsDirName)
+}
+
+func (d *Dispatcher) recoverConfigFarm(name string) (string, sourcefarm.Manifest, error) {
+	dir := d.invokedFarmDir
+	parent := filepath.Dir(dir)
+	cache := filepath.Dir(filepath.Dir(parent))
+	base := filepath.Dir(cache)
+	manifestPath := filepath.Join(parent, env.ProjectManifestFileName)
+	refusal := fmt.Errorf("cannot verify the explicit-config farm at %s; re-activate it with datamitsu source", dir)
+	if !sourcefarm.FarmUsable(dir, base) {
+		return "", sourcefarm.Manifest{}, refusal
+	}
+	info, err := os.Lstat(manifestPath)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 || !repository.OwnedByCaller(manifestPath) {
+		return "", sourcefarm.Manifest{}, refusal
+	}
+	m, err := d.Load(manifestPath)
+	if err != nil || m.Origin != sourcefarm.OriginExplicitConfig || m.FarmDir != dir {
+		return "", sourcefarm.Manifest{}, refusal
+	}
+	identity, err := env.ConfigFarmIdentity(m.ConfigPaths)
+	if err != nil || identity != filepath.Base(parent) {
+		return "", sourcefarm.Manifest{}, refusal
+	}
+	entry, found := lookupEntry(m, name)
+	if !found || entry.Strategy != sourcefarm.StrategyShim {
+		return "", sourcefarm.Manifest{}, refusal
+	}
+	exe, err := d.datamitsuExe()
+	if err != nil || exe != m.ShimTarget {
+		return "", sourcefarm.Manifest{}, refusal
+	}
+	link := filepath.Join(dir, filepath.Base(d.Args[0]))
+	info, err = os.Lstat(link)
+	if err != nil || info.Mode()&os.ModeSymlink == 0 {
+		return "", sourcefarm.Manifest{}, refusal
+	}
+	target, err := d.EvalSymlinks(link)
+	if err != nil || target != exe {
+		return "", sourcefarm.Manifest{}, refusal
+	}
+	return manifestPath, m, env.BindCacheBase(base)
 }
 
 // explicitConfigFarm reports whether this invocation must be answered from an

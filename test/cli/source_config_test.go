@@ -2,13 +2,20 @@ package cli_test
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/datamitsu/datamitsu/internal/clitest"
+	"github.com/datamitsu/datamitsu/internal/digest"
 )
 
 // These tests cover the machine-level toolchain: `datamitsu source <shell>
@@ -480,6 +487,87 @@ func TestSourceConfigDoesNotMergeTheSurroundingRepository(t *testing.T) {
 		if x.Name == "project-only" {
 			t.Fatalf("the surrounding repository's config was evaluated for the machine-level farm: %+v", doc.Excluded)
 		}
+	}
+}
+
+func TestSourceConfigShimRecoversCustomCache(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture executable is a POSIX shell script")
+	}
+	for _, tc := range []struct {
+		name        string
+		keepMarkers bool
+	}{
+		{name: "without-markers", keepMarkers: false},
+		{name: "with-markers", keepMarkers: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testSourceConfigShimRecoversCustomCache(t, tc.keepMarkers)
+		})
+	}
+}
+
+func testSourceConfigShimRecoversCustomCache(t *testing.T, keepMarkers bool) {
+	t.Helper()
+	payload := []byte("#!/bin/sh\nprintf 'machine tool ran\\n'\n")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(payload)
+	}))
+	defer server.Close()
+	config := fmt.Sprintf(`globalThis.getBeforeConfigs = () => [];
+const binary = {url:%q,hash:%q,contentType:"binary",binaryPath:"fixture"};
+globalThis.getConfig = () => ({version:"fixture",apps:{fixture:{binary:{version:"1",binaries:{%q:{%q:{glibc:binary,musl:binary,unknown:binary}}}}}},projectTypes:{},tools:{}});
+globalThis.getMinVersion = () => "0.0.0";`, server.URL, digest.SHA256Of(payload).String(), runtime.GOOS, runtime.GOARCH)
+	d := clitest.NewBareDir(t)
+	cfg := d.WriteFile("machine.config.js", config)
+	cache := t.TempDir()
+	fallback := t.TempDir()
+	opts := clitest.RunOptions{
+		Dir: d.Dir, CacheDir: cache, Env: []string{"XDG_CACHE_HOME=" + fallback, "DATAMITSU_OFFLINE="}, Stdin: "", Timeout: 0,
+	}
+	if r := clitest.Run(t, opts, "source", "bash", "--config", cfg); r.ExitCode != 0 {
+		t.Fatalf("activate machine farm: %s", r.Stderr)
+	}
+	status := func() sourceStatusDoc {
+		t.Helper()
+		r := clitest.Run(t, opts, "source", "status", "--json", "--config", cfg)
+		if r.ExitCode != 0 {
+			t.Fatalf("machine farm status: %s", r.Stderr)
+		}
+		return decodeStatus(t, r.Stdout)
+	}
+	farm := status().FarmDir
+	environ := slices.DeleteFunc(clitest.BaseEnv(cache), func(kv string) bool {
+		return strings.HasPrefix(kv, "DATAMITSU_CACHE_DIR=") || strings.HasPrefix(kv, "PATH=") || strings.HasPrefix(kv, "XDG_CACHE_HOME=") || strings.HasPrefix(kv, "DATAMITSU_OFFLINE=")
+	})
+	environ = append(environ, "PATH="+farm, "XDG_CACHE_HOME="+fallback, "DATAMITSU_OFFLINE=")
+	if keepMarkers {
+		environ = append(environ, "DATAMITSU_FARM="+farm, "DATAMITSU_FARM_CONFIG="+cfg)
+	}
+	invoke := func() (string, error) {
+		cmd := exec.CommandContext(t.Context(), filepath.Join(farm, "fixture"))
+		cmd.Dir = d.Dir
+		cmd.Env = environ
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	if out, err := invoke(); err != nil || !strings.Contains(out, "machine tool ran") {
+		t.Fatalf("lazy install through stripped environment: %v\n%s", err, out)
+	}
+	if entries := status().Entries; len(entries) != 1 || !entries[0].Installed {
+		t.Fatalf("original farm did not record the lazy install: %+v", entries)
+	}
+	if out, err := invoke(); err != nil || out != "machine tool ran\n" {
+		t.Fatalf("ready shim through stripped environment: %v\n%s", err, out)
+	}
+	if err := os.Chmod(filepath.Dir(farm), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := invoke(); err == nil || !strings.Contains(out, "cannot verify the explicit-config farm") || strings.Contains(out, "machine tool ran") {
+		t.Fatalf("unsafe farm was not refused: %v\n%s", err, out)
+	}
+	if entries, err := os.ReadDir(fallback); err != nil || len(entries) != 0 {
+		t.Fatalf("fallback cache/store was touched: %v, %v", entries, err)
 	}
 }
 
