@@ -67,7 +67,7 @@ func (d *Display) Download(name string, total int64, r io.Reader) io.ReadCloser 
 			),
 		)
 		if proxy, err := bar.ProxyReader(r); err == nil {
-			rc = &barReader{once: sync.Once{}, ReadCloser: proxy, bar: bar, d: d}
+			rc = &barReader{Reader: proxy, source: r, bar: bar, d: d, once: sync.Once{}}
 		} else {
 			// Only a completed or aborted bar refuses a proxy; release it so
 			// the active-bar count cannot leak.
@@ -309,7 +309,9 @@ func downloadPct(read, total int64) int {
 // barReader wraps an mpb ProxyReader to release the display's active-bar count
 // exactly once when the transfer is closed.
 type barReader struct {
-	io.ReadCloser
+	io.Reader
+
+	source io.Reader
 
 	bar  *mpb.Bar
 	d    *Display
@@ -328,7 +330,10 @@ func (b *barReader) Close() error {
 		b.bar.Abort(true)
 		b.d.barEnded()
 	})
-	return b.ReadCloser.Close() //nolint:wrapcheck // passthrough of mpb proxy reader
+	if closer, ok := b.source.(io.Closer); ok {
+		return closer.Close() //nolint:wrapcheck // preserve the source close error
+	}
+	return nil
 }
 
 // plainDownload reports download progress as throttled append-only lines.

@@ -11,6 +11,7 @@
   "scripts": {
     "build": "pnpm dm exec task -- build",
     "demo:capture": "pnpm dm exec task demo:capture",
+    "generate:go-config": "node config/scripts/generate-go-config.ts",
     "postinstall": "pnpm dm exec task -- build:lib",
     "pack:clean": "tsx packaging/pack.ts clean",
     "pack:prepare": "tsx packaging/pack.ts prepare",
@@ -32,10 +33,10 @@
   },
   "devDependencies": {
     "@shibanet0/datamitsu-config": "catalog:",
-    "@types/node": "26.6.11",
-    "tsdown": "0.23.7"
+    "@types/node": "26.6.12",
+    "tsdown": "0.23.10"
   },
-  "packageManager": "pnpm@12.24.0",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": ">=22.12.0"
   },

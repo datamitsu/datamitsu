@@ -2,9 +2,12 @@ package runtimemanager
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +18,7 @@ import (
 
 	"github.com/datamitsu/datamitsu/internal/binmanager"
 	"github.com/datamitsu/datamitsu/internal/config"
+	"golang.org/x/mod/sumdb/dirhash"
 )
 
 // systemGoRuntimes returns runtimes with a system-mode Go resolved from PATH,
@@ -294,8 +298,8 @@ func depTar(t *testing.T, extra ...tarEntry) string {
 			t.Fatalf("tar body %q: %v", path, err)
 		}
 	}
-	write("go.mod", "module example.com/needsdep\n\ngo 1.22\n\nrequire golang.org/x/mod v0.17.0\n")
-	write("main.go", "package main\n\nimport _ \"golang.org/x/mod/semver\"\n\nfunc main() {}\n")
+	write("go.mod", checksumTestMainMod)
+	write("main.go", "package main\n\nimport _ \"example.com/checksumdep\"\n\nfunc main() {}\n")
 	for _, e := range extra {
 		if err := tw.WriteHeader(&tar.Header{Typeflag: 0, Linkname: "", Uid: 0, Gid: 0, Uname: "", Gname: "", ModTime: zerovalue_time.Time{}, AccessTime: zerovalue_time.Time{}, ChangeTime: zerovalue_time.Time{}, Devmajor: 0, Devminor: 0, PAXRecords: nil, Format: 0, Name: e.name, Mode: 0o644, Size: int64(len(e.body))}); err != nil {
 			t.Fatalf("tar header %q: %v", e.name, err)
@@ -315,6 +319,57 @@ func depTar(t *testing.T, extra ...tarEntry) string {
 }
 
 type tarEntry struct{ name, body string }
+
+const checksumTestMainMod = "module example.com/needsdep\n\ngo 1.22\n\nrequire example.com/checksumdep v0.1.0\n"
+
+func checksumTestProxy(t *testing.T) string {
+	t.Helper()
+	const mod = "module example.com/checksumdep\n\ngo 1.22\n"
+	const prefix = "example.com/checksumdep@v0.1.0/"
+	root := t.TempDir()
+	dir := filepath.Join(root, "example.com", "checksumdep", "@v")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var archive bytes.Buffer
+	zw := zip.NewWriter(&archive)
+	for name, body := range map[string]string{"go.mod": mod, "dep.go": "package checksumdep\n"} {
+		entry, err := zw.Create(prefix + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := entry.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for ext, body := range map[string]string{"mod": mod, "info": `{"Version":"v0.1.0","Time":"2020-01-01T00:00:00Z"}`, "zip": archive.String()} {
+		if err := os.WriteFile(filepath.Join(dir, "v0.1.0."+ext), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	zipSum, err := dirhash.HashZip(filepath.Join(dir, "v0.1.0.zip"), dirhash.Hash1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	modSum, err := dirhash.Hash1([]string{"go.mod"}, func(string) (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader(mod)), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.ToSlash(root)
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	var proxy url.URL
+	proxy.Scheme = "file"
+	proxy.Path = path
+	t.Setenv("GOPROXY", proxy.String())
+	return "example.com/checksumdep v0.1.0 " + zipSum + "\nexample.com/checksumdep v0.1.0/go.mod " + modSum + "\n"
+}
 
 // refuseInstallWithEmptySum proves the missing-checksum refusal. The module
 // cache is warmed FIRST (a source-aware generation whose go.sum is then
@@ -344,13 +399,14 @@ func refuseInstallWithEmptySum(t *testing.T, rm *RuntimeManager, inline string) 
 		t.Fatal(mkErr)
 	}
 	defer func() { _ = ForceRemoveAll(genRoot) }()
-	if err := rm.GenerateGoLockFilesFromSource(context.Background(), "needsdep", appConfig, nil, archives, genRoot, 0); err != nil {
-		t.Fatalf("warm-up generation (network) failed: %v", err)
+	warmup := map[string]*binmanager.ArchiveSpec{"main": {URL: "", Hash: "", Format: "", Inline: depTar(t, tarEntry{name: "go.sum", body: checksumTestProxy(t)})}}
+	if err := rm.GenerateGoLockFilesFromSource(context.Background(), "needsdep", appConfig, nil, warmup, genRoot, 0); err != nil {
+		t.Fatalf("warm-up generation failed: %v", err)
 	}
 
 	// The lock FIRST: it contributes to the install-path hash, so the path
 	// computed for cache seeding must be the one the install will use.
-	lockJSON, err := BuildGoLockFileJSON("module example.com/needsdep\n\ngo 1.22\n\nrequire golang.org/x/mod v0.17.0\n", "")
+	lockJSON, err := BuildGoLockFileJSON(checksumTestMainMod, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +427,7 @@ func refuseInstallWithEmptySum(t *testing.T, rm *RuntimeManager, inline string) 
 		t.Fatal(err)
 	}
 	warmed := filepath.Join(runtimeDataPath, "go-modules")
-	depMarker := filepath.Join(warmed, "golang.org", "x", "mod@v0.17.0")
+	depMarker := filepath.Join(warmed, "example.com", "checksumdep@v0.1.0")
 	if _, err := os.Stat(depMarker); err != nil {
 		t.Fatalf("warm-up generation did not cache the dependency: %v", err)
 	}
@@ -394,7 +450,7 @@ func refuseInstallWithEmptySum(t *testing.T, rm *RuntimeManager, inline string) 
 	if err := binmanager.WriteAppFiles(context.Background(), buildDir, nil, archives); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(buildDir, "go.mod"), []byte("module example.com/needsdep\n\ngo 1.22\n\nrequire golang.org/x/mod v0.17.0\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(buildDir, "go.mod"), []byte(checksumTestMainMod), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	_, buildEnvVars, err := rm.RuntimeOwnedEnvironment(runtimeName, rc, buildDir)

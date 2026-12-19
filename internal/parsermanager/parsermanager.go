@@ -114,6 +114,23 @@ type ParserFacts struct {
 	Tool ToolCapability
 }
 
+// New returns a Manager over the given parser declarations. A nil map is valid
+// (yields not-found for every name).
+func New(parsers config.MapOfParsers) *Manager {
+	return &Manager{
+		downloadGroup: singleflight.Group{},
+		mu:            sync.Mutex{},
+		runtime:       nil,
+		compileGroup:  singleflight.Group{},
+		closed:        false,
+		describeGroup: singleflight.Group{},
+		parsers:       parsers,
+		compiled:      map[string]wazero.CompiledModule{},
+		idle:          map[string][]*ParserRuntime{},
+		described:     map[string]moduleFacts{},
+	}
+}
+
 // DescribedParser returns what module's describe said about parser, and
 // whether this Manager has described the module at all. It never loads a
 // module: a caller that only reports on a run asks after the fact, and must
@@ -163,23 +180,6 @@ const maxIdleInstances = 8
 // errClosed is returned by Acquire/compiledFor when the Manager has been Closed,
 // rather than touching the released runtime (a nil interface call would panic).
 var errClosed = errors.New("parser manager is closed")
-
-// New returns a Manager over the given parser declarations. A nil map is valid
-// (yields not-found for every name).
-func New(parsers config.MapOfParsers) *Manager {
-	return &Manager{
-		downloadGroup: singleflight.Group{},
-		mu:            sync.Mutex{},
-		runtime:       nil,
-		compileGroup:  singleflight.Group{},
-		closed:        false,
-		describeGroup: singleflight.Group{},
-		parsers:       parsers,
-		compiled:      map[string]wazero.CompiledModule{},
-		idle:          map[string][]*ParserRuntime{},
-		described:     map[string]moduleFacts{},
-	}
-}
 
 // HasParser reports whether module's describe lists parser. A module answers
 // an unknown key with an empty result, which reads as a clean run, so a caller

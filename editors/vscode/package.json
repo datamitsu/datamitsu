@@ -112,11 +112,11 @@
   ],
   "devDependencies": {
     "@shibanet0/datamitsu-config": "catalog:",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@types/vscode": "1.146.0",
     "@vscode/vsce": "4.1.1",
-    "ovsx": "1.4.0",
-    "tsdown": "0.23.7",
+    "ovsx": "1.5.0",
+    "tsdown": "0.23.10",
     "tsx": "4.23.15",
     "vscode-languageclient": "12.0.0"
   },
