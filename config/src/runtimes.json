@@ -319,8 +319,8 @@
               "binaryPath": "pnpm",
               "contentType": "tar.gz",
               "extractDir": true,
-              "hash": "sha256:b8e754a23d19d5f567dd169681b15627de9ab12997248b6c23506c6e27bdce92",
-              "url": "https://github.com/pnpm/pnpm/releases/download/v12.17.0/pnpm-darwin-x64.tar.gz"
+              "hash": "sha256:432c7ca3b4b4789a176dd5760d881d45dc87fad1464eed3c838be2654c95dcb9",
+              "url": "https://github.com/pnpm/pnpm/releases/download/v12.29.0/pnpm-darwin-x64.tar.gz"
             }
           },
           "arm64": {
@@ -328,8 +328,8 @@
               "binaryPath": "pnpm",
               "contentType": "tar.gz",
               "extractDir": true,
-              "hash": "sha256:446c334d493bdfc6cc2db693764d1812fca06456f6a4be7996a13d7008780239",
-              "url": "https://github.com/pnpm/pnpm/releases/download/v12.17.0/pnpm-darwin-arm64.tar.gz"
+              "hash": "sha256:4718bb2908ac21ceab16abc4d9d075d9ef4c4998982e95b334846f9386381a52",
+              "url": "https://github.com/pnpm/pnpm/releases/download/v12.29.0/pnpm-darwin-arm64.tar.gz"
             }
           }
         },
@@ -339,15 +339,15 @@
               "binaryPath": "pnpm",
               "contentType": "tar.gz",
               "extractDir": true,
-              "hash": "sha256:2c58959fd5df5cb9f4e72784c08a60ffc7ee558fed9b04b22254e29112203a51",
-              "url": "https://github.com/pnpm/pnpm/releases/download/v12.17.0/pnpm-linux-x64.tar.gz"
+              "hash": "sha256:a53b536f534d100d1b1d7e7409495910bd52b2014a73156ae1dd463db8b61eaf",
+              "url": "https://github.com/pnpm/pnpm/releases/download/v12.29.0/pnpm-linux-x64.tar.gz"
             },
             "musl": {
               "binaryPath": "pnpm",
               "contentType": "tar.gz",
               "extractDir": true,
-              "hash": "sha256:0a3f8f12f4d894ba5013c7d445136eec5260dcffb63477247ca9b1c23d4fe27f",
-              "url": "https://github.com/pnpm/pnpm/releases/download/v12.17.0/pnpm-linux-x64-musl.tar.gz"
+              "hash": "sha256:c996895e2487dc6946336576d188f24ac2ed315759f109bea0ef529deeac3b06",
+              "url": "https://github.com/pnpm/pnpm/releases/download/v12.29.0/pnpm-linux-x64-musl.tar.gz"
             }
           },
           "arm64": {
@@ -355,15 +355,15 @@
               "binaryPath": "pnpm",
               "contentType": "tar.gz",
               "extractDir": true,
-              "hash": "sha256:ce5a5b95a9974a0bbd713a5ef74416dbcd0e3fdf11f69ea92c5995b9c18ccb47",
-              "url": "https://github.com/pnpm/pnpm/releases/download/v12.17.0/pnpm-linux-arm64.tar.gz"
+              "hash": "sha256:62da1af9a1f23233c9871b5501cfc5ba380d985f9e584018871314d7359780e2",
+              "url": "https://github.com/pnpm/pnpm/releases/download/v12.29.0/pnpm-linux-arm64.tar.gz"
             },
             "musl": {
               "binaryPath": "pnpm",
               "contentType": "tar.gz",
               "extractDir": true,
-              "hash": "sha256:57f5f13647270dd55f4c463b5ad8e6e9157fc0463bb1ac62216da7c18531cb5b",
-              "url": "https://github.com/pnpm/pnpm/releases/download/v12.17.0/pnpm-linux-arm64-musl.tar.gz"
+              "hash": "sha256:0743d9881b6fb531ed44c0c92fde9a064e77c0227d9762794e5efe4a5b7bad01",
+              "url": "https://github.com/pnpm/pnpm/releases/download/v12.29.0/pnpm-linux-arm64-musl.tar.gz"
             }
           }
         },
@@ -373,8 +373,8 @@
               "binaryPath": "pnpm.exe",
               "contentType": "zip",
               "extractDir": true,
-              "hash": "sha256:f160b053dac663c5931975d244920836ec26e6bc3516a42518db44c9d5c2ffc2",
-              "url": "https://github.com/pnpm/pnpm/releases/download/v12.17.0/pnpm-win32-x64.zip"
+              "hash": "sha256:0b8b9573e705d006127853a4cc4f8214d549e112600ad07d0ac2041e2a197adb",
+              "url": "https://github.com/pnpm/pnpm/releases/download/v12.29.0/pnpm-win32-x64.zip"
             }
           },
           "arm64": {
@@ -382,8 +382,8 @@
               "binaryPath": "pnpm.exe",
               "contentType": "zip",
               "extractDir": true,
-              "hash": "sha256:a762db3ca8975ab50356b2164b8bb988e0a10b5519476a387cd4df0678531f78",
-              "url": "https://github.com/pnpm/pnpm/releases/download/v12.17.0/pnpm-win32-arm64.zip"
+              "hash": "sha256:ef9a467d5ef60e5c35cbeb7a940466b5f2f82adb62580d4af88903bb1dfc19fa",
+              "url": "https://github.com/pnpm/pnpm/releases/download/v12.29.0/pnpm-win32-arm64.zip"
             }
           }
         }
@@ -391,7 +391,7 @@
     },
     "mode": "managed",
     "pnpm": {
-      "pnpmVersion": "12.17.0"
+      "pnpmVersion": "12.29.0"
     }
   },
   "uv": {
