@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestGetLatestNodeLTSVersion(t *testing.T) {
@@ -264,5 +265,30 @@ func TestIsLTS(t *testing.T) {
 				t.Errorf("isLTS(%v) = %v, want %v", tt.lts, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestSelectNodeLTSRelease(t *testing.T) {
+	cutoff := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	releases := []nodeDistRelease{
+		{Version: "v26.15.1", Date: "2026-12-17", LTS: "Example"},
+		{Version: "v26.14.0", Date: "2026-11-30", LTS: "Example"},
+		{Version: "v26.15.0", Date: "2026-12-12", LTS: "Example"},
+		{Version: "v27.0.0", Date: "2026-12-01", LTS: "Other"},
+		{Version: "v26.15.1-rc.1", Date: "2026-12-01", LTS: "Example"},
+	}
+	got, err := selectNodeLTSRelease(releases, "v26.15.1", cutoff)
+	if err != nil || got != "26.15.0" {
+		t.Fatalf("got %q, %v; want 26.15.0", got, err)
+	}
+	if _, err := selectNodeLTSRelease(releases[:1], "v26.15.1", cutoff); err == nil {
+		t.Fatal("accepted a release younger than cutoff")
+	}
+	preLTS := []nodeDistRelease{
+		releases[0],
+		{Version: "v26.0.0", Date: "2026-04-01", LTS: false},
+	}
+	if got, err := selectNodeLTSRelease(preLTS, "v26.15.1", cutoff); err == nil {
+		t.Fatalf("selected %q when no LTS release meets the cutoff", got)
 	}
 }

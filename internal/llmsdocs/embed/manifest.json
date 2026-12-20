@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "bcdb3bb84c4ed02d1b1bd040ae11d3c6",
+  "pageSetHash": "e771b799039dfe58826a96e67c1c3b09",
   "pages": [
     {
       "slug": "about",
@@ -406,8 +406,8 @@
       "url": "https://datamitsu.com/docs/how-to/maintain-wrapper.md",
       "title": "Maintaining Wrapper Packages",
       "description": "Workflows for keeping wrapper package tool versions, runtimes, and hashes up to date using devtools commands",
-      "bytes": 40909,
-      "contentHash": "7c476ee5ae7b510c4d457cb08a2f1114"
+      "bytes": 41069,
+      "contentHash": "06d57832ba4c43150037fd818ba3ffc1"
     },
     {
       "slug": "how-to/manage-cache",

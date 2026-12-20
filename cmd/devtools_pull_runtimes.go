@@ -142,7 +142,7 @@ func runPullRuntimes(cmd *cobra.Command, args []string) error {
 
 	// Resolve the effective minimum release age from runtime config + flag.
 	// Age filtering applies to specific-version sources (GitHub binary releases,
-	// npm pnpm) but NOT to major-version-line lookups (endoflife.date, adoptium).
+	// Node.js distribution index, npm pnpm) but NOT to major-version-line lookups (endoflife.date, adoptium).
 	eff, err := runtimeconfig.Get()
 	if err != nil {
 		return fmt.Errorf("failed to read runtime config: %w", err)
@@ -238,7 +238,7 @@ func pullRuntime(ctx context.Context, name string, minAge int) (*RuntimeJSON, er
 		data, binaries, err := pullJVMRuntime(ctx, minAge)
 		return runtimeEntry(data, binaries, err, buildJVMRuntimeJSON)
 	case "node":
-		data, binaries, err := pullNodeRuntime(ctx)
+		data, binaries, err := pullNodeRuntime(ctx, minAge)
 		return runtimeEntry(data, binaries, err, buildNodeRuntimeJSON)
 	case "go":
 		data, binaries, err := pullGoRuntime(ctx)
@@ -1370,12 +1370,14 @@ func resolveLatestNodeLTS(ctx context.Context) (string, error) {
 
 // pullNodeRuntime resolves the latest Node LTS version, then fetches and
 // verifies the Node release manifests to build the archive registry entry.
-func pullNodeRuntime(ctx context.Context) (*NodeRuntimeData, binmanager.MapOfBinaries, error) {
+func pullNodeRuntime(ctx context.Context, minAge int) (*NodeRuntimeData, binmanager.MapOfBinaries, error) {
 	data := &NodeRuntimeData{NodeVersion: ""}
 
-	// The Node LTS version is a major-version-line selection from endoflife.date,
-	// so it is NOT subject to age filtering (see the plan's age-filtering table).
 	nodeVersion, err := resolveLatestNodeLTS(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	nodeVersion, err = registry.NodeLTSRelease(ctx, nodeVersion, minAge)
 	if err != nil {
 		return nil, nil, err
 	}

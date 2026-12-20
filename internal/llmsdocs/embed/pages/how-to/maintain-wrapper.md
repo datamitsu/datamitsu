@@ -370,7 +370,7 @@ The Node.js runtime is a direct, hash-pinned archive (like the JVM runtime), so 
 datamitsu devtools pull-runtimes runtimes/runtimes.json --update --runtime node
 ```
 
-This resolves the latest Node.js LTS, builds the archive URLs for every os/arch/libc combination, and records a SHA-256 hash for each:
+This selects the newest eligible Node.js release in the active LTS line. The official distribution index lists UTC dates, so the minimum release age starts at the end of the listed day. The command builds the archive URLs for every os/arch/libc combination, and records a SHA-256 hash for each:
 
 - **glibc, macOS, and Windows** hashes are taken from nodejs.org's clearsigned `SHASUMS256.txt.asc` and GPG-verified against the embedded official Node.js release public keys. An invalid or untrusted signature aborts the pull, giving a strong supply-chain anchor.
 - **musl** hashes come from unofficial-builds.nodejs.org's unsigned `SHASUMS256.txt` (Node publishes no signature for musl builds) and are pinned in git — the same trust model as the official `node:alpine` image.
