@@ -339,7 +339,7 @@ datamitsu devtools pull-runtimes runtimes/runtimes.json --update --dry-run
 The command fetches versions from upstream sources:
 
 - **Bun**: latest eligible release and official archive SHA-256 digests from GitHub
-- **Node.js**: latest LTS version from endoflife.date API
+- **Node.js**: active LTS line from endoflife.date, newest eligible LTS release from the Node.js distribution index. If none meets the age cutoff, the pull reports an error and keeps the existing Node.js pin.
 - **pnpm**: latest pnpm 12 release old enough for the minimum release age (judged by its npm publish date), with per-platform archive SHA-256 digests from the matching GitHub release
 - **Python**: latest stable (non-EOL) version from endoflife.date API
 - **Java (Temurin)**: latest major version from Adoptium API, or the previous one while the latest has no build old enough for the minimum release age

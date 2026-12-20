@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "e771b799039dfe58826a96e67c1c3b09",
+  "pageSetHash": "40695248757ffd5c0733831a5c4562a7",
   "pages": [
     {
       "slug": "about",
@@ -352,8 +352,8 @@
       "url": "https://datamitsu.com/docs/guides/supply-chain-security.md",
       "title": "Supply Chain Security",
       "description": "How datamitsu enforces supply chain integrity for Bun, pnpm, UV, and Go dependencies",
-      "bytes": 29239,
-      "contentHash": "a61a9d67bae9155bffbc8fd2916eaba9"
+      "bytes": 29485,
+      "contentHash": "69d06d6cbede60d36232df602c45a378"
     },
     {
       "slug": "guides/tooling-system",
@@ -406,8 +406,8 @@
       "url": "https://datamitsu.com/docs/how-to/maintain-wrapper.md",
       "title": "Maintaining Wrapper Packages",
       "description": "Workflows for keeping wrapper package tool versions, runtimes, and hashes up to date using devtools commands",
-      "bytes": 41069,
-      "contentHash": "06d57832ba4c43150037fd818ba3ffc1"
+      "bytes": 41220,
+      "contentHash": "12aca198bcf847d08a4266c0b9f53f02"
     },
     {
       "slug": "how-to/manage-cache",

@@ -65,12 +65,12 @@ When you pin a tool or runtime version with the `devtools pull-*` commands, data
 
 The global default is **10080 minutes (7 days)**. It applies to every command that selects a concrete version from a registry:
 
-| Command         | Age-filtered registries                               |
-| --------------- | ----------------------------------------------------- |
-| `pull-releases` | GitHub, GitLab, Gitea and Forgejo releases            |
-| `pull-node`     | npm                                                   |
-| `pull-uv`       | PyPI                                                  |
-| `pull-runtimes` | npm (pnpm), GitHub (Bun, uv, and JVM binary releases) |
+| Command         | Age-filtered registries                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| `pull-releases` | GitHub, GitLab, Gitea and Forgejo releases                                                     |
+| `pull-node`     | npm                                                                                            |
+| `pull-uv`       | PyPI                                                                                           |
+| `pull-runtimes` | npm (pnpm), GitHub (Bun, uv, and JVM binary releases), nodejs.org (Node.js distribution index) |
 
 Major-version-line lookups are **not** age-filtered, because they select a release _line_ rather than a specific build: the Node.js LTS line and Python stable line (endoflife.date), the Temurin major version (Adoptium API), and the Go release listing (go.dev). Only the concrete binary release or package version chosen within those lines passes through the age filter. When the newest Temurin feature release has no build old enough yet — in the days after it ships, its only GA build is younger than the cutoff — the JVM pull takes the previous feature release instead.
 

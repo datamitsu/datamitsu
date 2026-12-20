@@ -19,6 +19,43 @@ import (
 	"github.com/ProtonMail/go-crypto/openpgp/clearsign"
 )
 
+func TestPullNodeLTSUsesEligibleManifests(t *testing.T) {
+	signer := newTestEntity(t)
+	dist, musl := buildNodeTestShasums(nodeTestVersion)
+	signed := clearsignText(t, signer, shasumsText(dist))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/index.json":
+			_, _ = io.WriteString(w, `[{"version":"v26.2.1","date":"2099-01-01","lts":"Example"},{"version":"v26.2.0","date":"2020-01-01","lts":"Example"}]`)
+		case "/v" + nodeTestVersion + "/SHASUMS256.txt.asc":
+			_, _ = w.Write(signed)
+		case "/v" + nodeTestVersion + "/SHASUMS256.txt":
+			_, _ = io.WriteString(w, shasumsText(musl))
+		default:
+			t.Errorf("unexpected manifest request: %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	data, binaries, err := pullNodeLTS(t.Context(), 10080, nodePullConfig{
+		version: "26.2.1", distBaseURL: server.URL, muslBaseURL: server.URL,
+		keyring: openpgp.EntityList{signer}, client: server.Client(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry := buildNodeRuntimeJSON(data, binaries); entry.Node.NodeVersion != nodeTestVersion {
+		t.Fatalf("got runtime version %q, want %q", entry.Node.NodeVersion, nodeTestVersion)
+	}
+	data, binaries, err = pullNodeLTS(t.Context(), 10080, nodePullConfig{
+		version: "26.1.0", distBaseURL: server.URL, muslBaseURL: server.URL,
+		keyring: openpgp.EntityList{signer}, client: server.Client(),
+	})
+	if err == nil || data != nil || binaries != nil {
+		t.Fatalf("expected no registry update on missing LTS candidate, got %v, %v, %v", data, binaries, err)
+	}
+}
+
 const nodeTestVersion = "26.2.0"
 
 // buildNodeTestShasums assigns a distinct, valid SHA-256-shaped hash to every

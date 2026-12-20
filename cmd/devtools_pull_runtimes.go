@@ -1371,32 +1371,34 @@ func resolveLatestNodeLTS(ctx context.Context) (string, error) {
 // pullNodeRuntime resolves the latest Node LTS version, then fetches and
 // verifies the Node release manifests to build the archive registry entry.
 func pullNodeRuntime(ctx context.Context, minAge int) (*NodeRuntimeData, binmanager.MapOfBinaries, error) {
-	data := &NodeRuntimeData{NodeVersion: ""}
-
 	nodeVersion, err := resolveLatestNodeLTS(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	nodeVersion, err = registry.NodeLTSRelease(ctx, nodeVersion, minAge)
-	if err != nil {
-		return nil, nil, err
-	}
-	data.NodeVersion = nodeVersion
-
 	keyring, err := nodekeys.ReleaseKeyring()
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to load Node release keys: %w", err)
 	}
-
-	fmt.Printf("Node version: v%s\n", data.NodeVersion)
-
-	binaries, err := detectNodeBinaries(ctx, nodePullConfig{
-		version:     data.NodeVersion,
+	return pullNodeLTS(ctx, minAge, nodePullConfig{
+		version:     nodeVersion,
 		distBaseURL: nodeDistBaseURL,
 		muslBaseURL: nodeMuslBaseURL,
 		keyring:     keyring,
 		client:      pnpmHTTPClient,
 	})
+}
+
+func pullNodeLTS(ctx context.Context, minAge int, cfg nodePullConfig) (*NodeRuntimeData, binmanager.MapOfBinaries, error) {
+	nodeVersion, err := registry.NodeLTSRelease(ctx, cfg.client, cfg.distBaseURL, cfg.version, minAge)
+	if err != nil {
+		return nil, nil, err
+	}
+	data := &NodeRuntimeData{NodeVersion: nodeVersion}
+
+	fmt.Printf("Node version: v%s\n", data.NodeVersion)
+
+	cfg.version = nodeVersion
+	binaries, err := detectNodeBinaries(ctx, cfg)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to detect Node binaries: %w", err)
 	}

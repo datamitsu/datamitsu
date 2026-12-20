@@ -21,6 +21,8 @@ import (
 
 // embeddedReleaseKeys holds the armored public keys of the Node.js release
 // team, sourced from https://github.com/nodejs/release-keys (keys/*.asc).
+// Key 890C08DB8579162FEE0DF9DB8BEAB4DFCF555EF4 was refreshed from
+// upstream revision aa9c60e03ede6da1e133786ee621a6083b3a5e71.
 //
 //go:embed node_release_keys.asc
 var embeddedReleaseKeys []byte
