@@ -46,7 +46,7 @@
     "test": "pnpm --filter @datamitsu/programmable-api-js test"
   },
   "dependencies": {
-    "tinyexec": "1.4.0"
+    "tinyexec": "1.5.1"
   },
   "devDependencies": {
     "@shibanet0/datamitsu-config": "catalog:"
