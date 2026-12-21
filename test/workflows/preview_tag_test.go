@@ -111,7 +111,7 @@ func TestPreviewTagUsesDedicatedAppTokenBeforePublications(t *testing.T) {
 		t.Fatalf("preview tag job has unexpected steps: %+v", preview.Steps)
 	}
 	app := preview.Steps[0]
-	if app.Uses != "actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1" {
+	if app.Uses != "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc" {
 		t.Fatalf("preview tag job uses unexpected token action: %q", app.Uses)
 	}
 	for key, want := range map[string]string{
