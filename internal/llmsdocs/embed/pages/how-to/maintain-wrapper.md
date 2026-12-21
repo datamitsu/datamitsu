@@ -339,7 +339,7 @@ datamitsu devtools pull-runtimes runtimes/runtimes.json --update --dry-run
 The command fetches versions from upstream sources:
 
 - **Bun**: latest eligible release and official archive SHA-256 digests from GitHub
-- **Node.js**: latest LTS version from endoflife.date API
+- **Node.js**: active LTS line from endoflife.date, newest eligible LTS release from the Node.js distribution index. If none meets the age cutoff, the pull reports an error and keeps the existing Node.js pin.
 - **pnpm**: latest pnpm 12 release old enough for the minimum release age (judged by its npm publish date), with per-platform archive SHA-256 digests from the matching GitHub release
 - **Python**: latest stable (non-EOL) version from endoflife.date API
 - **Java (Temurin)**: latest major version from Adoptium API, or the previous one while the latest has no build old enough for the minimum release age
@@ -370,7 +370,7 @@ The Node.js runtime is a direct, hash-pinned archive (like the JVM runtime), so 
 datamitsu devtools pull-runtimes runtimes/runtimes.json --update --runtime node
 ```
 
-This resolves the latest Node.js LTS, builds the archive URLs for every os/arch/libc combination, and records a SHA-256 hash for each:
+This selects the newest eligible Node.js release in the active LTS line. The official distribution index lists UTC dates, so the minimum release age starts at the end of the listed day. The command builds the archive URLs for every os/arch/libc combination, and records a SHA-256 hash for each:
 
 - **glibc, macOS, and Windows** hashes are taken from nodejs.org's clearsigned `SHASUMS256.txt.asc` and GPG-verified against the embedded official Node.js release public keys. An invalid or untrusted signature aborts the pull, giving a strong supply-chain anchor.
 - **musl** hashes come from unofficial-builds.nodejs.org's unsigned `SHASUMS256.txt` (Node publishes no signature for musl builds) and are pinned in git — the same trust model as the official `node:alpine` image.

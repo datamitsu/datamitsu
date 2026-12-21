@@ -1474,7 +1474,7 @@ func TestPullNodeRuntime_LTSLookupError(t *testing.T) {
 		return "24.14.0", errors.New("simulated lookup failure")
 	}
 
-	data, binaries, err := pullNodeRuntime(context.Background())
+	data, binaries, err := pullNodeRuntime(context.Background(), 0)
 	if err == nil {
 		t.Fatal("expected pullNodeRuntime to return an error on LTS lookup failure")
 	}

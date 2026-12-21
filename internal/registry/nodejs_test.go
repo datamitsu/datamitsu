@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestGetLatestNodeLTSVersion(t *testing.T) {
@@ -262,6 +264,76 @@ func TestIsLTS(t *testing.T) {
 			got := isLTS(r)
 			if got != tt.want {
 				t.Errorf("isLTS(%v) = %v, want %v", tt.lts, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSelectNodeLTSRelease(t *testing.T) {
+	cutoff := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	releases := []nodeDistRelease{
+		{Version: "v26.15.1", Date: "2026-12-17", LTS: "Example"},
+		{Version: "v26.14.0", Date: "2026-11-30", LTS: "Example"},
+		{Version: "v26.15.0", Date: "2026-12-12", LTS: "Example"},
+		{Version: "v27.0.0", Date: "2026-12-01", LTS: "Other"},
+		{Version: "v26.15.1-rc.1", Date: "2026-12-01", LTS: "Example"},
+	}
+	got, err := selectNodeLTSRelease(releases, "v26.15.1", cutoff)
+	if err != nil || got != "26.15.0" {
+		t.Fatalf("got %q, %v; want 26.15.0", got, err)
+	}
+	if _, err := selectNodeLTSRelease(releases[:1], "v26.15.1", cutoff); err == nil {
+		t.Fatal("accepted a release younger than cutoff")
+	}
+	preLTS := []nodeDistRelease{
+		releases[0],
+		{Version: "v26.0.0", Date: "2026-04-01", LTS: false},
+	}
+	if got, err := selectNodeLTSRelease(preLTS, "v26.15.1", cutoff); err == nil {
+		t.Fatalf("selected %q when no LTS release meets the cutoff", got)
+	}
+}
+
+func TestNodeLTSRelease(t *testing.T) {
+	for _, tc := range []struct {
+		name, latest, index, want, wantError string
+		minAge                               int
+		status                               int
+	}{
+		{name: "eligible patch", latest: "26.2.1", minAge: 10080, status: http.StatusOK, index: `[{"version":"v26.2.1","date":"2099-01-01","lts":"Example"},{"version":"v26.2.0","date":"2020-01-01","lts":"Example"}]`, want: "26.2.0", wantError: ""},
+		{name: "too young", latest: "26.2.1", minAge: 10080, status: http.StatusOK, index: `[{"version":"v26.2.1","date":"2099-01-01","lts":"Example"},{"version":"v26.2.0","date":"2020-01-01","lts":false}]`, want: "", wantError: "--min-age 0"},
+		{name: "zero age", latest: "26.2.1", minAge: 0, status: 0, index: "", want: "26.2.1", wantError: ""},
+		{name: "invalid latest", latest: "invalid", minAge: 0, status: 0, index: "", want: "", wantError: "invalid Node.js LTS version"},
+		{name: "negative age", latest: "26.2.1", minAge: -1, status: 0, index: "", want: "", wantError: "cannot be negative"},
+		{name: "index unavailable", latest: "26.2.1", minAge: 10080, status: http.StatusNotFound, index: "", want: "", wantError: "fetch Node.js distribution index"},
+		{name: "invalid date", latest: "26.2.1", minAge: 10080, status: http.StatusOK, index: `[{"version":"v26.2.1","date":"invalid","lts":"Example"}]`, want: "", wantError: "invalid release date"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.status == 0 || r.URL.Path != "/index.json" {
+					t.Errorf("unexpected request: %s", r.URL.Path)
+					http.NotFound(w, r)
+					return
+				}
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.index))
+			}))
+			t.Cleanup(server.Close)
+			got, err := NodeLTSRelease(t.Context(), server.Client(), server.URL, tc.latest, tc.minAge)
+			if got != tc.want {
+				t.Errorf("got version %q, want %q", got, tc.want)
+			}
+			if tc.wantError == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantError) {
+				t.Fatalf("got error %v, want %q", err, tc.wantError)
+			}
+			if tc.name == "invalid date" && strings.Contains(err.Error(), "--min-age 0") {
+				t.Fatalf("malformed metadata must not suggest disabling the age filter: %v", err)
 			}
 		})
 	}
