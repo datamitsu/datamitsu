@@ -117,7 +117,7 @@
     "@vscode/vsce": "4.1.1",
     "ovsx": "1.5.0",
     "tsdown": "0.23.10",
-    "tsx": "4.23.15",
+    "tsx": "4.23.16",
     "vscode-languageclient": "12.0.0"
   },
   "engines": {
