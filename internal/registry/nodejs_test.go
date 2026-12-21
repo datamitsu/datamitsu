@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -290,5 +291,50 @@ func TestSelectNodeLTSRelease(t *testing.T) {
 	}
 	if got, err := selectNodeLTSRelease(preLTS, "v26.15.1", cutoff); err == nil {
 		t.Fatalf("selected %q when no LTS release meets the cutoff", got)
+	}
+}
+
+func TestNodeLTSRelease(t *testing.T) {
+	for _, tc := range []struct {
+		name, latest, index, want, wantError string
+		minAge                               int
+		status                               int
+	}{
+		{name: "eligible patch", latest: "26.2.1", minAge: 10080, status: http.StatusOK, index: `[{"version":"v26.2.1","date":"2099-01-01","lts":"Example"},{"version":"v26.2.0","date":"2020-01-01","lts":"Example"}]`, want: "26.2.0", wantError: ""},
+		{name: "too young", latest: "26.2.1", minAge: 10080, status: http.StatusOK, index: `[{"version":"v26.2.1","date":"2099-01-01","lts":"Example"},{"version":"v26.2.0","date":"2020-01-01","lts":false}]`, want: "", wantError: "--min-age 0"},
+		{name: "zero age", latest: "26.2.1", minAge: 0, status: 0, index: "", want: "26.2.1", wantError: ""},
+		{name: "invalid latest", latest: "invalid", minAge: 0, status: 0, index: "", want: "", wantError: "invalid Node.js LTS version"},
+		{name: "negative age", latest: "26.2.1", minAge: -1, status: 0, index: "", want: "", wantError: "cannot be negative"},
+		{name: "index unavailable", latest: "26.2.1", minAge: 10080, status: http.StatusNotFound, index: "", want: "", wantError: "fetch Node.js distribution index"},
+		{name: "invalid date", latest: "26.2.1", minAge: 10080, status: http.StatusOK, index: `[{"version":"v26.2.1","date":"invalid","lts":"Example"}]`, want: "", wantError: "invalid release date"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.status == 0 || r.URL.Path != "/index.json" {
+					t.Errorf("unexpected request: %s", r.URL.Path)
+					http.NotFound(w, r)
+					return
+				}
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.index))
+			}))
+			t.Cleanup(server.Close)
+			got, err := NodeLTSRelease(t.Context(), server.Client(), server.URL, tc.latest, tc.minAge)
+			if got != tc.want {
+				t.Errorf("got version %q, want %q", got, tc.want)
+			}
+			if tc.wantError == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantError) {
+				t.Fatalf("got error %v, want %q", err, tc.wantError)
+			}
+			if tc.name == "invalid date" && strings.Contains(err.Error(), "--min-age 0") {
+				t.Fatalf("malformed metadata must not suggest disabling the age filter: %v", err)
+			}
+		})
 	}
 }

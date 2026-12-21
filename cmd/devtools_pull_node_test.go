@@ -47,12 +47,24 @@ func TestPullNodeLTSUsesEligibleManifests(t *testing.T) {
 	if entry := buildNodeRuntimeJSON(data, binaries); entry.Node.NodeVersion != nodeTestVersion {
 		t.Fatalf("got runtime version %q, want %q", entry.Node.NodeVersion, nodeTestVersion)
 	}
-	data, binaries, err = pullNodeLTS(t.Context(), 10080, nodePullConfig{
-		version: "26.1.0", distBaseURL: server.URL, muslBaseURL: server.URL,
-		keyring: openpgp.EntityList{signer}, client: server.Client(),
+}
+
+func TestPullNodeLTSRejectsYoungLTSWithoutFetchingManifests(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/index.json" {
+			t.Errorf("unexpected request when no LTS meets the cutoff: %s", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `[{"version":"v26.2.1","date":"2099-01-01","lts":"Example"},{"version":"v26.2.0","date":"2020-01-01","lts":false}]`)
+	}))
+	t.Cleanup(server.Close)
+	data, binaries, err := pullNodeLTS(t.Context(), 10080, nodePullConfig{
+		version: "26.2.1", distBaseURL: server.URL, muslBaseURL: server.URL,
+		keyring: nil, client: server.Client(),
 	})
-	if err == nil || data != nil || binaries != nil {
-		t.Fatalf("expected no registry update on missing LTS candidate, got %v, %v, %v", data, binaries, err)
+	if err == nil || !strings.Contains(err.Error(), "--min-age 0") || data != nil || binaries != nil {
+		t.Fatalf("expected the age hint and no registry update, got %v, %v, %v", data, binaries, err)
 	}
 }
 
