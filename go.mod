@@ -24,7 +24,7 @@ require (
 	github.com/ulikunitz/xz v0.5.18
 	github.com/vbauerster/cupwriter v0.0.5
 	github.com/vbauerster/mpb/v8 v8.17.0
-	github.com/zeebo/xxh3 v1.1.0
+	github.com/zeebo/xxh3 v1.2.1
 	go.uber.org/zap v1.28.0
 	golang.org/x/mod v0.44.0
 	golang.org/x/sync v0.25.0
@@ -44,12 +44,10 @@ require (
 	github.com/go-sourcemap/sourcemap v2.1.4+incompatible // indirect
 	github.com/google/pprof v0.0.0-20261111200114-fac431ef4d26 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
-	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/pjbgf/sha1cd v0.8.0 // indirect
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/xyproto/randomstring v1.2.1 // indirect
-	github.com/zeebo/assert v1.3.1 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
