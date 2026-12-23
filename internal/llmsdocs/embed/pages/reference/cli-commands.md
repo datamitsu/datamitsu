@@ -1359,8 +1359,12 @@ managed files and then runs `datamitsu fix`. Use `--dry-run` to inspect the plan
 without either action, or `--skip-fix` when the files should be reconciled but
 formatters should not run. There are deliberately no `--apply` or `--fix`
 switches: writing and the post-reconciliation fix are the default workflow.
-There is also no general `--force` flag; the one narrow safety-check bypass is
-`--no-verify-hash`.
+`--force` regenerates from configuration layers without using existing file contents.
+It does not bypass chain-hash verification.
+
+The embedded configuration adds `DATAMITSU_FARM` to `globalPassThroughEnv`
+when reconciling an existing regular root `turbo.json`. It does not create
+this file or patch it with `--force`. Use standard JSON for automatic reconciliation.
 
 :::warning `init` and `config reconcile` are different operations
 

@@ -1,6 +1,7 @@
 import { mapOfApps } from "./apps";
 import { DATAMITSU_AGENT_GUIDE, DATAMITSU_CONFIG_AUTHOR_GUIDE } from "./prompts/generated";
 import { mapOfRuntimes } from "./runtimes";
+import { reconcileTurbo } from "./turbo";
 
 function getConfig(config: config.Config): config.Config {
   /**
@@ -11,6 +12,10 @@ function getConfig(config: config.Config): config.Config {
     apps: {
       ...config.apps,
       ...mapOfApps,
+    },
+    managedConfigs: {
+      "turbo.json": { content: reconcileTurbo, scope: "git-root" as const },
+      ...config.managedConfigs,
     },
     name: "embedded",
     runtimes: {

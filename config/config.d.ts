@@ -103,6 +103,8 @@ declare global {
    */
   const pnpmWorkspaceDefaults: Record<string, unknown>;
 
+  const datamitsuSourceFarmVarName: string;
+
   /**
    * Bounded config-evaluation input surface, injected (frozen) by the Go engine. Only fields
    * explicitly allowlisted here may be used in config JS decisions. Unlike `pnpmWorkspaceDefaults`
