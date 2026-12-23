@@ -342,8 +342,9 @@ async function main() {
   if (existing === null) {
     await registry.putBlob(EMPTY_CONFIG_BODY);
     await registry.putBlob(module);
-    if ((await registry.putManifest(tag, prepared)) !== digest) {
-      throw new Error(`registry did not report the prepared digest ${digest}`);
+    await registry.putManifest(tag, prepared);
+    if (!(await registry.getManifest(tag)).equals(prepared)) {
+      throw new Error("new parser tag does not resolve to the prepared manifest");
     }
   } else if (!existing.equals(prepared)) {
     throw new Error(`parser tag ${tag} already exists with different manifest bytes`);

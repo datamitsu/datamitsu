@@ -28,6 +28,19 @@ import (
 
 type anonymousKey struct{}
 
+const maxMetadataBytes = 4 << 20
+
+func readMetadata(body io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(body, maxMetadataBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read OCI metadata: %w", err)
+	}
+	if len(data) > maxMetadataBytes {
+		return nil, errors.New("OCI metadata exceeds size limit")
+	}
+	return data, nil
+}
+
 type scopedTokens struct {
 	auth.TokenFetcher
 
@@ -35,11 +48,9 @@ type scopedTokens struct {
 }
 
 func (s scopedTokens) FetchToken(ctx context.Context, params auth.TokenParams, cred credentials.Credential) (string, error) {
-	if cred != credentials.EmptyCredential {
-		realm, err := url.Parse(params.Realm)
-		if err != nil || realm.Scheme != "https" || !strings.EqualFold(realm.Host, s.realm) || realm.User != nil {
-			return "", errors.New("registry requested credentials for an unapproved token origin")
-		}
+	realm, err := url.Parse(params.Realm)
+	if err != nil || realm.Scheme != "https" || !strings.EqualFold(realm.Host, s.realm) || realm.User != nil {
+		return "", errors.New("registry requested an unapproved token origin")
 	}
 	token, err := s.TokenFetcher.FetchToken(ctx, params, cred)
 	if err != nil {
@@ -70,14 +81,14 @@ func repository(ctx context.Context, input string) (*remote.Repository, string, 
 			}
 			return store.Get(ctx, remote.ServerAddressFromRegistry(ref.Registry))
 		}
-		realm := ref.Host()
-		if ref.Registry == "docker.io" {
-			realm = "auth.docker.io"
-		}
-		tokenHTTP := *http.DefaultClient
-		tokenHTTP.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		client.TokenFetcher = scopedTokens{auth.NewCompositeTokenFetcher(&tokenHTTP, nil, "", true), realm}
 	}
+	realm := ref.Host()
+	if ref.Registry == "docker.io" {
+		realm = "auth.docker.io"
+	}
+	tokenHTTP := *http.DefaultClient
+	tokenHTTP.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client.TokenFetcher = scopedTokens{auth.NewCompositeTokenFetcher(&tokenHTTP, nil, "", true), realm}
 	reg.Client = client
 	repo, err := reg.Repository(ctx, ref.Repository)
 	if err != nil {
@@ -321,7 +332,11 @@ func run(ctx context.Context, args []string) error {
 				return err
 			}
 			defer func() { _ = body.Close() }()
-			_, err = io.Copy(os.Stdout, body)
+			data, err := readMetadata(body)
+			if err != nil {
+				return err
+			}
+			_, err = os.Stdout.Write(data)
 			if err != nil {
 				return fmt.Errorf("write release output: %w", err)
 			}
@@ -340,7 +355,7 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		defer func() { _ = body.Close() }()
-		b, err := io.ReadAll(body)
+		b, err := readMetadata(body)
 		if err != nil {
 			return fmt.Errorf("read OCI payload: %w", err)
 		}
@@ -357,7 +372,7 @@ func run(ctx context.Context, args []string) error {
 					if e != nil {
 						return fmt.Errorf("fetch platform manifest: %w", e)
 					}
-					b, e = io.ReadAll(rc)
+					b, e = readMetadata(rc)
 					_ = rc.Close()
 					if e != nil {
 						return fmt.Errorf("read platform manifest: %w", e)
@@ -379,7 +394,14 @@ func run(ctx context.Context, args []string) error {
 			return fmt.Errorf("fetch OCI content: %w", err)
 		}
 		defer func() { _ = rc.Close() }()
-		_, err = io.Copy(os.Stdout, rc)
+		data, err := readMetadata(rc)
+		if err != nil {
+			return err
+		}
+		if descriptor(m.Config.MediaType, data).Digest != m.Config.Digest {
+			return errors.New("OCI config digest mismatch")
+		}
+		_, err = os.Stdout.Write(data)
 		if err != nil {
 			return fmt.Errorf("write release output: %w", err)
 		}
@@ -438,10 +460,12 @@ func main() {
 	flag.Parse()
 	ctx := context.WithValue(context.Background(), anonymousKey{}, *anonymous)
 	if err := run(ctx, flag.Args()); err != nil {
-		fmt.Fprintln(os.Stderr, err)
 		if errors.Is(err, errManifestAbsent) {
+			fmt.Fprintln(os.Stderr, errManifestAbsent)
 			os.Exit(3)
 		}
+		// Registry errors can contain credential-bearing URLs and CI commands.
+		fmt.Fprintln(os.Stderr, "OCI release operation failed")
 		os.Exit(1)
 	}
 }

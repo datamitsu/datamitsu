@@ -40,7 +40,9 @@ func TestScopedTokensChecksCredentialTokenOrigin(t *testing.T) {
 		want  error
 	}{
 		{name: "approved secure realm", realm: "https://REGISTRY.example/token", cred: cred, want: nil},
-		{name: "anonymous request permits any realm", realm: "http://other.example/token", cred: credentials.EmptyCredential, want: nil},
+		{name: "anonymous approved realm", realm: "https://registry.example/token", cred: credentials.EmptyCredential, want: nil},
+		{name: "anonymous rejects foreign realm", realm: "https://other.example/token", cred: credentials.EmptyCredential, want: errors.New("unapproved")},
+		{name: "anonymous rejects insecure realm", realm: "http://registry.example/token", cred: credentials.EmptyCredential, want: errors.New("unapproved")},
 		{name: "rejects insecure credential realm", realm: "http://registry.example/token", cred: cred, want: errors.New("unapproved")},
 		{name: "rejects foreign credential realm", realm: "https://other.example/token", cred: cred, want: errors.New("unapproved")},
 		{name: "rejects userinfo", realm: "https://user@registry.example/token", cred: cred, want: errors.New("unapproved")},
