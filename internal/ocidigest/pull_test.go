@@ -105,6 +105,21 @@ func TestPullBlobDoesNotRetryForbidden(t *testing.T) {
 	}
 }
 
+func TestPullBlobRejectsFileAsDestination(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "not-a-directory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r := newTestResolver("http://127.0.0.1:1", t.TempDir())
+	_, err = r.PullBlob(t.Context(), "owner/repo", sha256Digest([]byte("x")), 1, 1024, "fixture", file.Name())
+	if err == nil || !strings.Contains(err.Error(), "create blob temp directory") {
+		t.Fatalf("expected destination error before download, got %v", err)
+	}
+}
+
 func TestPullBlobRejectsOversizeBeforeNetwork(t *testing.T) {
 	r := newTestResolver("http://127.0.0.1:1", t.TempDir())
 	_, err := r.PullBlob(t.Context(), "owner/repo", sha256Digest([]byte("fixture")), 7, 6, "fixture", t.TempDir())

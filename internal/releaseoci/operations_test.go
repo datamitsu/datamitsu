@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -59,6 +60,16 @@ func writeArchive(t *testing.T, path string, entries map[string]string) {
 	}
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMissingArchiveReportsFileError(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing.tar")
+	if _, err := archiveRoot(missing); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("archive root error = %v, want missing file", err)
+	}
+	if err := run(t.Context(), []string{"image", "config", "oci-archive:" + missing}); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("archive config error = %v, want missing file", err)
 	}
 }
 
