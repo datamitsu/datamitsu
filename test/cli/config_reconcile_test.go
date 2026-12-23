@@ -1,8 +1,10 @@
 package cli_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,6 +40,53 @@ func TestConfigReconcileDryRunGolden(t *testing.T) {
 		t.Errorf("`config reconcile --dry-run` wrote to stderr:\n%s", res.Stderr)
 	}
 	clitest.AssertGolden(t, "config_reconcile_dry_run", norm.Apply(res.Stdout))
+}
+
+func TestConfigReconcileEmbeddedTurbo(t *testing.T) {
+	p := clitest.NewProject(t)
+	path := filepath.Join(p.Dir, "turbo.json")
+	reconcile := func() {
+		t.Helper()
+		res := clitest.Run(t, clitest.RunOptions{Dir: p.Dir, CacheDir: "", Env: nil, Stdin: "", Timeout: 0},
+			"--no-auto-config", "config", "reconcile", "--skip-fix")
+		if res.ExitCode != 0 {
+			t.Fatalf("reconcile exit = %d\n%s\n%s", res.ExitCode, res.Stdout, res.Stderr)
+		}
+	}
+	read := func() string {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+
+	reconcile()
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Fatalf("expected turbo.json to stay absent, got %v", err)
+	}
+
+	p.WriteFile("turbo.json", `{"globalPassThroughEnv":["HOME","CI"],"tasks":{"build":{}}}`)
+	reconcile()
+	first := read()
+	var cfg struct {
+		GlobalPassThroughEnv []string                   `json:"globalPassThroughEnv"`
+		Tasks                map[string]json.RawMessage `json:"tasks"`
+	}
+	if err := json.Unmarshal([]byte(first), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"DATAMITSU_FARM", "HOME", "CI"}; !slices.Equal(cfg.GlobalPassThroughEnv, want) {
+		t.Fatalf("globalPassThroughEnv = %q, want %q", cfg.GlobalPassThroughEnv, want)
+	}
+	if len(cfg.Tasks) != 1 || string(cfg.Tasks["build"]) != "{}" {
+		t.Fatalf("tasks changed: %s", first)
+	}
+	reconcile()
+	if got := read(); got != first {
+		t.Fatalf("repeated reconcile changed turbo.json:\nbefore: %q\nafter: %q", first, got)
+	}
 }
 
 func TestConfigReconcileOptInToolsDryRun(t *testing.T) {

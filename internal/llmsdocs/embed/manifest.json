@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "40695248757ffd5c0733831a5c4562a7",
+  "pageSetHash": "cd44b577e6e416e21ee76a47b0bff6cd",
   "pages": [
     {
       "slug": "about",
@@ -460,8 +460,8 @@
       "url": "https://datamitsu.com/docs/reference/cli-commands.md",
       "title": "CLI Commands",
       "description": "Complete reference for all datamitsu CLI commands",
-      "bytes": 198710,
-      "contentHash": "fba9c15180e1e7eb22ba18ec916643f7"
+      "bytes": 198978,
+      "contentHash": "1ed3c94294156197e511380eb9e132da"
     },
     {
       "slug": "reference/comparison",
