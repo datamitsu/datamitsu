@@ -95,8 +95,8 @@ func (i *Installer) ejectConflicts(name string, cfg config.ManagedConfig) []*Eje
 		if !i.fileExists(target.path) {
 			continue
 		}
-		data, err := os.ReadFile(target.path)
-		if err == nil && i.holdsOnlyWhatIsRendered(name, data, pristine, target.alternate) {
+		data, _, err := config.ReadManagedFile(i.rootPath, target.path)
+		if err == nil && data != nil && i.holdsOnlyWhatIsRendered(name, data, pristine, target.alternate) {
 			continue
 		}
 		rel, relErr := filepath.Rel(i.rootPath, target.path)
