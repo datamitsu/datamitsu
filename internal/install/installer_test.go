@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -1903,6 +1904,294 @@ func TestNewInstallerWithLayerMap(t *testing.T) {
 	}
 	if installer.layerMap != layerMap {
 		t.Error("layerMap not stored in installer")
+	}
+}
+
+func TestInstallConfigPreservesFileCreatedAfterLayerEvaluation(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "main.yml")
+	if err := os.WriteFile(path, []byte("new local content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cached := "rendered before the file appeared"
+	layers := config.ManagedConfigLayerMap{
+		"main.yml": {Layers: []config.ManagedConfigLayerEntry{{LayerName: "default", GeneratedContent: &cached}}, FileName: "main.yml", OriginalContent: nil, FinalConfig: config.ManagedConfig{ProjectTypes: nil, Tools: nil, Scope: "", OtherFileNameList: nil, DeleteOnly: false, LinkTarget: "", ExpectChainHash: "", Ejectable: false, Placement: "", Render: nil, Content: nil}, PristineContent: nil, RenderFailed: false, SourceLayers: nil},
+	}
+	i := NewInstaller(dir, dir, nil, nil, nil, goja.New(), &layers)
+	result := i.installConfig(context.Background(), "main.yml", config.ManagedConfig{Scope: config.ScopeGitRoot, ProjectTypes: nil, Tools: nil, OtherFileNameList: nil, DeleteOnly: false, LinkTarget: "", ExpectChainHash: "", Ejectable: false, Placement: "", Render: nil, Content: nil}, false)
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != "new local content" || result.Error == nil {
+		t.Fatalf("expected conflict and preserved file; got %q, read error %v, install error %v", got, err, result.Error)
+	}
+}
+
+func TestInstallConfigPreservesAlternateWhenMainIsSkipped(t *testing.T) {
+	dir := t.TempDir()
+	alt := filepath.Join(dir, "alternate.yml")
+	if err := os.WriteFile(alt, []byte("keep this config"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("alternate.yml", filepath.Join(dir, "main.yml")); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	i := NewInstaller(dir, dir, nil, nil, nil, goja.New(), nil)
+	cfg := config.ManagedConfig{OtherFileNameList: []string{"alternate.yml"}, ProjectTypes: nil, Tools: nil, Scope: "", DeleteOnly: false, LinkTarget: "", ExpectChainHash: "", Ejectable: false, Placement: "", Render: nil, Content: nil}
+	for _, dryRun := range []bool{true, false} {
+		result := i.installConfig(context.Background(), "main.yml", cfg, dryRun)
+		got, err := os.ReadFile(alt)
+		if result.Error != nil || result.Action != "skipped" || len(result.DeletedFiles) != 0 || err != nil || string(got) != "keep this config" {
+			t.Fatalf("dry run %v: expected untouched alternate; got result %+v, content %q, read error %v", dryRun, result, got, err)
+		}
+	}
+}
+
+func TestInstallConfigPreservesMainThroughAlternateAlias(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "main.yml")
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(".", filepath.Join(dir, "alias")); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	vm := goja.New()
+	render, err := vm.RunString(`() => "new"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := NewInstaller(dir, dir, nil, nil, nil, vm, nil)
+	cfg := config.ManagedConfig{Content: render, OtherFileNameList: []string{"alias/main.yml"}, ProjectTypes: nil, Tools: nil, Scope: "", DeleteOnly: false, LinkTarget: "", ExpectChainHash: "", Ejectable: false, Placement: "", Render: nil}
+	result := i.installConfig(context.Background(), "main.yml", cfg, false)
+	got, err := os.ReadFile(path)
+	if result.Error != nil || len(result.DeletedFiles) != 0 || err != nil || string(got) != "new" {
+		t.Fatalf("expected published main file; got %q, read error %v, result %+v", got, err, result)
+	}
+}
+
+func TestInstallConfigPreservesAlternateChangedDuringRender(t *testing.T) {
+	for _, exists := range []bool{false, true} {
+		t.Run(fmt.Sprintf("exists=%t", exists), func(t *testing.T) {
+			dir := t.TempDir()
+			alt := filepath.Join(dir, "alternate.yml")
+			mainPath := filepath.Join(dir, "main.yml")
+			pristine := "pristine"
+			if exists {
+				if err := os.WriteFile(mainPath, []byte("original main"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(alt, []byte(pristine), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			vm := goja.New()
+			render := vm.ToValue(func() string {
+				if err := os.WriteFile(alt, []byte("local edit"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				return pristine
+			})
+			layers := config.ManagedConfigLayerMap{"main.yml": {PristineContent: &pristine, FileName: "main.yml", OriginalContent: nil, Layers: nil, FinalConfig: config.ManagedConfig{ProjectTypes: nil, Tools: nil, Scope: "", OtherFileNameList: nil, DeleteOnly: false, LinkTarget: "", ExpectChainHash: "", Ejectable: false, Placement: "", Render: nil, Content: nil}, RenderFailed: false, SourceLayers: nil}}
+			i := NewInstaller(dir, dir, nil, nil, nil, vm, &layers)
+			cfg := config.ManagedConfig{Ejectable: true, Content: render, OtherFileNameList: []string{"alternate.yml"}, ProjectTypes: nil, Tools: nil, Scope: "", DeleteOnly: false, LinkTarget: "", ExpectChainHash: "", Placement: "", Render: nil}
+			result := i.installConfig(context.Background(), "main.yml", cfg, false)
+			got, err := os.ReadFile(alt)
+			if result.Error == nil || len(result.DeletedFiles) != 0 || err != nil || string(got) != "local edit" {
+				t.Fatalf("expected conflict and preserved alternate; got %q, read error %v, result %+v", got, err, result)
+			}
+			main, err := os.ReadFile(mainPath)
+			if exists && (err != nil || string(main) != "original main") {
+				t.Fatalf("main changed on conflict: %q, read error %v", main, err)
+			}
+			if !exists && !os.IsNotExist(err) {
+				t.Fatalf("main should not be created on conflict: %q, read error %v", main, err)
+			}
+		})
+	}
+}
+
+func TestInstallConfigRejectsLateHardLinkBeforePublication(t *testing.T) {
+	dir := t.TempDir()
+	mainPath, alt := filepath.Join(dir, "main.yml"), filepath.Join(dir, "alt.yml")
+	if err := os.WriteFile(mainPath, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	vm := goja.New()
+	render := vm.ToValue(func() string {
+		if err := os.Link(mainPath, alt); err != nil {
+			t.Fatal(err)
+		}
+		return "replacement"
+	})
+	pristine := "original"
+	layers := config.ManagedConfigLayerMap{"main.yml": {PristineContent: &pristine, FileName: "main.yml", OriginalContent: nil, Layers: nil, FinalConfig: config.ManagedConfig{ProjectTypes: nil, Tools: nil, Scope: "", OtherFileNameList: nil, DeleteOnly: false, LinkTarget: "", ExpectChainHash: "", Ejectable: false, Placement: "", Render: nil, Content: nil}, RenderFailed: false, SourceLayers: nil}}
+	i := NewInstaller(dir, dir, nil, nil, nil, vm, &layers)
+	cfg := config.ManagedConfig{Scope: config.ScopeGitRoot, Ejectable: true, Content: render, OtherFileNameList: []string{"alt.yml"}, ProjectTypes: nil, Tools: nil, DeleteOnly: false, LinkTarget: "", ExpectChainHash: "", Placement: "", Render: nil}
+	result := i.installConfig(context.Background(), "main.yml", cfg, false)
+	if result.Error == nil || len(result.DeletedFiles) != 0 {
+		t.Fatalf("expected alternate conflict, got %+v", result)
+	}
+	for _, path := range []string{mainPath, alt} {
+		if got, err := os.ReadFile(path); err != nil || string(got) != "original" {
+			t.Fatalf("expected unchanged %s, got %q, %v", path, got, err)
+		}
+	}
+}
+
+func TestInstallConfigRejectsAlternateDirectoryBeforePublication(t *testing.T) {
+	dir := t.TempDir()
+	alt := filepath.Join(dir, "alt.yml")
+	if err := os.Mkdir(alt, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	child := filepath.Join(alt, "keep")
+	if err := os.WriteFile(child, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	vm := goja.New()
+	i := NewInstaller(dir, dir, nil, nil, nil, vm, nil)
+	cfg := config.ManagedConfig{Content: vm.ToValue(func() string { return "new" }), OtherFileNameList: []string{"alt.yml"}, ProjectTypes: nil, Tools: nil, Scope: "", DeleteOnly: false, LinkTarget: "", ExpectChainHash: "", Ejectable: false, Placement: "", Render: nil}
+	for _, dryRun := range []bool{false, true} {
+		result := i.installConfig(context.Background(), "main.yml", cfg, dryRun)
+		if result.Error == nil || len(result.DeletedFiles) != 0 {
+			t.Fatalf("dry run %v: expected directory conflict, got %+v", dryRun, result)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "main.yml")); !os.IsNotExist(err) {
+			t.Fatalf("dry run %v: unexpected main file: %v", dryRun, err)
+		}
+		if got, err := os.ReadFile(child); err != nil || string(got) != "keep" {
+			t.Fatalf("expected unchanged alternate, got %q, %v", got, err)
+		}
+	}
+	if err := os.Remove(child); err != nil {
+		t.Fatal(err)
+	}
+	result := i.installConfig(context.Background(), "main.yml", cfg, false)
+	if result.Error == nil || len(result.DeletedFiles) != 0 {
+		t.Fatalf("expected empty directory conflict, got %+v", result)
+	}
+	if info, err := os.Lstat(alt); err != nil || !info.IsDir() {
+		t.Fatalf("expected unchanged directory: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "main.yml")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected main file: %v", err)
+	}
+}
+
+func TestInstallConfigPreviewsApprovedHardLinkRemoval(t *testing.T) {
+	dir := t.TempDir()
+	mainPath, alt := filepath.Join(dir, "main.yml"), filepath.Join(dir, "alt.yml")
+	pristine := "original"
+	if err := os.WriteFile(mainPath, []byte(pristine), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(mainPath, alt); err != nil {
+		t.Fatal(err)
+	}
+	vm := goja.New()
+	layers := config.ManagedConfigLayerMap{"main.yml": {PristineContent: &pristine, FileName: "main.yml", OriginalContent: nil, Layers: nil, FinalConfig: config.ManagedConfig{ProjectTypes: nil, Tools: nil, Scope: "", OtherFileNameList: nil, DeleteOnly: false, LinkTarget: "", ExpectChainHash: "", Ejectable: false, Placement: "", Render: nil, Content: nil}, RenderFailed: false, SourceLayers: nil}}
+	i := NewInstaller(dir, dir, nil, nil, nil, vm, &layers)
+	cfg := config.ManagedConfig{Scope: config.ScopeGitRoot, Ejectable: true, Content: vm.ToValue(func() string { return "replacement" }), OtherFileNameList: []string{"alt.yml"}, ProjectTypes: nil, Tools: nil, DeleteOnly: false, LinkTarget: "", ExpectChainHash: "", Placement: "", Render: nil}
+	for _, dryRun := range []bool{true, false} {
+		result := i.installConfig(context.Background(), "main.yml", cfg, dryRun)
+		if result.Error != nil || len(result.DeletedFiles) != 1 || result.DeletedFiles[0] != alt {
+			t.Fatalf("dry run %v: expected alternate removal, got %+v", dryRun, result)
+		}
+		_, err := os.Lstat(alt)
+		if (dryRun && err != nil) || (!dryRun && !os.IsNotExist(err)) {
+			t.Fatalf("dry run %v: unexpected alternate state: %v", dryRun, err)
+		}
+	}
+}
+
+func TestInstallConfigRejectsAbsentAlternateAncestor(t *testing.T) {
+	dir := t.TempDir()
+	vm := goja.New()
+	i := NewInstaller(dir, dir, nil, nil, nil, vm, nil)
+	cfg := config.ManagedConfig{Content: vm.ToValue(func() string { return "new" }), OtherFileNameList: []string{"nested"}, ProjectTypes: nil, Tools: nil, Scope: "", DeleteOnly: false, LinkTarget: "", ExpectChainHash: "", Ejectable: false, Placement: "", Render: nil}
+	for _, dryRun := range []bool{true, false} {
+		result := i.installConfig(context.Background(), "nested/main.yml", cfg, dryRun)
+		if result.Error == nil || len(result.DeletedFiles) != 0 {
+			t.Fatalf("dry run %v: expected overlapping path conflict, got %+v", dryRun, result)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "nested")); !os.IsNotExist(err) {
+			t.Fatalf("dry run %v: unexpected parent state: %v", dryRun, err)
+		}
+	}
+}
+
+func TestInstallConfigRejectsAmbiguousAlternateParents(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		main string
+		alt  string
+	}{
+		{"case-folded missing ancestor", "nested/main.yml", "Nested"},
+		{"aliased missing ancestor", "real/nested/main.yml", "alias/nested"},
+		{"required symlink", "alias/main.yml", "./alias"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.Mkdir(filepath.Join(dir, "real"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if tc.name != "case-folded missing ancestor" {
+				if err := os.Symlink("real", filepath.Join(dir, "alias")); err != nil {
+					t.Skipf("symlink unavailable: %v", err)
+				}
+			}
+			vm := goja.New()
+			i := NewInstaller(dir, dir, nil, nil, nil, vm, nil)
+			cfg := config.ManagedConfig{Content: vm.ToValue(func() string { return "new" }), OtherFileNameList: []string{tc.alt}, ProjectTypes: nil, Tools: nil, Scope: "", DeleteOnly: false, LinkTarget: "", ExpectChainHash: "", Ejectable: false, Placement: "", Render: nil}
+			for _, dryRun := range []bool{true, false} {
+				result := i.installConfig(context.Background(), tc.main, cfg, dryRun)
+				if result.Error == nil || len(result.DeletedFiles) != 0 {
+					t.Fatalf("dry run %v: expected path conflict, got %+v", dryRun, result)
+				}
+				if _, err := os.Lstat(filepath.Join(dir, tc.main)); !os.IsNotExist(err) {
+					t.Fatalf("dry run %v: unexpected main file: %v", dryRun, err)
+				}
+			}
+			for _, parent := range []string{"nested", "real/nested", "real/main.yml"} {
+				if _, err := os.Lstat(filepath.Join(dir, parent)); !os.IsNotExist(err) {
+					t.Fatalf("unexpected published path %s: %v", parent, err)
+				}
+			}
+			if tc.name != "case-folded missing ancestor" {
+				if target, err := os.Readlink(filepath.Join(dir, "alias")); err != nil || target != "real" {
+					t.Fatalf("symlink changed: %q, %v", target, err)
+				}
+			}
+		})
+	}
+}
+
+func TestInstallConfigRejectsAmbiguousHardLinkSpelling(t *testing.T) {
+	dir := t.TempDir()
+	mainPath, alt := filepath.Join(dir, "Main.yml"), filepath.Join(dir, "Alt.yml")
+	if err := os.WriteFile(mainPath, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(mainPath, alt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "main.yml")); os.IsNotExist(err) {
+		t.Skip("requires a case-insensitive filesystem")
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	vm := goja.New()
+	i := NewInstaller(dir, dir, nil, nil, nil, vm, nil)
+	cfg := config.ManagedConfig{Content: vm.ToValue(func() string { return "replacement" }), OtherFileNameList: []string{"alt.yml"}, ProjectTypes: nil, Tools: nil, Scope: "", DeleteOnly: false, LinkTarget: "", ExpectChainHash: "", Ejectable: false, Placement: "", Render: nil}
+	for _, dryRun := range []bool{true, false} {
+		result := i.installConfig(context.Background(), "main.yml", cfg, dryRun)
+		if result.Error == nil || len(result.DeletedFiles) != 0 {
+			t.Fatalf("dry run %v: expected ambiguous hard-link conflict, got %+v", dryRun, result)
+		}
+		for _, path := range []string{mainPath, alt} {
+			if got, err := os.ReadFile(path); err != nil || string(got) != "original" {
+				t.Fatalf("dry run %v: expected unchanged %s, got %q, %v", dryRun, path, got, err)
+			}
+		}
 	}
 }
 

@@ -104,6 +104,10 @@ configuration. Never ship this guide to consumers.
 Entries are newest first. Each entry names the first version that has the change and
 tells you what to do about it.
 
+- **after v0.7.3** - Use distinct repository file paths in `otherFileNameList`.
+  Remove entries that name directories, contain the main file, or ambiguously
+  alias it. Use the actual file names and avoid symlinked parent directories.
+
 - **after v0.6.2** - Names such as `tool` and `tool.exe` cannot be linked in the same
   dependency `PATH` directory. Rename one app and update references.
 

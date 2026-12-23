@@ -2,9 +2,12 @@ package config
 
 import (
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"syscall"
 
 	"github.com/datamitsu/datamitsu/internal/trace"
 
@@ -57,9 +60,9 @@ func ApplyProjectContext(obj *goja.Object, projectTypes []string, locations []Pr
 
 // readFileContent reads a file from disk and returns its content as a *string.
 // Returns nil if the file doesn't exist or cannot be read.
-func readFileContent(path string) *string {
-	data, err := os.ReadFile(path)
-	if err != nil {
+func readFileContent(rootPath, path string) *string {
+	data, _, err := ReadManagedFile(rootPath, path)
+	if err != nil || data == nil {
 		return nil
 	}
 	content := string(data)
@@ -74,6 +77,44 @@ func getPriorLayerContent(priorLayers ManagedConfigLayerMap, fileName string) *s
 		return nil
 	}
 	return GetLastGeneratedContent(history)
+}
+
+// ReadManagedFile reads a regular file beneath rootPath. For an entry that is not regular, it returns the entry's metadata without opening it.
+func ReadManagedFile(rootPath, path string) ([]byte, fs.FileInfo, error) {
+	name, err := filepath.Rel(rootPath, path)
+	if err != nil {
+		return nil, nil, fmt.Errorf("resolve managed config path: %w", err)
+	}
+	root, err := os.OpenRoot(rootPath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open repository root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	info, err := root.Lstat(name)
+	if err != nil {
+		return nil, nil, fmt.Errorf("inspect managed config path: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, info, nil
+	}
+	// A path swapped to a FIFO must not block before the descriptor check.
+	file, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open managed config file: %w", err)
+	}
+	defer func() { _ = file.Close() }()
+	opened, err := file.Stat()
+	if err != nil {
+		return nil, nil, fmt.Errorf("inspect managed config entry: %w", err)
+	}
+	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		return nil, nil, fmt.Errorf("managed config changed while opening %s", name)
+	}
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return nil, opened, fmt.Errorf("read managed config: %w", err)
+	}
+	return data, opened, nil
 }
 
 // MergeManagedConfigLayers merges evaluated content from a config layer into the layer map.
@@ -171,7 +212,7 @@ func EvaluateManagedConfigContentWithProjects(cfg *Config, vm *goja.Runtime, roo
 				basePath = rootPath
 			}
 			cntManagedConfigReads.Add(1)
-			originalContent := readFileContent(filepath.Join(basePath, name))
+			originalContent := readFileContent(rootPath, filepath.Join(basePath, name))
 			priorLayers[name] = &ManagedConfigLayerHistory{
 				Layers:          nil,
 				FinalConfig:     ManagedConfig{ProjectTypes: nil, Tools: nil, Scope: "", OtherFileNameList: nil, DeleteOnly: false, LinkTarget: "", ExpectChainHash: "", Ejectable: false, Placement: "", Render: nil, Content: nil},
@@ -217,6 +258,9 @@ func EvaluateManagedConfigContentWithProjects(cfg *Config, vm *goja.Runtime, roo
 		}
 		if history, ok := priorLayers[name]; ok {
 			cc.OriginalContent = history.OriginalContent
+			if cc.OriginalContent != nil {
+				cc.ExistingPath = &cc.OutputPath
+			}
 		}
 		contextObj := NewContentContextObject(vm, cc)
 

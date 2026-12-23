@@ -108,6 +108,9 @@ func NewWithOptions(ctx context.Context, binaryCommandOverride string, opts Opti
 	e.initTools()
 	e.initFacts()
 	e.initPNPMWorkspaceDefaults()
+	if err := e.initSourceFarm(); err != nil {
+		return nil, err
+	}
 	e.initConfigInputs()
 	e.initNonDeterminismShims()
 	globalsSpan.End()
