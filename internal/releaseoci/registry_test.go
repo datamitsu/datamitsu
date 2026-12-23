@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -58,6 +59,8 @@ func TestRunRegistryManifestPublishProbeAndRead(t *testing.T) {
 			manifestPresent = true
 			w.Header().Set("Docker-Content-Digest", manifestDigest.String())
 			w.WriteHeader(http.StatusCreated)
+		case r.Method == http.MethodPut && r.URL.Path == repositoryPath+"/manifests/denied":
+			http.Error(w, "denied", http.StatusForbidden)
 		default:
 			t.Errorf("unexpected registry request: %s %s", r.Method, r.URL.String())
 			http.Error(w, "unexpected request", http.StatusNotFound)
@@ -101,6 +104,9 @@ func TestRunRegistryManifestPublishProbeAndRead(t *testing.T) {
 	if err := os.WriteFile(manifestFile, manifest, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := run(t.Context(), []string{"manifest", "put", registry + "/releases/tool:denied", manifestFile}); err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatalf("manifest push rejection = %v, want HTTP 403", err)
+	}
 	out = captureRunStdout(t, func() error {
 		return run(context.Background(), []string{"manifest", "put", ref, manifestFile})
 	})
@@ -130,6 +136,35 @@ func TestRunRegistryManifestPublishProbeAndRead(t *testing.T) {
 	var decoded map[string]any
 	if err := json.Unmarshal([]byte(out), &decoded); err != nil {
 		t.Fatalf("read manifest is not JSON: %v", err)
+	}
+	output, err := os.CreateTemp(t.TempDir(), "closed-output")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := output.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stdout := os.Stdout
+	os.Stdout = output
+	defer func() { os.Stdout = stdout }()
+	for _, args := range [][]string{{"manifest", "probe", ref}, {"image", "inspect", ref}, {"manifest", "put", ref, manifestFile}} {
+		if err := run(t.Context(), args); !errors.Is(err, os.ErrClosed) {
+			t.Errorf("run(%q) with closed stdout: got %v, want closed file error", args, err)
+		}
+	}
+}
+
+func TestManifestOutputReportsClosedFile(t *testing.T) {
+	output, err := os.CreateTemp(t.TempDir(), "output")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := output.Close(); err != nil {
+		t.Fatal(err)
+	}
+	err = writeManifest(output, strings.NewReader(`{"schemaVersion":2}`))
+	if !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("write manifest to closed output: got %v, want closed file error", err)
 	}
 }
 

@@ -74,6 +74,56 @@ func TestPullManifest_BodyDigestMismatchIsFatal(t *testing.T) {
 	}
 }
 
+func TestPullManifestRejectsConflictingRegistryDigest(t *testing.T) {
+	body := []byte(`{"schemaVersion":2}`)
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
+		w.Header().Set("Docker-Content-Digest", sha256Digest([]byte("different")))
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+	r := newTestResolver(srv.URL, t.TempDir())
+	_, err := r.PullManifest(t.Context(), "owner/repo", sha256Digest(body))
+	if !IsDigestMismatch(err) || requests.Load() != 1 {
+		t.Fatalf("expected permanent digest mismatch, got %v after %d requests", err, requests.Load())
+	}
+}
+
+func TestPullBlobDoesNotRetryForbidden(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+	r := newTestResolver(srv.URL, t.TempDir())
+	_, err := r.PullBlob(t.Context(), "owner/repo", sha256Digest([]byte("x")), 1, 1024, "fixture", t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "403") || requests.Load() != 1 {
+		t.Fatalf("expected permanent HTTP 403, got %v after %d requests", err, requests.Load())
+	}
+}
+
+func TestPullBlobRejectsOversizeBeforeNetwork(t *testing.T) {
+	r := newTestResolver("http://127.0.0.1:1", t.TempDir())
+	_, err := r.PullBlob(t.Context(), "owner/repo", sha256Digest([]byte("fixture")), 7, 6, "fixture", t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "declared size 7 exceeds") {
+		t.Fatalf("expected declared size rejection, got %v", err)
+	}
+}
+
+func TestPullRejectsInvalidRepository(t *testing.T) {
+	r := newTestResolver("http://127.0.0.1:1", t.TempDir())
+	pin := sha256Digest([]byte("fixture"))
+	if _, err := r.PullManifest(t.Context(), "invalid repository", pin); err == nil || !strings.Contains(err.Error(), "invalid reference") {
+		t.Fatalf("expected invalid manifest repository error, got %v", err)
+	}
+	if _, err := r.PullBlob(t.Context(), "invalid repository", pin, 7, 1024, "fixture", t.TempDir()); err == nil || !strings.Contains(err.Error(), "invalid reference") {
+		t.Fatalf("expected invalid blob repository error, got %v", err)
+	}
+}
+
 func TestPullManifest_NotFound(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)

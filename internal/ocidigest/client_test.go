@@ -30,6 +30,23 @@ func newTestResolver(serverURL, cacheDir string) *Resolver {
 	}
 }
 
+func TestResolveReportsTokenEndpointDenial(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/token", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	})
+	mux.HandleFunc("/v2/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer realm="http://%s/token",service="test"`, r.Host))
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	_, err := newTestResolver(srv.URL, t.TempDir()).Resolve(t.Context(), "owner/repo", "tag")
+	if err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatalf("expected token endpoint HTTP 403, got %v", err)
+	}
+}
+
 func TestResolve_BearerChallengeFlow(t *testing.T) {
 	var tokenHits, manifestHits int
 	mux := http.NewServeMux()
