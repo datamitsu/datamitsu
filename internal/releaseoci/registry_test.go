@@ -77,6 +77,11 @@ func TestRunRegistryManifestPublishProbeAndRead(t *testing.T) {
 	if out != "absent\n" {
 		t.Fatalf("initial probe output = %q, want absent", out)
 	}
+	if got := captureRunStdout(t, func() error {
+		return run(t.Context(), []string{"manifest", "get-if-present", ref})
+	}); got != "" {
+		t.Fatalf("optional absent manifest output = %q, want empty", got)
+	}
 
 	blobFile := filepath.Join(t.TempDir(), "blob")
 	if err := os.WriteFile(blobFile, blob, 0o600); err != nil {

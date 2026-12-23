@@ -156,7 +156,7 @@ func TestCopyGraphRejectsInvalidInputs(t *testing.T) {
 }
 
 func TestRunRejectsMalformedRequests(t *testing.T) {
-	for _, args := range [][]string{{}, {"manifest"}, {"manifest", "probe"}, {"blob", "pull", "x", "y"}, {"graph", "copy", "x", "y"}, {"unknown", "operation"}} {
+	for _, args := range [][]string{{}, {"manifest"}, {"manifest", "probe"}, {"manifest", "get"}, {"manifest", "put"}, {"manifest", "unknown"}, {"image", "inspect"}, {"config", "get"}, {"blob", "pull", "x", "y"}, {"graph", "copy", "x", "y"}, {"unknown", "operation"}} {
 		if err := run(context.Background(), args); err == nil {
 			t.Errorf("run(%q) unexpectedly succeeded", args)
 		}
