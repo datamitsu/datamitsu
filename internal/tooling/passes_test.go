@@ -29,15 +29,22 @@ func TestPassesOf(t *testing.T) {
 		proc ProcessResult
 		want []string
 	}{
-		{"no parser keeps the exit-status rule", ProcessResult{ID: "", Files: nil, State: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Extraction: ExtractionNone}, covered},
-		{"parsed, nothing found", ProcessResult{ID: "", Files: nil, State: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Extraction: ExtractionParsedClean}, covered},
-		{"a finding keeps its file uncached", ProcessResult{ID: "", Files: nil, State: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Extraction: ExtractionParsedFindings, Diagnostics: finding(a)}, []string{b}},
-		{"findings on every file", ProcessResult{ID: "", Files: nil, State: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Extraction: ExtractionParsedFindings, Diagnostics: append(finding(a), finding(b)...)}, []string{}},
-		{"a file-less finding blocks every file", ProcessResult{ID: "", Files: nil, State: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Extraction: ExtractionParsedFindings, Diagnostics: finding("")}, nil},
-		{"a finding outside the process blocks every file", ProcessResult{ID: "", Files: nil, State: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Extraction: ExtractionParsedFindings, Diagnostics: finding("/elsewhere/c.txt")}, nil},
-		{"a parse failure passes nothing", ProcessResult{ID: "", Files: nil, State: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Extraction: ExtractionParseFailed}, nil},
-		{"an unavailable parser passes nothing", ProcessResult{ID: "", Files: nil, State: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Extraction: ExtractionParserUnavailable}, nil},
-		{"a truncated output passes nothing", ProcessResult{ID: "", Files: nil, State: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Extraction: ExtractionTruncated}, nil},
+		{"no parser keeps the exit-status rule", ProcessResult{Extraction: ExtractionNone}, covered},
+		{"parsed, nothing found", ProcessResult{Extraction: ExtractionParsedClean}, covered},
+		{"a finding keeps its file uncached", ProcessResult{Extraction: ExtractionParsedFindings, Diagnostics: finding(a)}, []string{b}},
+		{"findings on every file", ProcessResult{Extraction: ExtractionParsedFindings, Diagnostics: append(finding(a), finding(b)...)}, []string{}},
+		{"a file-less finding blocks every file", ProcessResult{Extraction: ExtractionParsedFindings, Diagnostics: finding("")}, nil},
+		{"a finding outside the process blocks every file", ProcessResult{Extraction: ExtractionParsedFindings, Diagnostics: finding("/elsewhere/c.txt")}, nil},
+		{"a parse failure passes nothing", ProcessResult{Extraction: ExtractionParseFailed}, nil},
+		{"an unavailable parser passes nothing", ProcessResult{Extraction: ExtractionParserUnavailable}, nil},
+		{"a truncated output passes nothing", ProcessResult{Extraction: ExtractionTruncated}, nil},
+		{"empty skip blocks every file", ProcessResult{Extraction: ExtractionParsedClean, InputPartial: true, Skipped: []InputSkip{{}}}, nil},
+		{"unmapped skip blocks every file", ProcessResult{Extraction: ExtractionParsedClean, InputPartial: true, Skipped: []InputSkip{{File: "/elsewhere/c.txt"}}}, nil},
+		{"noncanonical absolute skip blocks every file", ProcessResult{Extraction: ExtractionParsedClean, InputPartial: true, Skipped: []InputSkip{{File: "/w/../w/a.txt"}}}, nil},
+		{"a skipped input blocks only its file", ProcessResult{Extraction: ExtractionParsedClean, Skipped: []InputSkip{{File: a}}}, []string{b}},
+		{"extraction loss blocks passes even with skips", ProcessResult{Extraction: ExtractionParsedClean, Skipped: []InputSkip{{File: a}}, ExtractionPartial: true}, nil},
+		{"partial input with per-file skips keeps unaffected files", ProcessResult{Extraction: ExtractionParsedClean, InputPartial: true, Skipped: []InputSkip{{File: a}}}, []string{b}},
+		{"legacy partial blocks all passes", ProcessResult{Extraction: ExtractionParsedClean, InputPartial: true}, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -122,6 +129,7 @@ func TestVerdictEligible(t *testing.T) {
 		}, false},
 		{"an unavailable parser", ExecutionResult{ToolName: "", TaskID: "", Success: false, Output: "", Error: nil, Duration: 0, Command: "", ExitCode: 0, WorkingDir: "", RelativeDir: "", Scope: "", Batch: false, Cancelled: false, FailureReason: 0, StartedAt: zerovalue_time.Time{}, EndedAt: zerovalue_time.Time{}, FilesNotRun: 0, UnparsedFailures: nil, CapturedStdout: "", Diagnostics: nil, ParseFailed: false, FailOn: "", Files: nil, FileResults: nil, Cached: false, WholeUnit: false, UnitDir: "", cached: nil, Processes: []ProcessResult{{ID: "", Files: nil, ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", State: ProcessRan, Extraction: ExtractionParserUnavailable}}}, false},
 		{"a dry run", ExecutionResult{ToolName: "", TaskID: "", Success: false, Output: "", Error: nil, Duration: 0, Command: "", ExitCode: 0, WorkingDir: "", RelativeDir: "", Scope: "", Batch: false, Cancelled: false, FailureReason: 0, StartedAt: zerovalue_time.Time{}, EndedAt: zerovalue_time.Time{}, FilesNotRun: 0, UnparsedFailures: nil, CapturedStdout: "", Diagnostics: nil, ParseFailed: false, FailOn: "", Files: nil, FileResults: nil, Cached: false, WholeUnit: false, UnitDir: "", cached: nil, Processes: []ProcessResult{{ID: "", Files: nil, ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", State: ProcessNotStarted, Extraction: ExtractionNone}}}, false},
+		{"input skip", ExecutionResult{Processes: []ProcessResult{{State: ProcessRan, Extraction: ExtractionParsedClean, InputPartial: true}}}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -132,14 +140,20 @@ func TestVerdictEligible(t *testing.T) {
 	}
 }
 
-// fileParser answers every parse with the findings its function gives for the
-// command's stdout, which the scripts below set to the file they were handed.
+// fileParser answers every parse with the findings and skips its functions
+// produce from the command's stdout, which the scripts set to the input path.
 type fileParser struct {
 	findings func(stdout string) []diagnostic.Diagnostic
+	skips    func(stdout string) []InputSkip
 }
 
 func (p fileParser) Parse(_ context.Context, _, parser, _ string, stdout, _ []byte, _ int32) (ParseAnswer, error) {
-	return ParseAnswer{FormatParser: false, Partial: false, Diagnostics: p.findings(strings.TrimSpace(string(stdout))), Recognized: true, Format: parser}, nil
+	input := strings.TrimSpace(string(stdout))
+	var skips []InputSkip
+	if p.skips != nil {
+		skips = p.skips(input)
+	}
+	return ParseAnswer{Diagnostics: p.findings(input), Skipped: skips, Recognized: true, Format: parser}, nil
 }
 
 func (fileParser) Fallback(context.Context, string, []byte, []byte, int32) (ParseAnswer, error) {
@@ -249,6 +263,38 @@ func TestBatchLintPassAttribution(t *testing.T) {
 			}
 			if got := cachedFiles(t, c, cache.OperationLint, files); !slices.Equal(got, tc.want) {
 				t.Errorf("cached = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSkippedInputsOnlyCacheValidatedFiles(t *testing.T) {
+	cases := []struct {
+		name string
+		skip func(root string) InputSkip
+		want []string
+	}{
+		{"empty path", func(string) InputSkip { return InputSkip{Reason: "unknown"} }, nil},
+		{"foreign path", func(string) InputSkip { return InputSkip{File: "/elsewhere/c.txt", Reason: "unknown"} }, nil},
+		{"noncanonical absolute path", func(root string) InputSkip {
+			return InputSkip{File: root + string(os.PathSeparator) + "." + string(os.PathSeparator) + "a.txt", Reason: "unknown"}
+		}, []string{"b.txt"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var root string
+			parser := fileParser{
+				findings: func(string) []diagnostic.Diagnostic { return nil },
+				skips:    func(string) []InputSkip { return []InputSkip{tc.skip(root)} },
+			}
+			e, c, r, files := c1Project(t, parser)
+			root = r
+			task := c1Task(config.OpLint, config.ToolScopeRepository, []string{"{files}"}, files, root)
+			if result := e.executeTask(context.Background(), task); !result.Success {
+				t.Fatalf("an exit-0 tool failed: %v", result.Error)
+			}
+			if got := cachedFiles(t, c, cache.OperationLint, files); !slices.Equal(got, tc.want) {
+				t.Errorf("cached = %v, want only validated files %v", got, tc.want)
 			}
 		})
 	}

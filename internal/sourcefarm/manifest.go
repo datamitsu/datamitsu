@@ -95,7 +95,8 @@ import (
 // Version 14 retires entries that recorded a single-file binary app's command as the bare
 // content-addressed file older cores published; the command is now the executable named after
 // the app inside its installation directory, under a new store identity.
-const ManifestFormatVersion = 15
+// Version 16 requires native Node/Bun launcher health paths and UV dependency identity.
+const ManifestFormatVersion = 16
 
 // Origin records how the farm's root was established.
 type Origin string
