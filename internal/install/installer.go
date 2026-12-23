@@ -4,6 +4,7 @@ package install
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -162,6 +163,17 @@ func (i *Installer) installConfig(ctx context.Context, name string, cfg config.M
 		return i.createMissing(ctx, name, cfg, mainPath, dryRun, result)
 	}
 
+	var approved map[string]fs.FileInfo
+	if cfg.Ejectable && !i.force && len(cfg.OtherFileNameList) != 0 {
+		approved = make(map[string]fs.FileInfo)
+		for _, name := range cfg.OtherFileNameList {
+			path := filepath.Join(i.cwdPath, name)
+			if info, err := os.Lstat(path); err == nil {
+				approved[path] = info
+			}
+		}
+	}
+
 	if cfg.Ejectable && !i.force {
 		if conflicts := i.ejectConflicts(name, cfg); len(conflicts) > 0 {
 			result.Error = conflicts[0]
@@ -173,36 +185,51 @@ func (i *Installer) installConfig(ctx context.Context, name string, cfg config.M
 		return i.internalize(name, cfg, dryRun, result)
 	}
 
-	// Delete other known config file variants before reading main file state
-	for _, altFilename := range cfg.OtherFileNameList {
-		altPath := filepath.Join(targetDir, altFilename)
-		if altPath == mainPath {
-			continue
-		}
-		if i.fileExists(altPath) {
-			if !dryRun {
-				if err := os.Remove(altPath); err != nil {
-					result.Error = fmt.Errorf("failed to remove %s: %w", altPath, err)
-					return result
-				}
-			}
-			result.DeletedFiles = append(result.DeletedFiles, altPath)
-		}
-	}
-
-	// If LinkTarget is set, create a symlink instead of writing file content
 	if cfg.LinkTarget != "" {
-		return i.installSymlink(mainPath, cfg.LinkTarget, dryRun, result)
+		plan, err := i.planAlternates(mainPath, cfg.OtherFileNameList, approved, name, true)
+		if err != nil {
+			result.Error = err
+			return result
+		}
+		result = i.installSymlink(mainPath, cfg.LinkTarget, dryRun, result)
+		if result.Error == nil && result.Action == "linked" {
+			i.applyAlternatePlan(plan, approved, dryRun, &result)
+		}
+		return result
 	}
 
-	// Check if main file exists (after alternatives are cleaned up)
+	if cfg.DeleteOnly {
+		plan, err := i.planAlternates(mainPath, cfg.OtherFileNameList, approved, name, false)
+		if err != nil {
+			result.Error = err
+			return result
+		}
+		i.applyAlternatePlan(plan, approved, dryRun, &result)
+		result.Action = "skipped"
+		if len(result.DeletedFiles) > 0 {
+			result.Action = "deleted"
+		}
+		return result
+	}
+
 	var existingContent *string
 	var originalContent *string
 	var existingPath *string
-	mainFileExisted := i.fileExists(mainPath)
-	if mainFileExisted {
-		content, err := os.ReadFile(mainPath)
-		if err == nil {
+	content, info, inspectErr := config.ReadManagedFile(i.rootPath, mainPath)
+	if info == nil && inspectErr != nil && !errors.Is(inspectErr, os.ErrNotExist) {
+		result.Error = inspectErr
+		return result
+	}
+	if info != nil && !info.Mode().IsRegular() {
+		if info.IsDir() {
+			result.Error = errors.New("managed config path is a directory")
+		} else {
+			result.Action = "skipped"
+		}
+		return result
+	}
+	if info != nil {
+		if inspectErr == nil {
 			contentStr := string(content)
 			existingContent = &contentStr
 			originalContent = &contentStr // Store original content
@@ -213,16 +240,6 @@ func (i *Installer) installConfig(ctx context.Context, name string, cfg config.M
 		}
 	} else {
 		result.Action = "created"
-	}
-
-	// If deleteOnly is true, only delete files and skip creation
-	if cfg.DeleteOnly {
-		if len(result.DeletedFiles) > 0 {
-			result.Action = "deleted"
-		} else {
-			result.Action = "skipped"
-		}
-		return result
 	}
 
 	// Use pre-evaluated content from layer history when available, fall back to generateContent.
@@ -258,6 +275,11 @@ func (i *Installer) installConfig(ctx context.Context, name string, cfg config.M
 	if !usedLayerContent && i.layerMap != nil && cfg.Scope == config.ScopeGitRoot {
 		if history, hasHistory := (*i.layerMap)[name]; hasHistory {
 			if layerContent := config.GetLastGeneratedContent(history); layerContent != nil {
+				if (history.OriginalContent == nil && info != nil) ||
+					(history.OriginalContent != nil && (originalContent == nil || *originalContent != *history.OriginalContent)) {
+					result.Error = errors.New("managed config changed during reconciliation")
+					return result
+				}
 				newContent = *layerContent
 				usedLayerContent = true
 			}
@@ -280,22 +302,258 @@ func (i *Installer) installConfig(ctx context.Context, name string, cfg config.M
 		}
 	}
 
-	// Write the file
+	plan, err := i.planAlternates(mainPath, cfg.OtherFileNameList, approved, name, true)
+	if err != nil {
+		result.Error = err
+		return result
+	}
 	if !dryRun {
-		// Create all parent directories for the file (handles nested paths like .vscode/settings.json)
-		fileDir := filepath.Dir(mainPath)
-		if err := os.MkdirAll(fileDir, 0o755); err != nil {
-			result.Error = fmt.Errorf("failed to create directory: %w", err)
-			return result
-		}
-
-		if err := os.WriteFile(mainPath, []byte(newContent), 0o644); err != nil {
+		if err := publishManagedFile(i.rootPath, mainPath, newContent, info); err != nil {
 			result.Error = fmt.Errorf("failed to write file: %w", err)
 			return result
 		}
 	}
 
+	i.applyAlternatePlan(plan, approved, dryRun, &result)
 	return result
+}
+
+type alternateRemoval struct {
+	path string
+	name string
+	info fs.FileInfo
+}
+
+func (i *Installer) planAlternates(mainPath string, names []string, approved map[string]fs.FileInfo, configName string, replacingMain bool) ([]alternateRemoval, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	root, err := os.OpenRoot(i.rootPath)
+	if err != nil {
+		return nil, fmt.Errorf("open repository root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	mainName, err := filepath.Rel(i.rootPath, mainPath)
+	if err != nil {
+		return nil, fmt.Errorf("resolve managed config path: %w", err)
+	}
+	mainInfo, err := root.Lstat(mainName)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("inspect managed config path: %w", err)
+	}
+	var plan []alternateRemoval
+	for _, name := range names {
+		path := filepath.Join(i.cwdPath, name)
+		if path == mainPath {
+			continue
+		}
+		rel, err := filepath.Rel(i.rootPath, path)
+		if err != nil {
+			return nil, fmt.Errorf("resolve managed config path: %w", err)
+		}
+		if !filepath.IsLocal(rel) || !filepath.IsLocal(mainName) {
+			return nil, fmt.Errorf("managed config path outside repository: %s", path)
+		}
+		info, err := root.Lstat(rel)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("inspect managed config path: %w", err)
+		}
+		if info != nil && mainInfo != nil && os.SameFile(mainInfo, info) {
+			if !replacingMain {
+				continue
+			}
+			distinct, err := i.distinctAlternateEntry(mainPath, path)
+			if err != nil {
+				return nil, err
+			}
+			if !distinct {
+				continue
+			}
+		}
+		for dir := filepath.Dir(mainName); dir != "."; dir = filepath.Dir(dir) {
+			if strings.EqualFold(dir, rel) {
+				return nil, fmt.Errorf("alternate managed config contains the main path: %s", path)
+			}
+		}
+		// With missing components, parent symlinks can hide overlaps that only
+		// become visible after publication creates the main directory.
+		for _, pathName := range []string{mainName, rel} {
+			for dir := filepath.Dir(pathName); dir != "."; dir = filepath.Dir(dir) {
+				parent, err := root.Lstat(dir)
+				if errors.Is(err, os.ErrNotExist) {
+					continue
+				}
+				if err != nil {
+					return nil, fmt.Errorf("inspect managed config parent: %w", err)
+				}
+				if parent.Mode()&os.ModeSymlink != 0 {
+					return nil, fmt.Errorf("cannot reconcile alternate managed config through symlinked parent: %s", dir)
+				}
+			}
+		}
+		if info == nil {
+			continue
+		}
+		if info.IsDir() {
+			return nil, fmt.Errorf("alternate managed config must not be a directory: %s", path)
+		}
+		if err := i.validateAlternate(path, info, approved, configName); err != nil {
+			return nil, err
+		}
+		plan = append(plan, alternateRemoval{path: path, name: rel, info: info})
+	}
+	return plan, nil
+}
+
+func (i *Installer) validateAlternate(path string, info fs.FileInfo, approved map[string]fs.FileInfo, configName string) error {
+	if approved != nil {
+		before := approved[path]
+		data, current, err := config.ReadManagedFile(i.rootPath, path)
+		if err != nil || data == nil || before == nil || !os.SameFile(before, current) || !os.SameFile(info, current) ||
+			before.Size() != current.Size() || !before.ModTime().Equal(current.ModTime()) ||
+			!i.holdsOnlyWhatIsRendered(configName, data, i.pristineContent(configName), true) {
+			return fmt.Errorf("alternate managed config changed during reconciliation: %s", path)
+		}
+	}
+	return nil
+}
+
+func (i *Installer) applyAlternatePlan(plan []alternateRemoval, approved map[string]fs.FileInfo, dryRun bool, result *InstallResult) {
+	if len(plan) == 0 {
+		return
+	}
+	if dryRun {
+		for _, entry := range plan {
+			result.DeletedFiles = append(result.DeletedFiles, entry.path)
+		}
+		return
+	}
+	root, err := os.OpenRoot(i.rootPath)
+	if err != nil {
+		result.Error = err
+		return
+	}
+	defer func() { _ = root.Close() }()
+	for _, entry := range plan {
+		info, err := root.Lstat(entry.name)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			result.Error = err
+			return
+		}
+		if !os.SameFile(entry.info, info) || entry.info.Size() != info.Size() || !entry.info.ModTime().Equal(info.ModTime()) {
+			result.Error = fmt.Errorf("alternate managed config changed during reconciliation: %s", entry.path)
+			return
+		}
+		if result.Error = i.validateAlternate(entry.path, info, approved, result.ConfigName); result.Error != nil {
+			return
+		}
+		if err := root.Remove(entry.name); err != nil {
+			result.Error = fmt.Errorf("failed to remove %s: %w", entry.path, err)
+			return
+		}
+		result.DeletedFiles = append(result.DeletedFiles, entry.path)
+	}
+}
+
+// SameFile cannot distinguish hard links from multiple spellings of one entry.
+func (i *Installer) distinctAlternateEntry(mainPath, path string) (bool, error) {
+	root, err := os.OpenRoot(i.rootPath)
+	if err != nil {
+		return false, fmt.Errorf("open repository root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	mainDir, err := filepath.Rel(i.rootPath, filepath.Dir(mainPath))
+	if err != nil {
+		return false, fmt.Errorf("resolve managed config path: %w", err)
+	}
+	altDir, err := filepath.Rel(i.rootPath, filepath.Dir(path))
+	if err != nil {
+		return false, fmt.Errorf("resolve managed config path: %w", err)
+	}
+	if mainDir != altDir {
+		mainInfo, err := root.Stat(mainDir)
+		if err != nil {
+			return false, fmt.Errorf("inspect managed config entry: %w", err)
+		}
+		altInfo, err := root.Stat(altDir)
+		if err != nil {
+			return false, fmt.Errorf("inspect managed config entry: %w", err)
+		}
+		if !os.SameFile(mainInfo, altInfo) {
+			return true, nil
+		}
+	}
+	mainName, altName := filepath.Base(mainPath), filepath.Base(path)
+	if mainName == altName {
+		return false, nil
+	}
+	entries, err := fs.ReadDir(root.FS(), mainDir)
+	if err != nil {
+		return false, fmt.Errorf("read managed config directory: %w", err)
+	}
+	var foundMain, foundAlt bool
+	for _, entry := range entries {
+		foundMain = foundMain || entry.Name() == mainName
+		foundAlt = foundAlt || entry.Name() == altName
+		if foundMain && foundAlt {
+			return true, nil
+		}
+	}
+	return false, fmt.Errorf("cannot distinguish alternate managed config entry %s from %s", path, mainPath)
+}
+
+func publishManagedFile(rootPath, path, content string, original fs.FileInfo) error {
+	name, err := filepath.Rel(rootPath, path)
+	if err != nil {
+		return fmt.Errorf("resolve managed config path: %w", err)
+	}
+	root, err := os.OpenRoot(rootPath)
+	if err != nil {
+		return fmt.Errorf("open repository root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	dir := filepath.Dir(name)
+	if err := root.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("create managed config directory: %w", err)
+	}
+	mode := fs.FileMode(0o644)
+	if original != nil {
+		mode = original.Mode().Perm()
+	}
+	tmp := filepath.Join(dir, ".managed-"+rand.Text())
+	file, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return fmt.Errorf("open managed config file: %w", err)
+	}
+	defer func() { _ = root.Remove(tmp) }()
+	_, writeErr := file.WriteString(content)
+	var chmodErr error
+	if original != nil {
+		chmodErr = file.Chmod(mode)
+	}
+	if err := errors.Join(writeErr, chmodErr, file.Close()); err != nil {
+		return err
+	}
+	if original == nil {
+		if err := root.Link(tmp, name); err != nil {
+			return fmt.Errorf("install new managed config: %w", err)
+		}
+		return nil
+	}
+	current, err := root.Lstat(name)
+	if err != nil {
+		return fmt.Errorf("inspect managed config path: %w", err)
+	}
+	if !os.SameFile(original, current) || original.ModTime() != current.ModTime() || original.Size() != current.Size() {
+		return errors.New("managed config changed during reconciliation")
+	}
+	if err := root.Rename(tmp, name); err != nil {
+		return fmt.Errorf("replace managed config: %w", err)
+	}
+	return nil
 }
 
 // createMissing implements the `config reconcile --create-missing` safety
@@ -337,6 +595,10 @@ func (i *Installer) createMissing(ctx context.Context, name string, cfg config.M
 	usedLayerContent := false
 	if i.layerMap != nil && cfg.Scope == config.ScopeGitRoot {
 		if history, hasHistory := (*i.layerMap)[name]; hasHistory {
+			if history.OriginalContent != nil {
+				result.Error = errors.New("managed config changed during reconciliation")
+				return result
+			}
 			if layerContent := config.GetLastGeneratedContent(history); layerContent != nil {
 				newContent = *layerContent
 				usedLayerContent = true

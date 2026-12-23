@@ -873,7 +873,7 @@ func TestReadFileContent(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		result := readFileContent(filePath)
+		result := readFileContent(dir, filePath)
 		if result == nil {
 			t.Fatal("expected non-nil result for existing file")
 		}
@@ -883,9 +883,23 @@ func TestReadFileContent(t *testing.T) {
 	})
 
 	t.Run("returns nil for missing file", func(t *testing.T) {
-		result := readFileContent("/nonexistent/path/file.txt")
+		dir := t.TempDir()
+		result := readFileContent(dir, filepath.Join(dir, "missing.txt"))
 		if result != nil {
 			t.Errorf("expected nil for missing file, got %q", *result)
+		}
+	})
+
+	t.Run("rejects a parent symlink outside the root", func(t *testing.T) {
+		dir, outside := t.TempDir(), t.TempDir()
+		if err := os.WriteFile(filepath.Join(outside, "fixture.txt"), []byte("fixture"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, filepath.Join(dir, "linked")); err != nil {
+			t.Skipf("symlink unavailable: %v", err)
+		}
+		if got := readFileContent(dir, filepath.Join(dir, "linked", "fixture.txt")); got != nil {
+			t.Fatal("read a managed config outside the root")
 		}
 	})
 
@@ -896,7 +910,7 @@ func TestReadFileContent(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		result := readFileContent(filePath)
+		result := readFileContent(dir, filePath)
 		if result == nil {
 			t.Fatal("expected non-nil result for empty file")
 		}
@@ -913,7 +927,7 @@ func TestReadFileContent(t *testing.T) {
 		}
 		defer func() { _ = os.Chmod(filePath, 0o644) }()
 
-		result := readFileContent(filePath)
+		result := readFileContent(dir, filePath)
 		if result != nil {
 			t.Errorf("expected nil for unreadable file, got %q", *result)
 		}
