@@ -12,18 +12,19 @@
  * as its mandatory `hash`, so a consumer rejects a substituted payload from the manifest alone,
  * before requesting a single byte of it.
  *
- * Written by hand against fetch rather than shelling out to oras/crane, because neither exists in
- * this repository's CI, and because this needs exact control over artifactType, the layer media
- * type and the annotations. The registry handshake mirrors the wrapper's proven
- * scripts/oci-bundle-postprocess.ts.
+ * Registry reads and writes use the release OCI helper and Docker credentials. This script owns the
+ * exact manifest bytes and the release tag policy.
  *
- * Env: GITHUB_TOKEN (required), IS_STABLE, VERSION, UNSTABLE_TAG, GITHUB_SHA, GITHUB_OUTPUT,
- * GITHUB_STEP_SUMMARY, PARSERS_REGISTRY.
+ * Env: IS_STABLE, VERSION, UNSTABLE_TAG, GITHUB_SHA, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY,
+ * PARSERS_REGISTRY.
  */
 
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ARTIFACT_TYPE = "application/vnd.datamitsu.parsers.v1+wasm";
 const WASM_MEDIA_TYPE = "application/wasm";
@@ -35,145 +36,48 @@ const REGISTRY = process.env.PARSERS_REGISTRY || "ghcr.io";
 const STABLE_REPO = "datamitsu/datamitsu-parsers";
 const UNSTABLE_REPO = "datamitsu/datamitsu-parsers-unstable";
 
-/**
- * Minimal OCI registry v2 push client: bearer handshake, blob upload, manifest PUT.
- */
+const controlRoot = fileURLToPath(new URL("../..", import.meta.url));
+
 export class Registry {
-  constructor(registry, repo, token, username = "x-access-token") {
-    this.origin = `https://${registry}`;
-    this.base = `${this.origin}/v2/${repo}`;
-    this.repo = repo;
-    this.token = undefined;
-    this.password = token;
-    this.username = username;
+  constructor(registry, repo) {
+    this.repository = `${registry}/${repo}`;
   }
 
-  async authenticate(challenge) {
-    const parameters = new Map();
-    for (const part of challenge.replace(/^Bearer\s+/i, "").split(",")) {
-      const [key, value] = part.split("=", 2);
-      if (key && value) {
-        parameters.set(key.trim(), value.trim().replaceAll('"', ""));
-      }
-    }
-    const realm = parameters.get("realm");
-    if (!realm) {
-      throw new Error("unsupported registry authentication challenge");
-    }
-    const url = this.registryURL(realm);
-    if (url.pathname !== "/token") throw new Error("unexpected registry token endpoint");
-    const service = parameters.get("service");
-    if (service) {
-      url.searchParams.set("service", service);
-    }
-    // pull,push: the same token is reused for the blob uploads and the PUT.
-    url.searchParams.set("scope", `repository:${this.repo}:pull,push`);
-
-    const headers = {};
-    if (this.password) {
-      headers.Authorization = `Basic ${Buffer.from(`${this.username}:${this.password}`).toString("base64")}`;
-    }
-    const response = await fetch(url, { headers, redirect: "error" });
-    if (!response.ok) {
-      throw new Error(`token endpoint returned ${response.status}`);
-    }
-    const payload = await response.json();
-    this.token = payload.token ?? payload.access_token;
-    if (!this.token) {
-      throw new Error("token endpoint returned no token");
-    }
+  async getManifest(reference, { allowMissing = false } = {}) {
+    const bytes = this.invoke([
+      "manifest",
+      allowMissing ? "get-if-present" : "get",
+      `${this.repository}:${reference}`.replace(/:sha256:/, "@sha256:"),
+    ]);
+    return allowMissing && bytes.length === 0 ? null : bytes;
   }
 
-  async getManifest(reference, { accept = MANIFEST_MEDIA_TYPE, allowMissing = false } = {}) {
-    const response = await this.request(`/manifests/${reference}`, { method: "GET" }, accept);
-    if (allowMissing && response.status === 404) {
-      const body = await response
-        .clone()
-        .json()
-        .catch(() => null);
-      if (body?.errors?.length && body.errors.every(({ code }) => code === "MANIFEST_UNKNOWN")) {
-        return null;
-      }
-    }
-    if (!response.ok) {
-      throw new Error(`GET manifest ${reference}: ${response.status} ${await response.text()}`);
-    }
-    return Buffer.from(await response.arrayBuffer());
+  invoke(args) {
+    return execFileSync("go", ["-C", controlRoot, "run", "./internal/releaseoci", ...args], {
+      maxBuffer: 8 << 20,
+      stdio: ["ignore", "pipe", "inherit"],
+    });
   }
 
-  /**
-   * Uploads a blob unless the registry already has it.
-   */
   async putBlob(bytes) {
-    const digest = `sha256:${sha256Hex(bytes)}`;
-    const head = await this.request(`/blobs/${digest}`, { method: "HEAD" });
-    if (head.status !== 200 && head.status !== 404) {
-      throw new Error(`HEAD blob ${digest}: ${head.status}`);
-    }
-    if (head.status !== 200) {
-      const start = await this.request("/blobs/uploads/", { method: "POST" });
-      if (start.status !== 202) {
-        throw new Error(`POST blob upload: ${start.status} ${await start.text()}`);
-      }
-      const location = start.headers.get("location");
-      if (!location) {
-        throw new Error("blob upload returned no Location header");
-      }
-      const target = this.registryURL(location, this.base + "/");
-      target.searchParams.set("digest", digest);
-      const put = await this.request(target.href, {
-        body: bytes,
-        headers: { "Content-Type": "application/octet-stream" },
-        method: "PUT",
-      });
-      if (put.status !== 201) {
-        throw new Error(`PUT blob ${digest}: ${put.status} ${await put.text()}`);
-      }
-    }
+    this.upload(["blob", "push"], this.repository, bytes);
   }
 
   async putManifest(reference, bytes) {
-    const response = await this.request(`/manifests/${reference}`, {
-      body: bytes,
-      headers: { "Content-Type": MANIFEST_MEDIA_TYPE },
-      method: "PUT",
-    });
-    if (response.status !== 201) {
-      throw new Error(`PUT manifest ${reference}: ${response.status} ${await response.text()}`);
-    }
-    return response.headers.get("docker-content-digest");
+    return this.upload(["manifest", "put"], `${this.repository}:${reference}`, bytes);
   }
 
-  registryURL(value, base) {
-    const url = new URL(value, base);
-    if (url.origin !== this.origin || url.username || url.password) {
-      throw new Error("unexpected registry URL origin or credentials");
+  upload(operation, reference, bytes) {
+    const dir = mkdtempSync(join(tmpdir(), "datamitsu-oci-"));
+    try {
+      const file = join(dir, "payload");
+      writeFileSync(file, bytes);
+      return this.invoke([...operation, reference, file])
+        .toString("utf8")
+        .trim();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
     }
-    return url;
-  }
-
-  async request(path, init, accept) {
-    const url = this.registryURL(path.startsWith("/") ? this.base + path : path);
-    const send = async () => {
-      const headers = new Headers(init.headers);
-      if (accept) {
-        headers.set("Accept", accept);
-      }
-      if (this.token) {
-        headers.set("Authorization", `Bearer ${this.token}`);
-      }
-      return fetch(url, { ...init, headers, redirect: "error" });
-    };
-    let response = await send();
-    if (response.status === 401) {
-      const challenge = response.headers.get("www-authenticate");
-      if (!challenge) {
-        throw new Error("registry returned 401 without a challenge");
-      }
-      await this.authenticate(challenge);
-      response = await send();
-    }
-    return response;
   }
 }
 
@@ -334,12 +238,10 @@ async function main() {
     if (!/^(?:unstable|preview)-(?:[1-9]\d{11}-)?[1-9]\d*-[1-9]\d*(?:-alpine)?$/.test(tag ?? "")) {
       throw new Error("invalid unstable image tag");
     }
-    const token = process.env.GITHUB_TOKEN;
-    if (!token) throw new Error("GITHUB_TOKEN is required for image lookup");
     const repo = tag.startsWith("preview-")
       ? "datamitsu/datamitsu"
       : "datamitsu/datamitsu-unstable";
-    const registry = new Registry("ghcr.io", repo, token);
+    const registry = new Registry("ghcr.io", repo);
     const raw = await registry.getManifest(tag, {
       accept: [
         "application/vnd.oci.image.index.v1+json",
@@ -387,11 +289,8 @@ async function main() {
     throw new Error("prepared parser manifest or pin does not match the checked inputs");
   }
   if (check) return;
-  const token = process.env.GHCR_TOKEN;
-  if (!token || !process.env.GHCR_USERNAME)
-    throw new Error("Dedicated GHCR publisher credentials required");
   const { digest, ref: reference, sha256: pin, tag } = record;
-  const registry = new Registry(REGISTRY, repo, token, process.env.GHCR_USERNAME);
+  const registry = new Registry(REGISTRY, repo);
   if (promoteNonstable) {
     await promoteNonstableChannel(registry, prepared, record);
     return;

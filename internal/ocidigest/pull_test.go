@@ -8,8 +8,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
-	zerovalue_sync "sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -18,6 +18,7 @@ import (
 
 	"github.com/datamitsu/datamitsu/internal/httpretry"
 	"github.com/datamitsu/datamitsu/internal/httpx"
+	"github.com/oras-project/oras-go/v3/registry/remote/auth"
 )
 
 func sha256Digest(data []byte) string {
@@ -203,6 +204,7 @@ func TestAuthedGet_TokenIsCachedAcrossRequests(t *testing.T) {
 	defer srv.Close()
 
 	r := newTestResolver(srv.URL, t.TempDir())
+	r.authCache = auth.NewCache()
 	for range 3 {
 		if _, err := r.PullManifest(context.Background(), "owner/repo", digest); err != nil {
 			t.Fatalf("PullManifest: %v", err)
@@ -234,6 +236,7 @@ func TestPullBlob_SlowStreamSurvivesManifestDeadline(t *testing.T) {
 	digest := sha256Digest(blob)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(len(blob)))
 		flusher := w.(http.Flusher)
 		chunk := len(blob) / 10
 		for i := 0; i < len(blob); i += chunk {
@@ -246,9 +249,8 @@ func TestPullBlob_SlowStreamSurvivesManifestDeadline(t *testing.T) {
 
 	u, _ := url.Parse(srv.URL)
 	r := &Resolver{
-		token:        "",
-		bearerMu:     zerovalue_sync.Mutex{},
-		bearerTokens: nil,
+		authCache: nil,
+		token:     "",
 		// Manifest client with a deadline far shorter than the ~1s stream.
 		httpClient: httpx.NewHardenedClient(300 * time.Millisecond),
 		blobClient: httpx.NewHardenedClient(0),
@@ -276,6 +278,7 @@ func TestPullBlob_StallAbortsAndRetries(t *testing.T) {
 	var hits atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
+		w.Header().Set("Content-Length", "1048576")
 		_, _ = w.Write([]byte("a few bytes then silence"))
 		w.(http.Flusher).Flush()
 		<-r.Context().Done() // stall until the watchdog cancels the attempt

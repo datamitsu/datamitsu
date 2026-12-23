@@ -139,6 +139,8 @@ func TestArtifactPull_ManifestSizeCapRejectsHugeBody(t *testing.T) {
 		huge[i] = 'x'
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "4194305")
+		w.Header().Set("Docker-Content-Digest", sha256Digest(huge))
 		_, _ = w.Write(huge)
 	}))
 	defer srv.Close()

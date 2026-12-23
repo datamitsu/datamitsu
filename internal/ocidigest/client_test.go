@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
-	zerovalue_sync "sync"
 	"testing"
 	"time"
 
@@ -21,14 +20,13 @@ const testDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef01234
 func newTestResolver(serverURL, cacheDir string) *Resolver {
 	u, _ := url.Parse(serverURL)
 	return &Resolver{
-		token:        "",
-		blobClient:   nil,
-		bearerMu:     zerovalue_sync.Mutex{},
-		bearerTokens: nil,
-		httpClient:   httpx.NewHardenedClient(5 * time.Second),
-		registry:     u.Host,
-		scheme:       u.Scheme,
-		cacheDir:     cacheDir,
+		authCache:  nil,
+		token:      "",
+		blobClient: nil,
+		httpClient: httpx.NewHardenedClient(5 * time.Second),
+		registry:   u.Host,
+		scheme:     u.Scheme,
+		cacheDir:   cacheDir,
 	}
 }
 
@@ -51,6 +49,8 @@ func TestResolve_BearerChallengeFlow(t *testing.T) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
+		w.Header().Set("Content-Type", "application/vnd.oci.image.index.v1+json")
+		w.Header().Set("Content-Length", "128")
 		w.Header().Set("Docker-Content-Digest", testDigest)
 		w.WriteHeader(http.StatusOK)
 	})
@@ -75,6 +75,8 @@ func TestResolve_BearerChallengeFlow(t *testing.T) {
 
 func TestResolve_Anonymous(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/vnd.oci.image.index.v1+json")
+		w.Header().Set("Content-Length", "128")
 		w.Header().Set("Docker-Content-Digest", testDigest)
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -92,6 +94,8 @@ func TestResolve_Anonymous(t *testing.T) {
 
 func TestResolve_MissingDigestHeader(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/vnd.oci.image.index.v1+json")
+		w.Header().Set("Content-Length", "128")
 		w.WriteHeader(http.StatusOK) // 200 but no Docker-Content-Digest
 	}))
 	defer srv.Close()
@@ -101,7 +105,7 @@ func TestResolve_MissingDigestHeader(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when digest header is absent")
 	}
-	if !strings.Contains(err.Error(), "no digest") {
+	if !strings.Contains(err.Error(), "Docker-Content-Digest") {
 		t.Errorf("error = %v, want it to mention missing digest", err)
 	}
 }
@@ -122,6 +126,8 @@ func TestResolveCached_SecondCallSkipsNetwork(t *testing.T) {
 	var manifestHits int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		manifestHits++
+		w.Header().Set("Content-Type", "application/vnd.oci.image.index.v1+json")
+		w.Header().Set("Content-Length", "128")
 		w.Header().Set("Docker-Content-Digest", testDigest)
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -145,23 +151,6 @@ func TestResolveCached_SecondCallSkipsNetwork(t *testing.T) {
 	}
 }
 
-func TestParseBearerChallenge(t *testing.T) {
-	header := `Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:datamitsu/datamitsu:pull"`
-	params := parseBearerChallenge(header)
-	if params["realm"] != "https://ghcr.io/token" {
-		t.Errorf("realm = %q", params["realm"])
-	}
-	if params["service"] != "ghcr.io" {
-		t.Errorf("service = %q", params["service"])
-	}
-	if params["scope"] != "repository:datamitsu/datamitsu:pull" {
-		t.Errorf("scope = %q", params["scope"])
-	}
-	if parseBearerChallenge("Basic realm=x") != nil {
-		t.Error("non-Bearer challenge should return nil")
-	}
-}
-
 // TestNewResolverForHostClientSplit pins the metadata/payload client split:
 // manifest and token requests are deadline-bounded (small bodies), while blob
 // streaming has no end-to-end deadline — large layers on slow links are
@@ -180,9 +169,6 @@ func TestNewResolverForHostClientSplit(t *testing.T) {
 	}
 	if r.blobClient.Timeout != 0 {
 		t.Errorf("blob client Timeout = %v, want 0 (progress-guarded, not deadline-bounded)", r.blobClient.Timeout)
-	}
-	if r.bearerTokens == nil {
-		t.Error("bearerTokens map not initialized")
 	}
 }
 
@@ -204,6 +190,8 @@ func TestFetchToken_ForeignRealmStaysAnonymous(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
+		w.Header().Set("Content-Type", "application/vnd.oci.image.index.v1+json")
+		w.Header().Set("Content-Length", "128")
 		w.Header().Set("Docker-Content-Digest", testDigest)
 		w.WriteHeader(http.StatusOK)
 	})
@@ -221,39 +209,6 @@ func TestFetchToken_ForeignRealmStaysAnonymous(t *testing.T) {
 	}
 	if sawBasicAuth {
 		t.Error("GITHUB_TOKEN was sent as Basic auth to a non-GHCR token realm")
-	}
-}
-
-func TestMayAttachGitHubToken(t *testing.T) {
-	tests := []struct {
-		name      string
-		registry  string
-		token     string
-		realmHost string
-		want      bool
-	}{
-		{name: "ghcr to ghcr", registry: "ghcr.io", token: "t", realmHost: "ghcr.io", want: true},
-		{token: "", want: false, name: "no token", registry: "ghcr.io", realmHost: "ghcr.io"},
-
-		// The realm is whatever the registry's own WWW-Authenticate header
-		// says, so a host of the attacker's choosing can claim GHCR's realm.
-		// Minting a real GHCR token for it hands that token to the host that
-		// asked, on the retried request.
-		{want: false, name: "hostile registry claiming the ghcr realm", registry: "evil.example", token: "t", realmHost: "ghcr.io"},
-		{want: false, name: "hostile lookalike realm", registry: "ghcr.io", token: "t", realmHost: "ghcr.io.evil.com"},
-
-		// Not a leak, but a broken handshake: these registries reject a
-		// GitHub token instead of falling back to an anonymous one.
-		{want: false, name: "docker hub", registry: "index.docker.io", token: "t", realmHost: "auth.docker.io"},
-		{want: false, name: "gitlab", registry: "gitlab.example.com", token: "t", realmHost: "gitlab.example.com"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			r := &Resolver{httpClient: nil, scheme: "", cacheDir: "", blobClient: nil, bearerMu: zerovalue_sync.Mutex{}, bearerTokens: nil, registry: tt.registry, token: tt.token}
-			if got := r.mayAttachGitHubToken(tt.realmHost); got != tt.want {
-				t.Errorf("mayAttachGitHubToken(registry=%q, realm=%q) = %v, want %v", tt.registry, tt.realmHost, got, tt.want)
-			}
-		})
 	}
 }
 
@@ -278,6 +233,8 @@ func TestFetchToken_NoGitHubTokenForForeignRegistry(t *testing.T) {
 		} else if strings.HasPrefix(auth, "Bearer github-pat") {
 			sawBearer = true
 		}
+		w.Header().Set("Content-Type", "application/vnd.oci.image.index.v1+json")
+		w.Header().Set("Content-Length", "128")
 		w.Header().Set("Docker-Content-Digest", testDigest)
 		w.WriteHeader(http.StatusOK)
 	})
