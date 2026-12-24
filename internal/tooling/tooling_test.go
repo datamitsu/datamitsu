@@ -1945,10 +1945,18 @@ func TestCollectTasksRepositoryScope(t *testing.T) {
 		}
 	})
 
+	t.Run("staged file at root", func(t *testing.T) {
+		planner := NewPlanner(tmpDir, tmpDir, nil, tools, config.MapOfProjectTypes{}, nil)
+		selection := NewSelection(tmpDir, tmpDir, []string{filepath.Join(tmpDir, "file.txt")}, true)
+		tasks, skipped := planner.collectTasks(t.Context(), config.OpLint, selection)
+		if len(tasks) != 0 || len(skipped) != 1 || skipped[0].Reason != SkipReasonNotNarrowable {
+			t.Fatalf("expected repository tool to be skipped for a staged file; tasks = %v, skipped = %v", tasks, skipped)
+		}
+	})
+
 	t.Run("subdirectory path", func(t *testing.T) {
-		// Repository-scoped tools are skipped when cwd is not the git root
 		planner := NewPlanner(tmpDir, subDir, []string{}, tools, config.MapOfProjectTypes{}, nil)
-		tasks, _ := planner.collectTasks(context.Background(), config.OpLint, Selection{Mode: 0, Dir: "", Paths: nil})
+		tasks, _ := planner.collectTasks(context.Background(), config.OpLint, NewSelection(tmpDir, subDir, nil, false))
 
 		if len(tasks) != 0 {
 			t.Errorf("len(tasks) = %d, want 0 (repository scope skipped when cwd != root)", len(tasks))

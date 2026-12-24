@@ -2,6 +2,8 @@ package cli_test
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -77,6 +79,69 @@ func runExplain(t *testing.T, cmd, mode string) string {
 		t.Errorf("`%s --explain=%s` wrote to stderr:\n%s", cmd, mode, res.Stderr)
 	}
 	return norm.Apply(res.Stdout)
+}
+
+func TestCheckScopeThroughSymlink(t *testing.T) {
+	p := clitest.NewProject(t)
+	cfg := p.WriteFile("tools.config.js", `globalThis.getMinVersion = () => "0.0.0";
+globalThis.getConfig = () => ({
+  version: "fixture",
+  projectTypes: { fixture: { markers: ["fixture.marker"] } },
+  apps: { probe: { shell: { name: "sh" } } },
+  tools: {
+    probe: { projectTypes: ["fixture"], operations: {
+      lint: { app: "probe", scope: "repository", granularity: "repo", args: ["-c", "touch check-ran"] },
+    } },
+    files: { projectTypes: ["fixture"], operations: {
+      lint: { app: "probe", scope: "repository", granularity: "file", globs: ["nested/*.txt"],
+        args: ["-c", "printf '%s\\n' \"$@\" > files-ran", "probe", "{files}"] },
+    } },
+  },
+});`)
+	p.WriteFile("fixture.marker", "fixture\n")
+	p.WriteFile("nested/fixture.txt", "fixture\n")
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(p.Dir, alias); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	p.WriteFile("nested/unselected.txt", "fixture\n")
+	for _, tc := range []struct {
+		name, suffix       string
+		args               []string
+		wantRepo, narrowed bool
+	}{
+		{"subdirectory", "nested", nil, false, true},
+		{"named file", "", []string{"nested/fixture.txt", "--widen-to=target"}, false, true},
+		{"widen to repo", "", []string{"nested/fixture.txt", "--widen-to=repo"}, true, true},
+		{"whole repository", "", nil, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(alias, tc.suffix)
+			res := clitest.Run(t, clitest.RunOptions{Dir: dir, Env: []string{"PWD=" + dir}, CacheDir: "", Stdin: "", Timeout: 0},
+				append([]string{"--no-auto-config", "--config", cfg, "check"}, tc.args...)...)
+			if res.ExitCode != 0 {
+				t.Fatalf("check exited %d: %s\n%s", res.ExitCode, res.Stdout, res.Stderr)
+			}
+			marker := filepath.Join(p.Dir, "check-ran")
+			_, err := os.Stat(marker)
+			if (tc.wantRepo && err != nil) || (!tc.wantRepo && !os.IsNotExist(err)) ||
+				strings.Contains(res.Stdout, "narrowed run") != tc.narrowed {
+				t.Fatalf("unexpected check scope: marker stat = %v\n%s", err, res.Stdout)
+			}
+			if tc.wantRepo {
+				if err := os.Remove(marker); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.name == "named file" {
+				data, err := os.ReadFile(filepath.Join(p.Dir, "files-ran"))
+				got := strings.TrimSpace(string(data))
+				if err != nil || (got != filepath.Join(p.Dir, "nested", "fixture.txt") && got != "nested/fixture.txt") {
+					t.Fatalf("file tool received %q, read error %v", data, err)
+				}
+			}
+		})
+	}
 }
 
 // TestExplainPlanGolden freezes the human and JSON plan output for every

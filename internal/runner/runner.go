@@ -308,6 +308,11 @@ func initSharedContext(
 		return nil, fmt.Errorf("failed to get cwd: %w", err)
 	}
 
+	sc.cwdPath, err = filepath.EvalSymlinks(sc.cwdPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve cwd: %w", err)
+	}
+
 	rootSpan := trace.Start(trace.CatCLI, "runner.repoRoot")
 	repoContext, err := facts.GetRepoContextAt(ctx, sc.cwdPath)
 	rootSpan.EndWith(trace.A("root", repoContext.Root), trace.A("kind", repoContext.Kind))
