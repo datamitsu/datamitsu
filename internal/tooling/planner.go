@@ -427,7 +427,7 @@ func (p *Planner) collectTasks(ctx context.Context, operation config.OperationTy
 			// to this branch. Were it dropped, a declared "unit" would fall through
 			// and plan a whole-repository run for a narrowed request.
 			repoWide := config.InferGranularity(opConfig) == config.GranularityRepo
-			if repoWide && p.cwdPath != p.rootPath && widenTo != config.WidenToRepo {
+			if repoWide && sel.Mode != SelectionAll && widenTo != config.WidenToRepo {
 				skipped = append(skipped, SkippedTool{
 					Detail:    "",
 					ToolName:  toolName,
