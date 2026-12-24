@@ -418,6 +418,7 @@ func TestCollectRequiredRuntimes(t *testing.T) {
 				Prepare:            nil,
 				Required:           true,
 				Uv: &binmanager.AppConfigUV{
+					Dependencies:   nil,
 					Runtime:        "",
 					LockFile:       "",
 					RequiresPython: "",
@@ -509,6 +510,7 @@ func TestCollectRequiredRuntimes(t *testing.T) {
 				Prepare:            nil,
 				Required:           true,
 				Uv: &binmanager.AppConfigUV{
+					Dependencies:   nil,
 					LockFile:       "",
 					RequiresPython: "",
 					PackageName:    "yamllint",
@@ -553,6 +555,7 @@ func TestCollectRequiredRuntimes(t *testing.T) {
 				Prepare:            nil,
 				Required:           false,
 				Uv: &binmanager.AppConfigUV{
+					Dependencies:   nil,
 					Runtime:        "",
 					LockFile:       "",
 					RequiresPython: "",
@@ -632,6 +635,7 @@ func TestCollectRequiredRuntimes(t *testing.T) {
 				Prepare:            nil,
 				Required:           true,
 				Uv: &binmanager.AppConfigUV{
+					Dependencies:   nil,
 					LockFile:       "",
 					RequiresPython: "",
 					PackageName:    "yamllint",
@@ -661,6 +665,7 @@ func TestCollectRequiredRuntimes(t *testing.T) {
 				Prepare:            nil,
 				Required:           true,
 				Uv: &binmanager.AppConfigUV{
+					Dependencies:   nil,
 					LockFile:       "",
 					RequiresPython: "",
 					PackageName:    "ruff",
@@ -705,6 +710,7 @@ func TestCollectRequiredRuntimes(t *testing.T) {
 				Prepare:            nil,
 				Required:           true,
 				Uv: &binmanager.AppConfigUV{
+					Dependencies:   nil,
 					LockFile:       "",
 					RequiresPython: "",
 					PackageName:    "yamllint",
@@ -780,6 +786,7 @@ func TestCollectRequiredRuntimes(t *testing.T) {
 				Prepare:            nil,
 				Required:           true,
 				Uv: &binmanager.AppConfigUV{
+					Dependencies:   nil,
 					LockFile:       "",
 					RequiresPython: "",
 					PackageName:    "yamllint",
@@ -831,6 +838,7 @@ func TestCollectRequiredRuntimes(t *testing.T) {
 				Prepare:            nil,
 				Required:           true,
 				Uv: &binmanager.AppConfigUV{
+					Dependencies:   nil,
 					Runtime:        "",
 					LockFile:       "",
 					RequiresPython: "",
@@ -1270,6 +1278,7 @@ func TestCollectRequiredRuntimesJVM(t *testing.T) {
 				Prepare:            nil,
 				Required:           true,
 				Uv: &binmanager.AppConfigUV{
+					Dependencies:   nil,
 					LockFile:       "",
 					RequiresPython: "",
 					PackageName:    "yamllint",
@@ -1905,6 +1914,7 @@ func TestCollectRequiredRuntimesGo(t *testing.T) {
 				Prepare:            nil,
 				Required:           true,
 				Uv: &binmanager.AppConfigUV{
+					Dependencies:   nil,
 					LockFile:       "",
 					RequiresPython: "",
 					PackageName:    "yamllint",

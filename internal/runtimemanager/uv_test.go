@@ -155,6 +155,7 @@ func TestGetUVCommandInfo(t *testing.T) {
 
 	t.Run("returns correct command info", func(t *testing.T) {
 		appConfig := &binmanager.AppConfigUV{
+			Dependencies:   nil,
 			LockFile:       "",
 			RequiresPython: "",
 			PackageName:    "yamllint",
@@ -196,6 +197,7 @@ func TestGetUVCommandInfo(t *testing.T) {
 	// symlink dangles after a store restore is not installed.
 	t.Run("requires the venv interpreter", func(t *testing.T) {
 		appConfig := &binmanager.AppConfigUV{
+			Dependencies:   nil,
 			LockFile:       "",
 			RequiresPython: "",
 			PackageName:    "yamllint",
@@ -217,6 +219,7 @@ func TestGetUVCommandInfo(t *testing.T) {
 
 	t.Run("explicit runtime ref", func(t *testing.T) {
 		appConfig := &binmanager.AppConfigUV{
+			Dependencies:   nil,
 			LockFile:       "",
 			RequiresPython: "",
 			PackageName:    "yamllint",
@@ -236,6 +239,7 @@ func TestGetUVCommandInfo(t *testing.T) {
 
 	t.Run("invalid runtime returns error", func(t *testing.T) {
 		appConfig := &binmanager.AppConfigUV{
+			Dependencies:   nil,
 			LockFile:       "",
 			RequiresPython: "",
 			PackageName:    "yamllint",
@@ -251,6 +255,7 @@ func TestGetUVCommandInfo(t *testing.T) {
 
 	t.Run("deterministic paths", func(t *testing.T) {
 		appConfig := &binmanager.AppConfigUV{
+			Dependencies:   nil,
 			LockFile:       "",
 			RequiresPython: "",
 			PackageName:    "yamllint",
@@ -275,6 +280,7 @@ func TestGetUVCommandInfo(t *testing.T) {
 
 	t.Run("different versions produce different paths", func(t *testing.T) {
 		config1 := &binmanager.AppConfigUV{
+			Dependencies:   nil,
 			LockFile:       "",
 			RequiresPython: "",
 			PackageName:    "yamllint",
@@ -282,6 +288,7 @@ func TestGetUVCommandInfo(t *testing.T) {
 			Runtime:        "uv",
 		}
 		config2 := &binmanager.AppConfigUV{
+			Dependencies:   nil,
 			LockFile:       "",
 			RequiresPython: "",
 			PackageName:    "yamllint",
@@ -309,6 +316,7 @@ func TestGetUVCommandInfo_LockFileAffectsPath(t *testing.T) {
 	rm := New(runtimes)
 
 	configNoLock := &binmanager.AppConfigUV{
+		Dependencies:   nil,
 		LockFile:       "",
 		RequiresPython: "",
 		PackageName:    "yamllint",
@@ -316,6 +324,7 @@ func TestGetUVCommandInfo_LockFileAffectsPath(t *testing.T) {
 		Runtime:        "uv",
 	}
 	configWithLock := &binmanager.AppConfigUV{
+		Dependencies:   nil,
 		RequiresPython: "",
 		PackageName:    "yamllint",
 		Version:        "1.37.0",
@@ -342,6 +351,7 @@ func TestGetUVCommandInfo_DifferentLockFilesProduceDifferentPaths(t *testing.T) 
 	rm := New(runtimes)
 
 	config1 := &binmanager.AppConfigUV{
+		Dependencies:   nil,
 		RequiresPython: "",
 		PackageName:    "yamllint",
 		Version:        "1.37.0",
@@ -349,6 +359,7 @@ func TestGetUVCommandInfo_DifferentLockFilesProduceDifferentPaths(t *testing.T) 
 		LockFile:       "lockfile-content-v1",
 	}
 	config2 := &binmanager.AppConfigUV{
+		Dependencies:   nil,
 		RequiresPython: "",
 		PackageName:    "yamllint",
 		Version:        "1.37.0",
@@ -376,6 +387,7 @@ func TestInstallUVAppAlreadyInstalled(t *testing.T) {
 	rm := New(runtimes)
 
 	appConfig := &binmanager.AppConfigUV{
+		Dependencies:   nil,
 		LockFile:       "",
 		RequiresPython: "",
 		PackageName:    "yamllint",
@@ -473,6 +485,7 @@ func TestInstallUVAppHealthyVenvSkips(t *testing.T) {
 	rm := New(runtimes)
 
 	appConfig := &binmanager.AppConfigUV{
+		Dependencies:   nil,
 		LockFile:       "",
 		RequiresPython: "",
 		PackageName:    "yamllint",
@@ -529,6 +542,7 @@ func TestInstallUVAppMissingRuntimeLeavesStaleVenvUntouched(t *testing.T) {
 	rm := New(runtimes)
 
 	appConfig := &binmanager.AppConfigUV{
+		Dependencies:   nil,
 		LockFile:       "",
 		RequiresPython: "",
 		PackageName:    "yamllint",
@@ -584,7 +598,7 @@ func TestInstallUVAppRequiresPinnedPythonBeforeProvisioning(t *testing.T) {
 		},
 	}
 	rm := New(runtimes)
-	app := &binmanager.AppConfigUV{LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.37.0", Runtime: "uv"}
+	app := &binmanager.AppConfigUV{Dependencies: nil, LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.37.0", Runtime: "uv"}
 	appPath, err := rm.GetAppPath("yamllint", config.RuntimeKindUV, uvVersionForHash(app.Version, ""), nil, "", nil, nil, "uv")
 	if err != nil {
 		t.Fatal(err)

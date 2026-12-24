@@ -33,7 +33,7 @@ func TestApplyDerivedOfficialURLs(t *testing.T) {
 			Node:               &binmanager.AppConfigNode{BinPath: "", Runtime: "", LockFile: "", Dependencies: nil, PackageName: "eslint", Version: "9.0.0"},
 			OfficialURL:        "https://eslint.org/",
 		},
-		"ruff":  {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &binmanager.AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", PackageName: "ruff", Version: "0.6.0"}},
+		"ruff":  {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &binmanager.AppConfigUV{Dependencies: nil, Runtime: "", LockFile: "", RequiresPython: "", PackageName: "ruff", Version: "0.6.0"}},
 		"git":   {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Shell: &binmanager.AppConfigShell{Args: nil, Name: "git"}},
 		"spacy": {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Node: &binmanager.AppConfigNode{BinPath: "", Runtime: "", LockFile: "", Dependencies: nil, PackageName: "  prettier  ", Version: "3"}},
 	}
@@ -76,7 +76,7 @@ func TestOfficialURLRemovedInChildLayer(t *testing.T) {
 
 	// The same removal on an app that declares where it comes from falls back to
 	// the derived link rather than to nothing.
-	derivable := binmanager.MapOfApps{"ruff": {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &binmanager.AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", PackageName: "ruff", Version: "0.6.0"}}}
+	derivable := binmanager.MapOfApps{"ruff": {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &binmanager.AppConfigUV{Dependencies: nil, Runtime: "", LockFile: "", RequiresPython: "", PackageName: "ruff", Version: "0.6.0"}}}
 	ApplyDerivedOfficialURLs(derivable)
 	if got := derivable["ruff"]; got.OfficialURL != "https://pypi.org/project/ruff/" || !got.OfficialURLDerived {
 		t.Fatalf("ruff after removal = %q (derived %v), want the derived page", got.OfficialURL, got.OfficialURLDerived)

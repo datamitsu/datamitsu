@@ -86,6 +86,7 @@ func sampleRun() *report.Run {
 						Name: "eslint", FailOn: "error", GateActive: true, Complete: true,
 						Invocations: []report.Invocation{
 							{
+								Skipped:            nil,
 								ID:                 "",
 								TaskID:             "",
 								Dir:                "",
@@ -111,6 +112,7 @@ func sampleRun() *report.Run {
 								},
 							},
 							{
+								Skipped:            nil,
 								ID:                 "",
 								TaskID:             "",
 								Dir:                "",
@@ -157,6 +159,7 @@ func sampleRun() *report.Run {
 
 						Name: "tsc", FailOn: "error", GateActive: true, Incomplete: []report.Reason{"no-extraction"},
 						Invocations: []report.Invocation{{
+							Skipped:            nil,
 							ID:                 "",
 							TaskID:             "",
 							Dir:                "",
@@ -301,6 +304,7 @@ func TestWriteBudget(t *testing.T) {
 
 				Name: "eslint", FailOn: "error", GateActive: true, Complete: true,
 				Invocations: []report.Invocation{{
+					Skipped:            nil,
 					ID:                 "",
 					TaskID:             "",
 					Dir:                "",
@@ -488,6 +492,7 @@ func TestRenderCountsBaselined(t *testing.T) {
 					Incomplete:      nil,
 					RedactedReasons: nil,
 					Name:            "eslint", Invocations: []report.Invocation{{
+						Skipped:            nil,
 						ID:                 "",
 						TaskID:             "",
 						Dir:                "",
@@ -551,6 +556,7 @@ func TestRenderChangedFiles(t *testing.T) {
 			Incomplete:      nil,
 			RedactedReasons: nil,
 			Name:            "prettier", Invocations: []report.Invocation{{
+				Skipped:            nil,
 				ID:                 "",
 				TaskID:             "",
 				Dir:                "",

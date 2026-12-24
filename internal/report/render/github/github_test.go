@@ -205,6 +205,7 @@ func failedRun(findings ...report.Finding) *report.Run {
 				Incomplete: nil,
 				Name:       "t", FailOn: "error", GateActive: true,
 				Invocations: []report.Invocation{{
+					Skipped:            nil,
 					RedactedState:      0,
 					RedactedExtraction: 0,
 					ID:                 "", TaskID: "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", State: "ran", ExitCode: &code, Findings: findings,
@@ -306,6 +307,7 @@ func TestCandidates(t *testing.T) {
 	code := 2
 	run.Operations[0].Tools[0].Invocations = append(run.Operations[0].Tools[0].Invocations,
 		report.Invocation{
+			Skipped:            nil,
 			RedactedState:      0,
 			RedactedExtraction: 0,
 			ID:                 "", TaskID: "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", State: "ran", ExitCode: &code, Findings: []report.Finding{dup, synthetic},

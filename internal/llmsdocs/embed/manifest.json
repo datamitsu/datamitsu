@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "dfaa07c6d57c284033fce23ce83108c7",
+  "pageSetHash": "e9d9786ee530803784f07d72abf967c7",
   "pages": [
     {
       "slug": "about",
@@ -316,8 +316,8 @@
       "url": "https://datamitsu.com/docs/guides/oci-bundles.md",
       "title": "OCI Bundles",
       "description": "An OCI bundle packages the datamitsu tool store as a standard OCI image: one layer per store subtree (a binary, a runtime, a runtime-managed app, or a WASM output-parser module), annotated so datamitsu can pull exactly the pieces it needs — **without docker or podman**. The bundle is a cache accelerator and an airgap seed, not a replacement for resolution: whatever is in the bundle is taken from it, whatever is not gets downloaded the usual way.",
-      "bytes": 17826,
-      "contentHash": "4289800b75164f8024fd30bae4d94d3d"
+      "bytes": 18111,
+      "contentHash": "831be4f58df6a2dac7668c06f0548934"
     },
     {
       "slug": "guides/reports",

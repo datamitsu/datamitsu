@@ -127,10 +127,10 @@ func TestNormalizeSchema(t *testing.T) {
 		wantSchema int
 		wantABI    int
 	}{
-		{"schema 1 answers arrays", Capabilities{SchemaVersion: 1}, 1, 1},
-		{"schema 2 answers arrays", Capabilities{SchemaVersion: 2}, 2, 1},
-		{"schema 3 declares its abi", Capabilities{SchemaVersion: 3, ABI: 2}, 3, 2},
-		{"a newer schema retains its declared version", Capabilities{SchemaVersion: 99, ABI: 2}, 99, 2},
+		{"schema 1 answers arrays", Capabilities{Module: "", Version: "", ABI: 0, Features: nil, Tools: nil, Raw: nil, SchemaVersion: 1}, 1, 1},
+		{"schema 2 answers arrays", Capabilities{Module: "", Version: "", ABI: 0, Features: nil, Tools: nil, Raw: nil, SchemaVersion: 2}, 2, 1},
+		{"schema 3 declares its abi", Capabilities{Module: "", Version: "", Features: nil, Tools: nil, Raw: nil, SchemaVersion: 3, ABI: 2}, 3, 2},
+		{"a newer schema retains its declared version", Capabilities{Module: "", Version: "", Features: nil, Tools: nil, Raw: nil, SchemaVersion: 99, ABI: 2}, 99, 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -1,3 +1,4 @@
+import contextlib
 import importlib.util
 import subprocess
 import tempfile
@@ -17,31 +18,24 @@ class DestinationDigestTests(unittest.TestCase):
     repository = "ghcr.io/datamitsu/datamitsu-unstable"
     tag = "unstable-202611292309-46321762762-1"
 
-    def test_quoted_skopeo_manifest_unknown_confirms_absence(self):
-        stderr = rb'time="2026-11-30T02:31:53+03:00" level=fatal msg="Error parsing image name \"docker://ghcr.io/datamitsu/datamitsu-unstable:unstable-202611292309-46321762762-1\": reading manifest unstable-202611292309-46321762762-1 in ghcr.io/datamitsu/datamitsu-unstable: manifest unknown"'
-        result = subprocess.CompletedProcess([], 2, b"", stderr + b"\n")
-        with patch.object(images.subprocess, "run", return_value=result):
+    def test_confirmed_absence(self):
+        with patch.object(images, "run", return_value=b"absent\n"):
             self.assertIsNone(images.destination_digest(self.repository, self.tag))
 
-    def test_unconfirmed_absence_blocks_publication_with_safe_diagnostic(self):
-        for stderr, diagnostic in (
-            (b"HTTP 404 from registry gateway", "HTTP 404"),
-            (b"denied: access forbidden: manifest unknown", "denied"),
-            (
-                b"unauthorized: https://registry.invalid/?token=secret\r::error::injected",
-                "unauthorized",
-            ),
+    def test_probe_failure_blocks_publication(self):
+        failure = subprocess.CalledProcessError(1, ["releaseoci"])
+        with (
+            patch.object(images, "run", side_effect=failure),
+            self.assertRaises(subprocess.CalledProcessError),
         ):
-            with self.subTest(diagnostic=diagnostic):
-                result = subprocess.CompletedProcess([], 2, b"", stderr)
-                with (
-                    patch.object(images.subprocess, "run", return_value=result),
-                    self.assertRaisesRegex(ValueError, diagnostic) as caught,
-                ):
-                    images.destination_digest(self.repository, self.tag)
-                message = str(caught.exception)
-                self.assertNotIn("secret", message)
-                self.assertNotIn("::error::", message)
+            images.destination_digest(self.repository, self.tag)
+
+    def test_invalid_probe_output_blocks_publication(self):
+        with (
+            patch.object(images, "run", return_value=b"404\n"),
+            self.assertRaisesRegex(ValueError, "invalid OCI probe result"),
+        ):
+            images.destination_digest(self.repository, self.tag)
 
 
 class NonstablePromotionTests(unittest.TestCase):
@@ -117,7 +111,7 @@ class NonstablePromotionTests(unittest.TestCase):
 
         def inspect(*args):
             calls.append(args)
-            run_id = "11" if "amd64" in args else "12"
+            run_id = "11" if "linux/amd64" in args else "12"
             return images.json.dumps(
                 {
                     "config": {
@@ -267,12 +261,20 @@ class StablePromotionTests(unittest.TestCase):
             "PREPARATION_WORKFLOW_ID": "77",
             "GITHUB_RUN_ATTEMPT": "1",
         }
-        with tempfile.TemporaryDirectory() as dist:
-            for name in ("debian", "alpine"):
-                Path(dist, f"datamitsu-{name}.oci.tar").touch()
+        with tempfile.TemporaryDirectory() as payload, contextlib.chdir(payload):
+            dist = Path("dist")
+            dist.mkdir()
+            archives = {
+                dist / f"datamitsu-{name}.oci.tar" for name in ("debian", "alpine")
+            }
+            for archive in archives:
+                archive.touch()
+            expected_sources = {
+                f"oci-archive:{archive.resolve()}" for archive in archives
+            }
             argv = [
                 "publish-prepared-images.py",
-                dist,
+                "dist",
                 "v1.2.3",
                 "--check-only",
                 *policy,
@@ -311,10 +313,20 @@ class StablePromotionTests(unittest.TestCase):
                     error = None
                 except ValueError as caught:
                     error = caught
+        self.assertEqual(
+            {
+                arg
+                for call in run.call_args_list
+                for arg in call.args
+                if str(arg).startswith("oci-archive:")
+            },
+            expected_sources,
+        )
         writes = [
             call.args
             for call in run.call_args_list
-            if str(call.args[-1]).startswith("docker://")
+            if call.args[-6:-4] == ("graph", "copy")
+            and not str(call.args[-2]).startswith("oci:")
         ]
         return error, writes
 

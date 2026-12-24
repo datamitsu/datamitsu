@@ -66,6 +66,7 @@ func TestRender(t *testing.T) {
 			{Success: false, Duration: 0, Skipped: nil, Cancelled: nil, ChangesObserved: false, ChangesReason: "", ChangesDetail: "", ChangesScope: nil, Changes: nil, Name: "fix", Ran: true, Tools: []report.ToolRun{{
 				RedactedReasons: nil,
 				App:             report.AppRef{Name: "", Kind: "", Version: "", OfficialURL: ""}, Parser: nil, FailOn: "", GateActive: false, Category: "", Complete: false, Incomplete: nil, Name: "prettier", Invocations: []report.Invocation{{
+					Skipped:            nil,
 					RedactedState:      0,
 					RedactedExtraction: 0,
 					ID:                 "", TaskID: "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", Findings: []report.Finding{finding("x.md", 1, "error", "c", "fix")},
@@ -90,6 +91,7 @@ func TestRender(t *testing.T) {
 						GateActive: false,
 						Category:   "",
 						Incomplete: nil, Name: "eslint", Complete: true, Invocations: []report.Invocation{{
+							Skipped:            nil,
 							RedactedState:      0,
 							RedactedExtraction: 0,
 
@@ -125,6 +127,7 @@ func TestRender(t *testing.T) {
 						GateActive: false,
 						Category:   "",
 						Complete:   false, Name: "tsc", Incomplete: []report.Reason{"no-extraction"}, Invocations: []report.Invocation{{
+							Skipped:            nil,
 							RedactedState:      0,
 							RedactedExtraction: 0,
 

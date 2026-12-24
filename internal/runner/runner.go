@@ -531,6 +531,7 @@ func (sc *sharedContext) prepareTools(ctx context.Context, plans []*tooling.Exec
 		phaseID := uievent.NextOpID("phase")
 		started := time.Now()
 		ui.Emit(uievent.Event{
+			InputSkipped:    0,
 			TS:              0,
 			ThrottleID:      "",
 			Tool:            "",
@@ -582,6 +583,7 @@ func (sc *sharedContext) prepareTools(ctx context.Context, plans []*tooling.Exec
 				status = uievent.StatusFail
 			}
 			ui.Emit(uievent.Event{
+				InputSkipped:    0,
 				TS:              0,
 				ThrottleID:      "",
 				Tool:            "",
@@ -794,6 +796,7 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 				opRecord.EndUnstarted()
 			}
 			sc.recordOp(opSummary{
+				inputSkips: 0,
 				runs:       0,
 				failed:     0,
 				cancelled:  0,
@@ -807,6 +810,7 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 		if coreHere {
 			runOpID = uievent.NextOpID("run")
 			ui.Emit(uievent.Event{
+				InputSkipped:    0,
 				TS:              0,
 				ThrottleID:      "",
 				Tool:            "",
@@ -855,6 +859,7 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 			sc.emitDiagnostics(runOpID, coreEvents)
 		}
 		summary := opSummary{
+			inputSkips: 0,
 			tools:      0,
 			runs:       0,
 			failed:     0,
@@ -897,6 +902,7 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 				failed = 1
 			}
 			ui.Emit(uievent.Event{
+				InputSkipped:    0,
 				TS:              0,
 				ThrottleID:      "",
 				Tool:            "",
@@ -955,6 +961,7 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 	// by the executor callbacks below.
 	runOpID := uievent.NextOpID("run")
 	ui.Emit(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Tool:            "",
@@ -1109,6 +1116,7 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 	// Set up task start callback
 	sc.executor.SetTaskStartCallback(func(taskID, toolName, relativeDir string) {
 		ui.Emit(uievent.Event{
+			InputSkipped:    0,
 			TS:              0,
 			ThrottleID:      "",
 			Op:              "",
@@ -1180,6 +1188,7 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 		progressMu.Unlock()
 
 		ui.Emit(uievent.Event{
+			InputSkipped:    0,
 			TS:              0,
 			ThrottleID:      "",
 			Op:              "",
@@ -1259,41 +1268,42 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 				levels.add(d.Severity)
 			}
 			ui.Emit(uievent.Event{
-				TS:          0,
-				ThrottleID:  "",
-				Op:          "",
-				Name:        "",
-				BytesDone:   0,
-				BytesTotal:  0,
-				Percent:     0,
-				Index:       0,
-				Total:       0,
-				Msg:         "",
-				Level:       "",
-				Tools:       0,
-				Runs:        0,
-				Failed:      0,
-				Skipped:     0,
-				Cancelled:   nil,
-				Complete:    nil,
-				Format:      "",
-				Path:        "",
-				File:        "",
-				Row:         0,
-				Col:         0,
-				EndRow:      0,
-				EndCol:      0,
-				Severity:    "",
-				Code:        "",
-				Source:      "",
-				Fingerprint: "",
-				Provenance:  "",
-				Reported:    nil,
-				Gates:       nil,
-				Baselined:   false,
-				Schema:      "",
-				Events:      "",
-				Annotations: "",
+				InputSkipped: 0,
+				TS:           0,
+				ThrottleID:   "",
+				Op:           "",
+				Name:         "",
+				BytesDone:    0,
+				BytesTotal:   0,
+				Percent:      0,
+				Index:        0,
+				Total:        0,
+				Msg:          "",
+				Level:        "",
+				Tools:        0,
+				Runs:         0,
+				Failed:       0,
+				Skipped:      0,
+				Cancelled:    nil,
+				Complete:     nil,
+				Format:       "",
+				Path:         "",
+				File:         "",
+				Row:          0,
+				Col:          0,
+				EndRow:       0,
+				EndCol:       0,
+				Severity:     "",
+				Code:         "",
+				Source:       "",
+				Fingerprint:  "",
+				Provenance:   "",
+				Reported:     nil,
+				Gates:        nil,
+				Baselined:    false,
+				Schema:       "",
+				Events:       "",
+				Annotations:  "",
 
 				Type:            uievent.TypeToolRun,
 				OpID:            opID,
@@ -1310,6 +1320,7 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 			})
 			if !result.Success {
 				ui.Emit(uievent.Event{
+					InputSkipped:    0,
 					TS:              0,
 					Status:          "",
 					ThrottleID:      "",
@@ -1462,6 +1473,7 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 	failedTools += coreFailures
 	inputSkips := skippedInputCount(results)
 	ui.Emit(uievent.Event{
+		TS: 0, ThrottleID: "", Tool: "", Dir: "", Name: "", BytesDone: 0, BytesTotal: 0, Percent: 0, Index: 0, Total: 0, Success: nil, Msg: "", Level: "", Complete: nil, Format: "", Path: "", File: "", Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: "", Code: "", Source: "", Fingerprint: "", Provenance: "", Reported: nil, Gates: nil, Baselined: false, FindingsError: nil, FindingsWarning: nil, FindingsInfo: nil, FindingsHint: nil, Cached: nil, Schema: "", Events: "", Annotations: "",
 		Type:         uievent.TypeDone,
 		OpID:         runOpID,
 		Status:       doneStatus(!hasFailures),
@@ -1516,6 +1528,7 @@ func (sc *sharedContext) reportEarlyOperation(operation config.OperationType, pl
 	}
 	runOpID := uievent.NextOpID("run")
 	ui.Emit(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Tool:            "",
@@ -1593,12 +1606,14 @@ func (sc *sharedContext) reportEarlyOperation(operation config.OperationType, pl
 		printOperationFooter(nil, 0, 0, 0, len(plan.Skipped), len(stopped), sc.footerNote(operation), boolCount(coreRan), boolCount(coreFailed))
 	}
 	summary := opSummary{
+		inputSkips: 0,
 		runs:       0,
 		partial:    0,
 		durationMs: 0,
 		op:         operation, tools: boolCount(coreRan), failed: boolCount(coreFailed), skipped: len(plan.Skipped), cancelled: len(stopped), incomplete: setupFailed || len(stopped) > 0, unstarted: !coreRan,
 	}
 	ui.Emit(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Tool:            "",
@@ -2136,6 +2151,7 @@ func (sc *sharedContext) runOperations(ctx context.Context, operations []config.
 		stopped := unreachedTasks(preparedFix, nil, sc.executor.TaskDir, stopInterrupted)
 		sc.recordSkips(preparedFix.Skipped)
 		summary := opSummary{
+			inputSkips: 0,
 			runs:       0,
 			failed:     0,
 			partial:    0,
@@ -2145,6 +2161,7 @@ func (sc *sharedContext) runOperations(ctx context.Context, operations []config.
 		sc.recordOp(summary)
 		id := uievent.NextOpID("run")
 		ui.Emit(uievent.Event{
+			InputSkipped:    0,
 			TS:              0,
 			ThrottleID:      "",
 			Tool:            "",
@@ -2196,6 +2213,7 @@ func (sc *sharedContext) runOperations(ctx context.Context, operations []config.
 			record.Stopped(task.cancel())
 		}
 		ui.Emit(uievent.Event{
+			InputSkipped:    0,
 			TS:              0,
 			ThrottleID:      "",
 			Tool:            "",
@@ -2275,6 +2293,7 @@ func (sc *sharedContext) runOperations(ctx context.Context, operations []config.
 				opRecord.EndUnstarted()
 				sc.recordSkips(plan.Skipped)
 				sc.recordOp(opSummary{
+					inputSkips: 0,
 					tools:      0,
 					runs:       0,
 					failed:     0,
@@ -2340,6 +2359,7 @@ func (sc *sharedContext) runOperations(ctx context.Context, operations []config.
 				unstarted := len(sc.bundledFixFindings) == 0
 				sc.recordSkips(preparedFix.Skipped)
 				sc.recordOp(opSummary{
+					inputSkips: 0,
 					runs:       0,
 					failed:     0,
 					cancelled:  0,
@@ -2416,6 +2436,7 @@ func (sc *sharedContext) runOperations(ctx context.Context, operations []config.
 						Coverage:    "",
 						ToolName:    placementTool, Operation: config.OpLint,
 					}, &tooling.ProcessResult{
+						Skipped: nil, InputPartial: false, ExtractionPartial: false,
 						ID:              "",
 						Files:           nil,
 						State:           "",

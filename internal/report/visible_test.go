@@ -21,6 +21,7 @@ func TestShownOf(t *testing.T) {
 		{
 			name: "a failed process shows what reaches the threshold",
 			proc: tooling.ProcessResult{
+				Skipped: nil, InputPartial: false, ExtractionPartial: false,
 				ID:              "",
 				Files:           nil,
 				Success:         false,
@@ -39,6 +40,7 @@ func TestShownOf(t *testing.T) {
 		{
 			name: "a failure none of whose findings reaches it shows them all",
 			proc: tooling.ProcessResult{
+				Skipped: nil, InputPartial: false, ExtractionPartial: false,
 				ID:              "",
 				Files:           nil,
 				Success:         false,
@@ -57,6 +59,7 @@ func TestShownOf(t *testing.T) {
 		{
 			name: "a passed process shows nothing",
 			proc: tooling.ProcessResult{
+				Skipped: nil, InputPartial: false, ExtractionPartial: false,
 				ID:              "",
 				Files:           nil,
 				ExitCode:        nil,
@@ -75,6 +78,7 @@ func TestShownOf(t *testing.T) {
 		{
 			name: "an unenforced threshold shows what it would have caught",
 			proc: tooling.ProcessResult{
+				Skipped: nil, InputPartial: false, ExtractionPartial: false,
 				ID:              "",
 				Files:           nil,
 				ExitCode:        nil,
@@ -103,6 +107,7 @@ func TestShownOf(t *testing.T) {
 
 func TestVisible(t *testing.T) {
 	inv := Invocation{
+		Skipped:            nil,
 		RedactedState:      0,
 		RedactedExtraction: 0,
 
@@ -182,11 +187,13 @@ func TestSettleKeepsWhatWasShown(t *testing.T) {
 		Incomplete:     nil,
 		mayHoldSecrets: false, Name: "t", Invocations: []Invocation{
 			{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 				TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", ID: "t::1#1", State: "ran", ExitCode: &code, Findings: []Finding{dup(false)},
 			},
 			{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 				TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", ID: "t::1#2", State: "ran", ExitCode: &code, Findings: []Finding{dup(true), warning},

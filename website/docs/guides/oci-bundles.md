@@ -134,6 +134,8 @@ crane copy ghcr.io/owner/tool-store@sha256:6c3c… harbor.corp/dm/tool-store:mir
 crane copy ghcr.io/datamitsu/datamitsu-parsers@sha256:8f0e… harbor.corp/dm/datamitsu-parsers:mirror
 ```
 
+If you run a registry or a mirror, allow manifest `HEAD` requests. Datamitsu uses `HEAD` to resolve tags and may also use it when a manifest response has no content length, for example after HTTP gzip decoding. Datamitsu still verifies the downloaded bytes against the pinned digest.
+
 A copy moves manifest and blob bytes verbatim, so **every digest survives the move unchanged**. Only the host segment of each reference is edited; `digest` and `hash` stay exactly as published, and both references keep pointing at the same bytes as before:
 
 ```javascript

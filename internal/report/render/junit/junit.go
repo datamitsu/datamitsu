@@ -296,6 +296,7 @@ func toolCases(tr *report.ToolRun, cancelled []report.Cancel) []*testCase {
 				detail = "input was not validated"
 			}
 			skippedInputs = append(skippedInputs, &testCase{
+				time: 0, gating: nil, below: nil, failOn: "", failure: nil,
 				className: tr.Name, name: name + " (input skipped)", skipped: detail,
 			})
 		}

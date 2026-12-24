@@ -30,6 +30,7 @@ func finding(level diagnostic.Severity, failOn config.Severity, active bool, mes
 
 func process(ok, active bool, failOn config.Severity, findings ...diagnostic.Diagnostic) tooling.ProcessResult {
 	return tooling.ProcessResult{
+		Skipped: nil, InputPartial: false, ExtractionPartial: false,
 		ID:              "",
 		Files:           nil,
 		ExitCode:        nil,
@@ -87,7 +88,7 @@ func TestVisibleFindings(t *testing.T) {
 		},
 		{
 			"a process no gate saw shows what it always did",
-			tooling.ProcessResult{ID: "", Files: nil, ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, Diagnostics: []diagnostic.Diagnostic{{File: "", Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "m"}}},
+			tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, Diagnostics: []diagnostic.Diagnostic{{File: "", Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "m"}}},
 			[]string{"m"},
 		},
 	}

@@ -76,7 +76,7 @@ func fileStates(result ExecutionResult) []FileState {
 
 func TestPerFileProcessesCarryTheirOwnOutcome(t *testing.T) {
 	e, _, root, files := resultsProject(t, false, `case "$1" in *bad*) echo finding; exit 1;; esac`, "good.txt", "bad.txt")
-	e.SetParser(fileParser{findings: func(stdout string) []diagnostic.Diagnostic {
+	e.SetParser(fileParser{skips: nil, findings: func(stdout string) []diagnostic.Diagnostic {
 		if stdout == "finding" {
 			return []diagnostic.Diagnostic{{File: "", Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "m"}}
 		}
@@ -435,7 +435,7 @@ func TestProcessState(t *testing.T) {
 func TestChunkWithoutFindingsKeepsItsOutput(t *testing.T) {
 	t.Setenv("DATAMITSU_MAX_CMD_LENGTH", "1")
 	e, _, root, files := resultsProject(t, false, `case "$1" in *found*) echo finding; exit 1;; *) echo crashed; exit 2;; esac`, "found.txt", "crash.txt")
-	e.SetParser(fileParser{findings: func(stdout string) []diagnostic.Diagnostic {
+	e.SetParser(fileParser{skips: nil, findings: func(stdout string) []diagnostic.Diagnostic {
 		if stdout == "finding" {
 			return []diagnostic.Diagnostic{{File: "", Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "m"}}
 		}

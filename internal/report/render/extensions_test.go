@@ -199,6 +199,7 @@ func TestTargetDirectory(t *testing.T) {
 				Category:   "",
 				Incomplete: nil,
 				Name:       "eslint", Complete: true, Invocations: []report.Invocation{{
+					Skipped:            nil,
 					RedactedState:      0,
 					RedactedExtraction: 0,
 					TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, ExitCode: nil, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Findings: nil, Step: 0, Changes: nil, OutputTail: "", ID: "eslint::1#1", State: "ran", Success: true,
@@ -273,6 +274,7 @@ func TestTargetDirectoryFailureKeepsTheOldFiles(t *testing.T) {
 			Incomplete: nil,
 			Name:       name, Complete: true,
 			Invocations: []report.Invocation{{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 				TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, ExitCode: nil, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Findings: nil, Step: 0, Changes: nil, OutputTail: "", ID: name + "::1#1", State: "ran", Success: true,

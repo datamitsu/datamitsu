@@ -31,10 +31,10 @@ func TestUVManifestIncludesPinnedAdditionalRequirements(t *testing.T) {
 func TestUVRequirementIdentityMatchesCommandResolution(t *testing.T) {
 	t.Setenv("DATAMITSU_CACHE_DIR", t.TempDir())
 	rm := New(makeTestRuntimes())
-	app := binmanager.AppConfigUV{PackageName: "check-jsonschema", Version: "0.38.2", Runtime: "uv", LockFile: "version = 1\n"}
+	app := binmanager.AppConfigUV{RequiresPython: "", Dependencies: nil, PackageName: "check-jsonschema", Version: "0.38.2", Runtime: "uv", LockFile: "version = 1\n"}
 	pathFor := func(definition binmanager.AppConfigUV) string {
 		t.Helper()
-		path, err := rm.ComputeAppPath("checker", binmanager.App{Uv: &definition})
+		path, err := rm.ComputeAppPath("checker", binmanager.App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &definition})
 		if err != nil {
 			t.Fatal(err)
 		}

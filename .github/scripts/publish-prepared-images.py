@@ -33,8 +33,18 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def transport(*args):
+    root = Path(__file__).resolve().parents[2]
+    return ("go", "-C", str(root), "run", "./internal/releaseoci", *args)
+
+
+def copy_graph(source, digest, destination, tag, *, anonymous=False):
+    flags = ("--anonymous",) if anonymous else ()
+    run(*transport(*flags, "graph", "copy", source, digest, destination, tag))
+
+
 def index_digest(ref):
-    raw = run("skopeo", "inspect", "--raw", ref)
+    raw = run(*transport("image", "inspect", ref))
     manifest = json.loads(raw)
     require(isinstance(manifest.get("manifests"), list), f"{ref} is not an image index")
     images, attestations = {}, []
@@ -67,55 +77,15 @@ def index_digest(ref):
     return "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
-def skopeo_message(stderr):
-    text = stderr.decode(errors="replace").strip()
-    log = re.fullmatch(r'time="[^"\r\n]+" level=fatal msg=("[^\r\n]*")', text)
-    if log:
-        try:
-            return json.loads(log[1])
-        except json.JSONDecodeError:
-            pass
-    return text
-
-
-def safe_skopeo_diagnostic(message):
-    status = re.search(
-        r"\b(?:HTTP(?:/\d(?:\.\d)?)?|status(?:\s*code)?)\s*[:=]?\s*([45][0-9]{2})\b",
-        message,
-        re.IGNORECASE,
-    )
-    if status:
-        return f"HTTP {status[1]}"
-    for detail in (
-        "unauthorized",
-        "authentication required",
-        "denied",
-        "forbidden",
-        "certificate signed by unknown authority",
-        "connection refused",
-        "connection reset",
-        "timeout",
-    ):
-        if re.search(rf"\b{detail}\b", message, re.IGNORECASE):
-            return detail
-    return "no recognized safe diagnostic"
-
-
 def destination_digest(repository, tag):
     """Accept only registry responses that identify a missing manifest."""
-    args = ("skopeo", "inspect", "--raw", f"docker://{repository}:{tag}")
-    result = subprocess.run(args, check=False, capture_output=True)
-    if result.returncode == 0:
-        return "sha256:" + hashlib.sha256(result.stdout).hexdigest()
-    message = skopeo_message(result.stderr)
-    missing = f"reading manifest {tag} in {repository}: manifest unknown"
-    reason = message.removeprefix(f'Error parsing image name "{args[-1]}": ')
-    if reason in (missing, f"{missing}: manifest unknown"):
-        return None
-    diagnostic = safe_skopeo_diagnostic(message)
-    raise ValueError(
-        f"skopeo inspect failed for {repository}:{tag} (exit {result.returncode}): {diagnostic}"
+    result = (
+        run(*transport("manifest", "probe", f"{repository}:{tag}")).decode().strip()
     )
+    if result == "absent":
+        return None
+    require(re.fullmatch(r"sha256:[0-9a-f]{64}", result), "invalid OCI probe result")
+    return result
 
 
 def stable_version(version):
@@ -138,16 +108,7 @@ def current_alias_order(repository, digest, suffix):
 def metadata(source, *, expected_labels=None):
     result = {}
     for arch in sorted(ARCHES):
-        raw = run(
-            "skopeo",
-            "--override-os",
-            "linux",
-            "--override-arch",
-            arch,
-            "inspect",
-            "--config",
-            source,
-        )
+        raw = run(*transport("image", "config", source, f"linux/{arch}"))
         labels = json.loads(raw).get("config", {}).get("Labels", {})
         if expected_labels is not None:
             for key, expected in expected_labels.items():
@@ -466,7 +427,7 @@ def main():
                 PREPARATION_ATTEMPT: os.environ["GITHUB_RUN_ATTEMPT"],
             }
         for index, (path, tag) in enumerate(sources):
-            source = f"oci-archive:{path}"
+            source = f"oci-archive:{path.resolve()}"
             if args.alias_policy == "legacy":
                 require(
                     metadata(source)[1:] == (None, None, None, None),
@@ -524,7 +485,7 @@ def main():
             copy_source = source
             if existing and all(digest == expected for digest in existing):
                 copy_source = f"docker://{repositories[0]}@{expected}"
-            run("skopeo", "copy", "--all", "--preserve-digests", copy_source, local)
+            copy_graph(copy_source, expected, local.removesuffix(":checked"), "checked")
             require(
                 index_digest(local) == expected,
                 f"local OCI copy changed the index digest for {tag}",
@@ -546,20 +507,11 @@ def main():
                     f"destination changed after preflight for {repository}:{tag}",
                 )
                 if now is None:
-                    run(
-                        "skopeo",
-                        "copy",
-                        "--all",
-                        "--preserve-digests",
-                        local,
-                        f"docker://{repository}:{tag}",
+                    copy_graph(
+                        local.removesuffix(":checked"), expected, repository, tag
                     )
                 raw = run(
-                    "skopeo",
-                    "inspect",
-                    "--no-creds",
-                    "--raw",
-                    f"docker://{repository}:{tag}",
+                    *transport("--anonymous", "image", "inspect", f"{repository}:{tag}")
                 )
                 require(
                     "sha256:" + hashlib.sha256(raw).hexdigest() == expected,
@@ -567,14 +519,12 @@ def main():
                 )
                 with tempfile.TemporaryDirectory() as readback:
                     local_readback = f"oci:{readback}:checked"
-                    run(
-                        "skopeo",
-                        "copy",
-                        "--src-no-creds",
-                        "--all",
-                        "--preserve-digests",
-                        f"docker://{repository}@{expected}",
-                        local_readback,
+                    copy_graph(
+                        repository,
+                        expected,
+                        local_readback.removesuffix(":checked"),
+                        "checked",
+                        anonymous=True,
                     )
                     require(
                         index_digest(local_readback) == expected,
@@ -589,14 +539,7 @@ def main():
                     f"stable alias changed after preflight for {repository}:{target}",
                 )
                 if current != digest:
-                    run(
-                        "skopeo",
-                        "copy",
-                        "--all",
-                        "--preserve-digests",
-                        f"docker://{repository}@{digest}",
-                        f"docker://{repository}:{target}",
-                    )
+                    copy_graph(repository, digest, repository, target)
                 require(
                     destination_digest(repository, target) == digest,
                     f"alias digest mismatch for {repository}:{target}",
@@ -612,14 +555,7 @@ def main():
                     f"nonstable alias changed after preflight for {repository}:{target}",
                 )
                 if current != digest:
-                    run(
-                        "skopeo",
-                        "copy",
-                        "--all",
-                        "--preserve-digests",
-                        f"docker://{repository}@{digest}",
-                        f"docker://{repository}:{target}",
-                    )
+                    copy_graph(repository, digest, repository, target)
                 require(
                     destination_digest(repository, target) == digest,
                     f"alias digest mismatch for {repository}:{target}",

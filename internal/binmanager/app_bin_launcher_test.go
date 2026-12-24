@@ -26,15 +26,16 @@ func TestNodeDependencyBindingExecutesNativeLauncher(t *testing.T) {
 	fixedArgs := []string{"entrypoint.mjs", "--no-install"}
 	runtimeEnv := map[string]string{"FRONTEND_RUNTIME": "managed-node"}
 	apps := MapOfApps{
-		"root":     {Shell: &AppConfigShell{Name: "true"}, DependsOn: edges("frontend"), RuntimeEnv: map[string]string{"FRONTEND_BIN": "${APP_BIN:frontend}"}},
-		"frontend": {Node: &AppConfigNode{PackageName: "frontend", Version: "1", BinPath: "entrypoint.mjs"}},
+		"root":     {Required: false, Lazy: false, Description: "", VersionCheck: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Env: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Shell: &AppConfigShell{Args: nil, Name: "true"}, DependsOn: edges("frontend"), RuntimeEnv: map[string]string{"FRONTEND_BIN": "${APP_BIN:frontend}"}},
+		"frontend": {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Node: &AppConfigNode{Runtime: "", LockFile: "", Dependencies: nil, PackageName: "frontend", Version: "1", BinPath: "entrypoint.mjs"}},
 	}
 	manager := &mockRuntimeAppManager{
+		computeAppPathFunc: nil,
 		resolveCommandInfoFunc: func(string, App) (*CommandInfo, error) {
-			return &CommandInfo{Command: target, Args: fixedArgs, Env: runtimeEnv}, nil
+			return &CommandInfo{Type: "", Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Command: target, Args: fixedArgs, Env: runtimeEnv}, nil
 		},
 		getCommandInfoFunc: func(context.Context, string, App) (*CommandInfo, error) {
-			return &CommandInfo{Command: target, Args: fixedArgs, Env: runtimeEnv}, nil
+			return &CommandInfo{Type: "", Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Command: target, Args: fixedArgs, Env: runtimeEnv}, nil
 		},
 	}
 	bm := New(apps, nil, manager)
@@ -83,7 +84,7 @@ func TestNodeDependencyBindingPreservesExitAndSignal(t *testing.T) {
 		code int
 		sig  string
 	}{
-		{name: "exit", body: "exit 23\n", code: 23},
+		{sig: "", name: "exit", body: "exit 23\n", code: 23},
 		{name: "signal", body: "kill -TERM $$\n", code: -1, sig: "signal: terminated"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -104,7 +105,7 @@ func TestNodeDependencyBindingPreservesExitAndSignal(t *testing.T) {
 				}
 				return
 			}
-			exitErr := &exec.ExitError{}
+			exitErr := &exec.ExitError{ProcessState: nil, Stderr: nil}
 			if !errors.As(err, &exitErr) || exitErr.ExitCode() != tc.code {
 				t.Fatalf("launcher error = %v, want exit %d", err, tc.code)
 			}

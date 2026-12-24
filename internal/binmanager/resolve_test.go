@@ -248,7 +248,7 @@ func TestResolveCommandInfo_MergesAppEnv(t *testing.T) {
 			Links:              nil,
 			Archives:           nil,
 			Prepare:            nil,
-			Uv:                 &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.38.0"},
+			Uv:                 &AppConfigUV{Dependencies: nil, Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.38.0"},
 			Env:                map[string]string{"CUSTOM": "${APP_DIR}/x", "UV_CACHE_DIR": "/hijack"},
 		},
 	}, nil, mock)
@@ -298,7 +298,7 @@ func TestResolveCommandInfo_RequiredPathsDecideInstalled(t *testing.T) {
 		},
 	}
 	bm := New(MapOfApps{
-		"yamllint": App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.38.0"}},
+		"yamllint": App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &AppConfigUV{Dependencies: nil, Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.38.0"}},
 	}, nil, mock)
 
 	if _, installed, err := bm.ResolveCommandInfo("yamllint"); err != nil {
@@ -323,7 +323,7 @@ func TestResolveCommandInfo_NoRuntimeManager(t *testing.T) {
 	t.Setenv("DATAMITSU_CACHE_DIR", t.TempDir())
 
 	bm := New(MapOfApps{
-		"yamllint": App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.38.0"}},
+		"yamllint": App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &AppConfigUV{Dependencies: nil, Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.38.0"}},
 	}, nil, nil)
 
 	if _, _, err := bm.ResolveCommandInfo("yamllint"); err == nil {
@@ -345,7 +345,7 @@ func TestResolveCommandInfo_RuntimeResolverError(t *testing.T) {
 		},
 	}
 	bm := New(MapOfApps{
-		"yamllint": App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.38.0"}},
+		"yamllint": App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &AppConfigUV{Dependencies: nil, Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.38.0"}},
 	}, nil, mock)
 
 	if _, _, err := bm.ResolveCommandInfo("yamllint"); err == nil {

@@ -14,6 +14,7 @@ import (
 
 func ran(extraction tooling.Extraction) Invocation {
 	return Invocation{
+		Skipped:            nil,
 		ID:                 "",
 		TaskID:             "",
 		Dir:                "",
@@ -70,6 +71,7 @@ func TestToolReasons(t *testing.T) {
 		{
 			name: "a task over part of its unit", sel: all,
 			invocations: []Invocation{{
+				Skipped:            nil,
 				ID:                 "",
 				TaskID:             "",
 				Dir:                "",
@@ -105,6 +107,7 @@ func TestToolReasons(t *testing.T) {
 			name: "a failed process its parser found nothing in", sel: all,
 			invocations: []Invocation{
 				{
+					Skipped:            nil,
 					ID:                 "",
 					TaskID:             "",
 					Dir:                "",
@@ -126,6 +129,7 @@ func TestToolReasons(t *testing.T) {
 					State:              "ran", Coverage: "complete", Extraction: "parsed-clean", ExitCode: new(2),
 				},
 				{
+					Skipped:            nil,
 					ID:                 "",
 					TaskID:             "",
 					Dir:                "",
@@ -147,6 +151,7 @@ func TestToolReasons(t *testing.T) {
 					State:              "ran", Coverage: "complete", Extraction: "parsed-clean", ExitCode: new(0),
 				},
 				{
+					Skipped:            nil,
 					ID:                 "",
 					TaskID:             "",
 					Dir:                "",
@@ -175,6 +180,7 @@ func TestToolReasons(t *testing.T) {
 
 			name: "a parsed-clean cache hit", sel: all,
 			invocations: []Invocation{{
+				Skipped:            nil,
 				ID:                 "",
 				TaskID:             "",
 				Dir:                "",
@@ -197,6 +203,7 @@ func TestToolReasons(t *testing.T) {
 				OutputTail:         "",
 				State:              "cached", Extraction: "parsed-clean",
 			}, {
+				Skipped:            nil,
 				ID:                 "",
 				TaskID:             "",
 				Dir:                "",
@@ -223,6 +230,7 @@ func TestToolReasons(t *testing.T) {
 		{
 			name: "a cache hit of a tool without a parser", sel: all,
 			invocations: []Invocation{{
+				Skipped:            nil,
 				ID:                 "",
 				TaskID:             "",
 				Dir:                "",
@@ -250,6 +258,7 @@ func TestToolReasons(t *testing.T) {
 		{
 			name: "tasks that did not run to the end", sel: all,
 			invocations: []Invocation{{
+				Skipped:            nil,
 				ID:                 "",
 				TaskID:             "",
 				Dir:                "",
@@ -273,6 +282,7 @@ func TestToolReasons(t *testing.T) {
 				OutputTail:         "",
 				State:              "cancelled",
 			}, {
+				Skipped:            nil,
 				ID:                 "",
 				TaskID:             "",
 				Dir:                "",
@@ -296,6 +306,7 @@ func TestToolReasons(t *testing.T) {
 				OutputTail:         "",
 				State:              "not-started",
 			}, {
+				Skipped:            nil,
 				ID:                 "",
 				TaskID:             "",
 				Dir:                "",
@@ -385,6 +396,7 @@ func TestRevise(t *testing.T) {
 					RedactedReasons: nil,
 					mayHoldSecrets:  false,
 					Name:            "a", Complete: true, Incomplete: []Reason{}, Invocations: []Invocation{{
+						Skipped:            nil,
 						ID:                 "",
 						TaskID:             "",
 						Dir:                "",
@@ -416,6 +428,7 @@ func TestRevise(t *testing.T) {
 					RedactedReasons: nil,
 					mayHoldSecrets:  false,
 					Name:            "b", Complete: true, Incomplete: []Reason{}, Invocations: []Invocation{{
+						Skipped:            nil,
 						ID:                 "",
 						TaskID:             "",
 						Dir:                "",
@@ -790,6 +803,7 @@ func TestJudgeCachedStdoutFormatter(t *testing.T) {
 		},
 	}}
 	cleanCache := []Invocation{{
+		Skipped:            nil,
 		ID:                 "",
 		TaskID:             "",
 		Dir:                "",
@@ -852,6 +866,7 @@ func TestJudgeCachedStdoutFormatter(t *testing.T) {
 					RedactedReasons: nil,
 					mayHoldSecrets:  false,
 					Name:            "fmt", Invocations: []Invocation{{
+						Skipped:            nil,
 						ID:                 "",
 						TaskID:             "",
 						Dir:                "",

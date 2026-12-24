@@ -12,10 +12,11 @@ func TestPreparedKeyRejectsUnavailableDependencyLauncher(t *testing.T) {
 	manager := prepareTestManager(t)
 	dependency := manager.mapOfApps["dep"]
 	dependency.Binary = nil
-	dependency.Node = &AppConfigNode{PackageName: "frontend", Version: "1", BinPath: "entrypoint.mjs"}
+	dependency.Node = &AppConfigNode{Runtime: "", LockFile: "", Dependencies: nil, PackageName: "frontend", Version: "1", BinPath: "entrypoint.mjs"}
 	manager.mapOfApps["dep"] = dependency
 	unavailable := errors.New("dependency runtime unavailable")
 	manager.runtimeManager = &mockRuntimeAppManager{
+		getCommandInfoFunc: nil,
 		computeAppPathFunc: func(string, App) (string, error) {
 			return filepath.Join(env.GetStorePath(), ".apps", "node", "dep"), nil
 		},
@@ -33,12 +34,14 @@ func TestPreparedKeyChangesWhenDependencyAliasesSwapTargets(t *testing.T) {
 	manager.mapOfApps["left"] = binary
 	manager.mapOfApps["right"] = binary
 	dependency := App{
-		Node:       &AppConfigNode{PackageName: "frontend", Version: "1", BinPath: "entrypoint.mjs"},
+		Required: false, Lazy: false, Description: "", VersionCheck: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil,
+		Node:       &AppConfigNode{Runtime: "", LockFile: "", Dependencies: nil, PackageName: "frontend", Version: "1", BinPath: "entrypoint.mjs"},
 		DependsOn:  []AppDependency{{App: "left", Alias: "validator"}, {App: "right", Alias: "other"}},
 		RuntimeEnv: map[string]string{"VALIDATOR_BIN": "${APP_BIN:validator}"},
 	}
 	manager.mapOfApps["dep"] = dependency
 	manager.runtimeManager = &mockRuntimeAppManager{
+		getCommandInfoFunc: nil, resolveCommandInfoFunc: nil,
 		computeAppPathFunc: func(string, App) (string, error) {
 			return filepath.Join(env.GetStorePath(), ".apps", "node", "dep"), nil
 		},

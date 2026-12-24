@@ -1143,7 +1143,7 @@ var lineFormats = []string{"github-annotations", "azure-logissue", "msvc", "gcc"
 // Without a declaration, output the fallback does not recognize has no
 // extraction (none), and the exit status decides as it always did.
 func (e *Executor) extract(ctx context.Context, task Task, files []string, workingDir string, stdout, stderr []byte, exitCode int, declared bool) extracted {
-	x := extracted{diags: nil, parseError: "", provenance: "", module: "", partial: false, outcome: ExtractionNone}
+	x := extracted{skipped: nil, legacyPartial: false, extractionPartial: nil, diags: nil, parseError: "", provenance: "", module: "", partial: false, outcome: ExtractionNone}
 	op := task.Tool.OutputParser
 	//nolint:gosec // G115: a process exit code is small; the int32 cast is intentional.
 	code := int32(exitCode)
@@ -1173,7 +1173,7 @@ func (e *Executor) extract(ctx context.Context, task Task, files []string, worki
 			}
 			return extracted{
 				parseError: "",
-				diags: located(answer.Diagnostics, files, workingDir), outcome: ExtractionParsedClean,
+				diags:      located(answer.Diagnostics, files, workingDir), outcome: ExtractionParsedClean,
 				provenance: provenance, module: op.Module, partial: extractionWasPartial(answer),
 				skipped: answer.Skipped, legacyPartial: answer.Partial, extractionPartial: answer.ExtractionPartial,
 			}
@@ -1222,14 +1222,14 @@ type sniffed struct {
 // cut off. Of a line format it keeps only the findings on files that exist.
 func (e *Executor) fallback(ctx context.Context, task Task, files []string, workingDir string, stdout, stderr []byte, code int32) (sniffed, bool, error) {
 	if len(bytes.TrimSpace(stdout)) == 0 && len(bytes.TrimSpace(stderr)) == 0 {
-		return sniffed{x: extracted{diags: nil, outcome: "", parseError: "", provenance: "", module: "", partial: false}, format: ""}, false, nil
+		return sniffed{x: extracted{skipped: nil, legacyPartial: false, extractionPartial: nil, diags: nil, outcome: "", parseError: "", provenance: "", module: "", partial: false}, format: ""}, false, nil
 	}
 	answer, err := e.parser.Fallback(ctx, task.ToolName, stdout, stderr, code)
 	if err != nil {
 		log.Debug("the fallback parser failed", zap.String("tool", task.ToolName), zap.Error(err))
 		return sniffed{}, false, err
 	}
-	partial := sniffed{format: "", x: extracted{diags: nil, outcome: "", parseError: "", provenance: "", module: "", partial: answer.Partial}}
+	partial := sniffed{format: "", x: extracted{skipped: nil, legacyPartial: false, extractionPartial: nil, diags: nil, outcome: "", parseError: "", provenance: "", module: "", partial: answer.Partial}}
 	if !answer.Recognized {
 		return partial, false, nil
 	}
@@ -1256,6 +1256,7 @@ func (e *Executor) fallback(ctx context.Context, task Task, files []string, work
 	}
 	return sniffed{
 		x: extracted{
+			skipped: nil, legacyPartial: false, extractionPartial: nil,
 			outcome:    "",
 			parseError: "",
 			diags:      diags,
@@ -1421,6 +1422,7 @@ func (e *Executor) executePerFile(ctx context.Context, task Task, cmdInfo *binma
 			log.Debug("dry-run mode", zap.String("file", file), zap.Strings("args", args))
 			outputs = append(outputs, fileOutput{label: "", failed: false, explained: false, text: "[DRY-RUN] " + cmdString})
 			result.addProcess(ProcessResult{
+				Skipped: nil, InputPartial: false, ExtractionPartial: false,
 				ID:              "",
 				ExitCode:        nil,
 				Success:         false,
@@ -1473,6 +1475,7 @@ func (e *Executor) executePerFile(ctx context.Context, task Task, cmdInfo *binma
 				result.UnparsedFailures = append(result.UnparsedFailures, stdinFailure.Error())
 			}
 			result.addProcess(ProcessResult{
+				Skipped: nil, InputPartial: false, ExtractionPartial: false,
 				ID:              "",
 				ExitCode:        nil,
 				Success:         false,
@@ -1524,6 +1527,7 @@ func (e *Executor) executePerFile(ctx context.Context, task Task, cmdInfo *binma
 		lastExitCode = exitCode
 
 		proc := ProcessResult{
+			Skipped: nil, InputPartial: false, ExtractionPartial: false,
 			ID:              "",
 			State:           "",
 			ExitCode:        nil,
@@ -1888,6 +1892,7 @@ func (e *Executor) executeBatchChunk(ctx context.Context, task Task, cmdInfo *bi
 		log.Debug("dry-run mode", zap.Strings("args", args))
 		result.Output = "[DRY-RUN] " + cmdString
 		result.addProcess(ProcessResult{
+			Skipped: nil, InputPartial: false, ExtractionPartial: false,
 			ID:              "",
 			ExitCode:        nil,
 			Success:         false,
@@ -1943,6 +1948,7 @@ func (e *Executor) executeBatchChunk(ctx context.Context, task Task, cmdInfo *bi
 	result.ExitCode = exitCode
 
 	proc := ProcessResult{
+		Skipped: nil, InputPartial: false, ExtractionPartial: false,
 		ID:              "",
 		ExitCode:        nil,
 		Extraction:      "",
@@ -2139,7 +2145,7 @@ func unstartedChunk(ctx context.Context, task Task, workingDir string, files []s
 		Cancelled:        true,
 		FailureReason:    cancelReason(ctx),
 	}
-	result.addProcess(ProcessResult{ID: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Files: absolutePaths(files, workingDir), State: ProcessNotStarted, Extraction: ExtractionNone})
+	result.addProcess(ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Files: absolutePaths(files, workingDir), State: ProcessNotStarted, Extraction: ExtractionNone})
 	return result
 }
 

@@ -87,6 +87,7 @@ func TestAgentChanges(t *testing.T) {
 		Tools: []report.ToolRun{{
 			RedactedReasons: nil,
 			Name:            "", App: report.AppRef{Name: "", Kind: "", Version: "", OfficialURL: ""}, Parser: nil, FailOn: "", GateActive: false, Category: "", Complete: false, Incomplete: nil, Invocations: []report.Invocation{{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 				ID:                 "", TaskID: "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Findings: nil, Step: 0, OutputTail: "", Changes: []report.Change{{Patch: false, Step: 0, Path: "a.ts", Kind: "modified"}},

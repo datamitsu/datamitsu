@@ -63,7 +63,8 @@ func (d *Display) Spinner(name string) *Spinner {
 	if sinkActive() {
 		s.opID = uievent.NextOpID("inst")
 		Emit(uievent.Event{
-			ThrottleID: "",
+			InputSkipped: 0,
+			ThrottleID:   "",
 
 			TS:              0,
 			Op:              "",
@@ -200,7 +201,8 @@ func (s *Spinner) emitTerminal(status string) {
 	}
 	s.termOnce.Do(func() {
 		Emit(uievent.Event{
-			ThrottleID: "",
+			InputSkipped: 0,
+			ThrottleID:   "",
 
 			TS:              0,
 			Op:              "",

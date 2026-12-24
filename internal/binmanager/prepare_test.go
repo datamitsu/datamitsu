@@ -89,10 +89,11 @@ func TestComputePreparedKeyStableAcrossStoreRoots(t *testing.T) {
 	bm := prepareTestManager(t)
 	dep := bm.mapOfApps["dep"]
 	dep.Binary = nil
-	dep.Node = &AppConfigNode{PackageName: "frontend", Version: "1", BinPath: "entrypoint.mjs"}
+	dep.Node = &AppConfigNode{Runtime: "", LockFile: "", Dependencies: nil, PackageName: "frontend", Version: "1", BinPath: "entrypoint.mjs"}
 	dep.RuntimeEnv = map[string]string{"DATA_PATH": "${STORE}/frontend"}
 	bm.mapOfApps["dep"] = dep
 	bm.runtimeManager = &mockRuntimeAppManager{
+		getCommandInfoFunc: nil, resolveCommandInfoFunc: nil,
 		computeAppPathFunc: func(string, App) (string, error) {
 			return filepath.Join(env.GetStorePath(), ".apps", "node", "frontend"), nil
 		},
@@ -219,11 +220,12 @@ func TestComputePreparedKeyIncludesConsumedLauncherEnvironment(t *testing.T) {
 	bm := prepareTestManager(t)
 	dep := bm.mapOfApps["dep"]
 	dep.Binary = nil
-	dep.Node = &AppConfigNode{PackageName: "frontend", Version: "1", BinPath: "entrypoint.mjs"}
+	dep.Node = &AppConfigNode{Runtime: "", LockFile: "", Dependencies: nil, PackageName: "frontend", Version: "1", BinPath: "entrypoint.mjs"}
 	dep.Env = map[string]string{"FRONTEND_MODE": "base"}
 	dep.RuntimeEnv = map[string]string{"REVIEW_MODE": "strict"}
 	bm.mapOfApps["dep"] = dep
 	bm.runtimeManager = &mockRuntimeAppManager{
+		getCommandInfoFunc: nil, resolveCommandInfoFunc: nil,
 		computeAppPathFunc: func(string, App) (string, error) {
 			return filepath.Join(env.GetStorePath(), ".apps", "node", "frontend"), nil
 		},
@@ -262,12 +264,13 @@ func TestComputePreparedKeyIgnoresOverriddenLauncherEnv(t *testing.T) {
 	bm := prepareTestManager(t)
 	dep := bm.mapOfApps["dep"]
 	dep.Binary = nil
-	dep.Node = &AppConfigNode{PackageName: "frontend", Version: "1", BinPath: "entrypoint.mjs"}
+	dep.Node = &AppConfigNode{Runtime: "", LockFile: "", Dependencies: nil, PackageName: "frontend", Version: "1", BinPath: "entrypoint.mjs"}
 	dep.RuntimeEnv = map[string]string{"PATH": "config-path"}
 	bm.mapOfApps["dep"] = dep
 	bm.runtimeManager = &mockRuntimeAppManager{
+		getCommandInfoFunc: nil,
 		resolveCommandInfoFunc: func(string, App) (*CommandInfo, error) {
-			return &CommandInfo{Env: map[string]string{"PATH": "runtime-path"}}, nil
+			return &CommandInfo{Type: "", Command: "", Args: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Env: map[string]string{"PATH": "runtime-path"}}, nil
 		},
 		computeAppPathFunc: func(string, App) (string, error) {
 			return filepath.Join(env.GetStorePath(), ".apps", "node", "frontend"), nil

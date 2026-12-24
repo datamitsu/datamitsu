@@ -44,7 +44,7 @@ func TestPackageLockGenerationIsolatedFromPinnedInstallsAndPeers(t *testing.T) {
 				case "bun":
 					return binmanager.App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Bun: &binmanager.AppConfigBun{Dependencies: nil, Runtime: "bun", PackageName: "probe-pkg", Version: "1.2.3", BinPath: "bin/probe", LockFile: lock}}
 				default:
-					return binmanager.App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &binmanager.AppConfigUV{Runtime: "uv", PackageName: "probe-pkg", Version: "1.2.3", RequiresPython: ">=3.12", LockFile: lock}}
+					return binmanager.App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &binmanager.AppConfigUV{Dependencies: nil, Runtime: "uv", PackageName: "probe-pkg", Version: "1.2.3", RequiresPython: ">=3.12", LockFile: lock}}
 				}
 			}
 			app := makeApp(pinnedLock)

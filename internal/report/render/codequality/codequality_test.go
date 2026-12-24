@@ -111,6 +111,7 @@ func sampleRun() *report.Run {
 					GateActive: false,
 					Category:   "",
 					Incomplete: nil, Name: "prettier", Complete: true, Invocations: []report.Invocation{{
+						Skipped:            nil,
 						RedactedState:      0,
 						RedactedExtraction: 0,
 
@@ -156,6 +157,7 @@ func sampleRun() *report.Run {
 						GateActive: false,
 						Category:   "",
 						Incomplete: nil, Name: "eslint", Complete: true, Invocations: []report.Invocation{{
+							Skipped:            nil,
 							RedactedState:      0,
 							RedactedExtraction: 0,
 
@@ -191,6 +193,7 @@ func sampleRun() *report.Run {
 						FailOn:     "",
 						GateActive: false,
 						Incomplete: nil, Name: "gitleaks", Category: "security", Complete: true, Invocations: []report.Invocation{{
+							Skipped:            nil,
 							RedactedState:      0,
 							RedactedExtraction: 0,
 
@@ -230,6 +233,7 @@ func sampleRun() *report.Run {
 						GateActive: false,
 						Category:   "",
 						Complete:   false, Name: "tsc", Incomplete: []report.Reason{"cancelled"}, Invocations: []report.Invocation{{
+							Skipped:            nil,
 							RedactedState:      0,
 							RedactedExtraction: 0,
 

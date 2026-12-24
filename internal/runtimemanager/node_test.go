@@ -372,7 +372,7 @@ func TestCollectRequiredRuntimesNode(t *testing.T) {
 
 	t.Run("mixed uv and node apps", func(t *testing.T) {
 		apps := binmanager.MapOfApps{
-			"yamllint": {Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Required: true, Uv: &binmanager.AppConfigUV{LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.37.0", Runtime: "uv"}},
+			"yamllint": {Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Required: true, Uv: &binmanager.AppConfigUV{Dependencies: nil, LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.37.0", Runtime: "uv"}},
 			"eslint":   nodeApp(true, "node"),
 		}
 		result, err := CollectRequiredRuntimes(apps, runtimes, false)

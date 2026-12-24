@@ -93,7 +93,7 @@ func TestPublishExecutableUsesCapturedBytesAfterSourceReplacement(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := &executableSource{path: sourcePath, file: file, info: info}
+	source := &executableSource{identity: "", path: sourcePath, file: file, info: info}
 	if err := os.WriteFile(replacementPath, []byte("replacement bytes"), 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -620,6 +620,7 @@ func (bm *BinManager) EnsureTools(ctx context.Context, names []string) error {
 			}
 		}
 		_ = provision.Progress(ctx, uievent.Event{
+			InputSkipped:    0,
 			OpID:            "",
 			TS:              0,
 			Status:          "",

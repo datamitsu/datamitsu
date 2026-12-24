@@ -179,7 +179,7 @@ func collectAllEnv() map[string]string {
 
 // ResolveBinaryCommandForInit returns the command init records into the
 // launcher marker: the --binary-command flag, then DATAMITSU_BINARY_COMMAND,
-// then the running executable itself. Deliberately WITHOUT the marker
+// then the verified PATH command or executable path. Deliberately WITHOUT the marker
 // fallback: init records how THIS invocation was launched, so switching
 // install channels (say, wrapper to a global binary) takes effect on the
 // next init instead of re-recording a stale command forever.
@@ -195,7 +195,7 @@ func ResolveBinaryCommandForInit(override string) (command, binaryPath string) {
 	if envOverride := env.GetBinaryCommandOverride(); envOverride != "" {
 		return envOverride, binaryPath
 	}
-	return binaryPath, binaryPath
+	return nativeBinaryCommand(binaryPath), binaryPath
 }
 
 // ResolveBinaryCommand selects the launcher command from the overrides and the selected project root.
@@ -216,7 +216,22 @@ func ResolveBinaryCommand(override, repoRoot string) (command, binaryPath string
 			return marker.Command, binaryPath
 		}
 	}
-	return binaryPath, binaryPath
+	return nativeBinaryCommand(binaryPath), binaryPath
+}
+
+func nativeBinaryCommand(binaryPath string) string {
+	path, err := exec.LookPath(ldflags.PackageName)
+	if err != nil {
+		return binaryPath
+	}
+	candidate, err := os.Stat(path)
+	if err != nil {
+		return binaryPath
+	}
+	if running, err := os.Stat(binaryPath); err == nil && os.SameFile(candidate, running) {
+		return ldflags.PackageName
+	}
+	return binaryPath
 }
 
 // resolveSymlinks returns path with every symlink resolved, or path unchanged

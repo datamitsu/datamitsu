@@ -125,9 +125,11 @@ func files(paths ...string) []report.FileResult {
 }
 
 func TestSkippedInputIsNotAlsoReportedAsPassing(t *testing.T) {
-	run := &report.Run{Operations: []report.Operation{{
+	run := &report.Run{Fingerprint: "", Datamitsu: report.Producer{Version: "", Configuration: ""}, StartedAt: time.Time{}, EndedAt: time.Time{}, Selection: report.Selection{Mode: "", Dir: "", Paths: nil, Tools: nil, FileScoped: false, ExcludedTools: nil}, FailFast: false, Complete: false, Incomplete: nil, RedactedReasons: nil, Exports: nil, CI: report.CIEnvironment{Vendor: "", SHA: "", Ref: "", BaseRef: "", PRNumber: ""}, Operations: []report.Operation{{
+		Success: false, Duration: 0, Skipped: nil, Cancelled: nil, ChangesObserved: false, ChangesReason: "", ChangesDetail: "", ChangesScope: nil, Changes: nil,
 		Name: "lint", Ran: true,
-		Tools: []report.ToolRun{{Name: "validator", Invocations: []report.Invocation{{
+		Tools: []report.ToolRun{{App: report.AppRef{Name: "", Kind: "", Version: "", OfficialURL: ""}, Parser: nil, FailOn: "", GateActive: false, Category: "", Complete: false, Incomplete: nil, RedactedReasons: nil, Name: "validator", Invocations: []report.Invocation{{
+			TaskID: "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, RedactedState: 0, FailureKind: "", Duration: 0, Extraction: "", RedactedExtraction: 0, Provenance: "", Findings: nil, Step: 0, Changes: nil, OutputTail: "",
 			ID: "validator:1", State: "ran", Success: true, ExitCode: new(0),
 			Files:   files("valid.json", "ambiguous.yaml"),
 			Skipped: []report.InputSkip{{File: "ambiguous.yaml", Category: "catalog-ambiguous", Reason: "multiple candidates"}},
@@ -186,6 +188,7 @@ func sampleRun() *report.Run {
 						Name:       "eslint", FailOn: "error", Complete: true,
 						Invocations: []report.Invocation{
 							{
+								Skipped:            nil,
 								RedactedState:      0,
 								RedactedExtraction: 0,
 
@@ -211,6 +214,7 @@ func sampleRun() *report.Run {
 								},
 							},
 							{
+								Skipped:            nil,
 								RedactedState:      0,
 								RedactedExtraction: 0,
 								TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, ExitCode: nil, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Findings: nil, Step: 0, Changes: nil, OutputTail: "", ID: "eslint::2#cached", State: "cached", Success: true, Files: []report.FileResult{{
@@ -232,6 +236,7 @@ func sampleRun() *report.Run {
 						// not a failure of each member.
 						Name: "tsc", FailOn: "error", Complete: true,
 						Invocations: []report.Invocation{{
+							Skipped:            nil,
 							RedactedState:      0,
 							RedactedExtraction: 0,
 
@@ -262,6 +267,7 @@ func sampleRun() *report.Run {
 						Complete:   false,
 						Name:       "shellcheck", FailOn: "error", Incomplete: []report.Reason{"no-extraction"},
 						Invocations: []report.Invocation{{
+							Skipped:            nil,
 							RedactedState:      0,
 							RedactedExtraction: 0,
 
@@ -304,6 +310,7 @@ func sampleRun() *report.Run {
 						Incomplete: nil,
 						Name:       "gitleaks", FailOn: "error", Category: "security",
 						Invocations: []report.Invocation{{
+							Skipped:            nil,
 							RedactedState:      0,
 							RedactedExtraction: 0,
 
@@ -339,6 +346,7 @@ func sampleRun() *report.Run {
 					{
 						RedactedReasons: nil,
 						App:             report.AppRef{Name: "", Kind: "", Version: "", OfficialURL: ""}, Parser: nil, GateActive: false, Category: "", Complete: false, Name: "knip", FailOn: "error", Incomplete: []report.Reason{"cancelled"}, Invocations: []report.Invocation{{
+							Skipped:            nil,
 							RedactedState:      0,
 							RedactedExtraction: 0,
 							Dir:                "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Findings: nil, Step: 0, Changes: nil, OutputTail: "", ID: "knip:pkg:5#1", TaskID: "knip:pkg:5", State: "cancelled", Files: []report.FileResult{{
@@ -450,6 +458,7 @@ func TestCheck(t *testing.T) {
 			Category:   "",
 			Name:       "prettier", Complete: false, Incomplete: []report.Reason{"no-extraction"},
 			Invocations: []report.Invocation{{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 				TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, ExitCode: nil, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Findings: nil, Step: 0, Changes: nil, OutputTail: "", ID: "prettier::1#1", State: "ran", Success: true, Files: files("a.md"),
@@ -497,6 +506,7 @@ func TestFileLessFinding(t *testing.T) {
 				Incomplete: nil,
 				Name:       "tsc", FailOn: "error", Complete: true,
 				Invocations: []report.Invocation{{
+					Skipped:            nil,
 					RedactedState:      0,
 					RedactedExtraction: 0,
 
@@ -558,6 +568,7 @@ func TestSetupFailure(t *testing.T) {
 				Incomplete: nil,
 				Name:       "installer", FailOn: "error",
 				Invocations: []report.Invocation{{
+					Skipped:            nil,
 					RedactedState:      0,
 					RedactedExtraction: 0,
 
@@ -630,6 +641,7 @@ func TestFailedInvocationsInOneDirectory(t *testing.T) {
 				Name:       "hadolint", FailOn: "error",
 				Invocations: []report.Invocation{
 					{
+						Skipped:            nil,
 						RedactedState:      0,
 						RedactedExtraction: 0,
 
@@ -651,6 +663,7 @@ func TestFailedInvocationsInOneDirectory(t *testing.T) {
 						Findings: []report.Finding{issue("Dockerfile", 1, "warning", false, "pin it")},
 					},
 					{
+						Skipped:            nil,
 						RedactedState:      0,
 						RedactedExtraction: 0,
 
@@ -737,11 +750,13 @@ func TestThresholdFailureAfterDedupe(t *testing.T) {
 				Name:       "eslint", FailOn: "error", Complete: true,
 				Invocations: []report.Invocation{
 					{
+						Skipped:            nil,
 						RedactedState:      0,
 						RedactedExtraction: 0,
 						TaskID:             "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, Success: false, Duration: 0, Extraction: "", Provenance: "", Step: 0, Changes: nil, OutputTail: "", ID: "eslint:pkg:1#1", Dir: "pkg", State: "ran", ExitCode: &zero, FailureKind: "threshold", Files: files("pkg/a.ts"), Findings: []report.Finding{gating},
 					},
 					{
+						Skipped:            nil,
 						RedactedState:      0,
 						RedactedExtraction: 0,
 						TaskID:             "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, Success: false, Duration: 0, Extraction: "", Provenance: "", Findings: nil, Step: 0, Changes: nil, OutputTail: "", ID: "eslint:pkg:2#1", Dir: "pkg", State: "ran", ExitCode: &zero, FailureKind: "threshold", Files: files("pkg/a.ts"),
@@ -796,11 +811,13 @@ func TestExitFailureAfterDedupe(t *testing.T) {
 					Name:       "eslint", FailOn: "error", Complete: true,
 					Invocations: []report.Invocation{
 						{
+							Skipped:            nil,
 							RedactedState:      0,
 							RedactedExtraction: 0,
 							TaskID:             "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, Success: false, Duration: 0, Extraction: "", Provenance: "", Step: 0, Changes: nil, OutputTail: "", ID: "eslint:pkg:1#1", Dir: "pkg", State: "ran", ExitCode: &one, FailureKind: "exit", Files: files("pkg/a.ts"), Findings: []report.Finding{f},
 						},
 						{
+							Skipped:            nil,
 							RedactedState:      0,
 							RedactedExtraction: 0,
 							TaskID:             "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, Success: false, Duration: 0, Extraction: "", Provenance: "", Findings: nil, Step: 0, Changes: nil, OutputTail: "", ID: "eslint:pkg:2#1", Dir: "pkg", State: "ran", ExitCode: &one, FailureKind: "exit", Files: files("pkg/a.ts"),
@@ -861,6 +878,7 @@ func TestExitFailureAfterPartialDedupe(t *testing.T) {
 				Name:       "eslint", FailOn: "error", Complete: true,
 				Invocations: []report.Invocation{
 					{
+						Skipped:            nil,
 						RedactedState:      0,
 						RedactedExtraction: 0,
 
@@ -881,6 +899,7 @@ func TestExitFailureAfterPartialDedupe(t *testing.T) {
 						Findings: []report.Finding{issue("pkg/a.ts", 3, "error", true, "Unexpected var")},
 					},
 					{
+						Skipped:            nil,
 						RedactedState:      0,
 						RedactedExtraction: 0,
 
@@ -949,6 +968,7 @@ func TestFailureAfterExitZero(t *testing.T) {
 				Incomplete: nil,
 				Name:       "fmt", FailOn: "error",
 				Invocations: []report.Invocation{{
+					Skipped:            nil,
 					RedactedState:      0,
 					RedactedExtraction: 0,
 
@@ -1015,6 +1035,7 @@ func TestNotStartedInvocationWithoutStopRecord(t *testing.T) {
 				RedactedReasons: nil,
 
 				Name: "formatter", Invocations: []report.Invocation{{
+					Skipped:            nil,
 					Dir:                "",
 					Scope:              "",
 					Granularity:        "",
@@ -1087,6 +1108,7 @@ func TestNotStartedWithoutStopRecord(t *testing.T) {
 				Complete:   false,
 				Name:       "installer", FailOn: "error", Incomplete: []report.Reason{"not-started"},
 				Invocations: []report.Invocation{{
+					Skipped:            nil,
 					RedactedState:      0,
 					RedactedExtraction: 0,
 

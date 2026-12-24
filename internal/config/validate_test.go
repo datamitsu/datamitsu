@@ -1449,6 +1449,7 @@ func TestValidateApps_Lockfile_UV_Missing(t *testing.T) {
 			Archives:           nil,
 			Prepare:            nil,
 			Uv: &binmanager.AppConfigUV{
+				Dependencies:   nil,
 				Runtime:        "",
 				LockFile:       "",
 				RequiresPython: "",
@@ -1505,6 +1506,7 @@ func TestValidateApps_Lockfile_UV_Present(t *testing.T) {
 			Archives:           nil,
 			Prepare:            nil,
 			Uv: &binmanager.AppConfigUV{
+				Dependencies:   nil,
 				Runtime:        "",
 				RequiresPython: "",
 				PackageName:    "yamllint",
@@ -1557,6 +1559,7 @@ func TestValidateAppsSkipLockfile_AllowsMissingLockfile(t *testing.T) {
 			Archives:           nil,
 			Prepare:            nil,
 			Uv: &binmanager.AppConfigUV{
+				Dependencies:   nil,
 				Runtime:        "",
 				LockFile:       "",
 				RequiresPython: "",
@@ -1781,6 +1784,7 @@ func TestValidateApps_Lockfile_ExplicitRuntime(t *testing.T) {
 			Archives:           nil,
 			Prepare:            nil,
 			Uv: &binmanager.AppConfigUV{
+				Dependencies:   nil,
 				LockFile:       "",
 				RequiresPython: "",
 				PackageName:    "yamllint",
@@ -2093,6 +2097,7 @@ func TestValidateApps_UnknownRuntimeRef_UV(t *testing.T) {
 			Archives:           nil,
 			Prepare:            nil,
 			Uv: &binmanager.AppConfigUV{
+				Dependencies:   nil,
 				LockFile:       "",
 				RequiresPython: "",
 				PackageName:    "yamllint",
@@ -2152,6 +2157,7 @@ func TestValidateApps_WrongKindRuntimeRef_UV(t *testing.T) {
 			Archives:           nil,
 			Prepare:            nil,
 			Uv: &binmanager.AppConfigUV{
+				Dependencies:   nil,
 				LockFile:       "",
 				RequiresPython: "",
 				PackageName:    "yamllint",
@@ -2411,6 +2417,7 @@ func TestValidateApps_ValidExplicitRuntimeRef(t *testing.T) {
 			Archives:           nil,
 			Prepare:            nil,
 			Uv: &binmanager.AppConfigUV{
+				Dependencies:   nil,
 				RequiresPython: "",
 				PackageName:    "yamllint",
 				Version:        "1.35.1",
@@ -2547,6 +2554,7 @@ func TestValidateApps_UVSystemModeWarning_NoUVConfig(t *testing.T) {
 			Archives:           nil,
 			Prepare:            nil,
 			Uv: &binmanager.AppConfigUV{
+				Dependencies:   nil,
 				Runtime:        "",
 				RequiresPython: "",
 				PackageName:    "yamllint",

@@ -77,7 +77,7 @@ func TestDispatchWithRejectsInvalidRecordsBeforeCallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	valid := command{Executable: executable, Identity: strings.Repeat("a", 32)}
+	valid := command{Args: nil, Env: nil, Executable: executable, Identity: strings.Repeat("a", 32)}
 	validData, err := json.Marshal(valid)
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestDispatchWithRejectsInvalidRecordsBeforeCallback(t *testing.T) {
 		name, key string
 		data      []byte
 	}{
-		{name: "missing record", key: validKey},
+		{data: nil, name: "missing record", key: validKey},
 		{name: "malformed record", key: strings.Repeat("b", 32), data: []byte("{")},
 		{name: "tampered record", key: validKey, data: wrongData},
 	}

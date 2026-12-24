@@ -21,29 +21,29 @@ func TestSyntheticFinding(t *testing.T) {
 		{
 			category: "",
 			name:     "exited non-zero without findings",
-			proc:     tooling.ProcessResult{ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, ExitCode: new(2), OutputTail: []byte("boom")},
+			proc:     tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, ExitCode: new(2), OutputTail: []byte("boom")},
 			want:     "tsc exited 2 without parsable findings",
 		},
 		{
 			name: "a security tool", category: "security",
-			proc: tooling.ProcessResult{ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, ExitCode: new(1), OutputTail: []byte("the-found-secret")},
+			proc: tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, ExitCode: new(1), OutputTail: []byte("the-found-secret")},
 			want: "tsc failed (exit 1); output withheld for a security tool",
 		},
 		{
 			category: "",
 			want:     "",
 			name:     "exited non-zero with a finding",
-			proc:     tooling.ProcessResult{ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, ExitCode: new(1), Diagnostics: []diagnostic.Diagnostic{{File: "", Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "m"}}},
+			proc:     tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, ExitCode: new(1), Diagnostics: []diagnostic.Diagnostic{{File: "", Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "m"}}},
 		},
 		{
 			category: "",
 			want:     "",
 			name:     "failed on its threshold",
-			proc:     tooling.ProcessResult{ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, State: tooling.ProcessRan, ExitCode: new(0), ThresholdFailed: true},
+			proc:     tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, State: tooling.ProcessRan, ExitCode: new(0), ThresholdFailed: true},
 		},
-		{category: "", want: "", name: "cancelled", proc: tooling.ProcessResult{ID: "", Files: nil, ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessCancelled}},
-		{category: "", want: "", name: "not started", proc: tooling.ProcessResult{ID: "", Files: nil, ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessNotStarted}},
-		{category: "", want: "", name: "could not start", proc: tooling.ProcessResult{ID: "", Files: nil, ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessSetupFailed}},
+		{category: "", want: "", name: "cancelled", proc: tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessCancelled}},
+		{category: "", want: "", name: "not started", proc: tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessNotStarted}},
+		{category: "", want: "", name: "could not start", proc: tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessSetupFailed}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -66,7 +66,7 @@ func TestSyntheticFinding(t *testing.T) {
 }
 
 func TestOutputTail(t *testing.T) {
-	failed := tooling.ProcessResult{ID: "", Files: nil, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, Success: false, ExitCode: new(1)}
+	failed := tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, Success: false, ExitCode: new(1)}
 	tests := []struct {
 		name     string
 		proc     tooling.ProcessResult
@@ -78,9 +78,9 @@ func TestOutputTail(t *testing.T) {
 		{category: "", name: "cut inside a character", proc: failed, tail: "\xa9 é", want: " é"},
 		{category: "", name: "invalid bytes", proc: failed, tail: "a\xffb", want: "a�b"},
 		{want: "", name: "a security tool", proc: failed, tail: "secret", category: "security"},
-		{category: "", want: "", name: "a success", proc: tooling.ProcessResult{ID: "", Files: nil, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, Success: true, ExitCode: new(0)}, tail: "ok"},
-		{category: "", name: "could not start", proc: tooling.ProcessResult{ID: "", Files: nil, ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessSetupFailed}, tail: "no stdin", want: "no stdin"},
-		{category: "", want: "", name: "cancelled", proc: tooling.ProcessResult{ID: "", Files: nil, ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessCancelled}, tail: "partial"},
+		{category: "", want: "", name: "a success", proc: tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, Success: true, ExitCode: new(0)}, tail: "ok"},
+		{category: "", name: "could not start", proc: tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessSetupFailed}, tail: "no stdin", want: "no stdin"},
+		{category: "", want: "", name: "cancelled", proc: tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessCancelled}, tail: "partial"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -101,7 +101,7 @@ func TestOutputTailCutThroughASecret(t *testing.T) {
 	if !strings.HasPrefix(string(cut), secret[4:]) {
 		t.Fatalf("the fixture does not cut through the secret: %q", cut[:10])
 	}
-	proc := tooling.ProcessResult{ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, ExitCode: new(1), OutputTail: cut}
+	proc := tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, ExitCode: new(1), OutputTail: cut}
 	secrets := []string{secret}
 	tail := outputTail(proc, false, secrets)
 	if strings.Contains(tail, secret[4:]) || len(tail) != tooling.OutputTailBytes-len(secret[4:]) {
@@ -110,12 +110,12 @@ func TestOutputTailCutThroughASecret(t *testing.T) {
 
 	// A whole secret just after the cut is masked whole, not cut again.
 	whole := []byte(strings.Repeat("x", 5) + secret + strings.Repeat("y", tooling.OutputTailBytes-5-len(secret)))
-	tail = outputTail(tooling.ProcessResult{ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, ExitCode: new(1), OutputTail: whole}, false, secrets)
+	tail = outputTail(tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, ExitCode: new(1), OutputTail: whole}, false, secrets)
 	if !strings.HasPrefix(tail, "xxxxx"+Masked+"y") {
 		t.Errorf("tail starts %q; want the secret masked whole", tail[:min(20, len(tail))])
 	}
 
-	if untouched := outputTail(tooling.ProcessResult{ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, ExitCode: new(1), OutputTail: []byte("short " + secret)}, false, secrets); untouched != "short "+secret {
+	if untouched := outputTail(tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, ExitCode: new(1), OutputTail: []byte("short " + secret)}, false, secrets); untouched != "short "+secret {
 		t.Errorf("a tail that was not cut lost bytes: %q", untouched)
 	}
 }
@@ -176,6 +176,7 @@ func TestOutputTailOfAToolOfUnknownCategory(t *testing.T) {
 			Cached:           false,
 			WholeUnit:        false,
 			UnitDir:          "", TaskID: task.ID, Processes: []tooling.ProcessResult{{
+				Skipped: nil, InputPartial: false, ExtractionPartial: false,
 				Success:         false,
 				Extraction:      "",
 				ParseError:      "",
@@ -198,14 +199,16 @@ func TestOutputTailOfAToolOfUnknownCategory(t *testing.T) {
 // Two invocations that failed alike keep a synthetic finding each, with
 // distinct fingerprints.
 func TestSyntheticFindingsAreNotMerged(t *testing.T) {
-	f, _ := syntheticFinding("tsc", tooling.ProcessResult{ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, ExitCode: new(2)}, "")
+	f, _ := syntheticFinding("tsc", tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, State: tooling.ProcessRan, ExitCode: new(2)}, "")
 	tr := &ToolRun{
 		RedactedReasons: nil,
 		Name:            "", App: AppRef{Name: "", Kind: "", Version: "", OfficialURL: ""}, Parser: nil, FailOn: "", GateActive: false, Category: "", Complete: false, Incomplete: nil, mayHoldSecrets: false, Invocations: []Invocation{{
+			Skipped:            nil,
 			RedactedState:      0,
 			RedactedExtraction: 0,
 			TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", ID: "tsc:a:1#1", Findings: []Finding{f},
 		}, {
+			Skipped:            nil,
 			RedactedState:      0,
 			RedactedExtraction: 0,
 			TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", ID: "tsc:b:2#1", Findings: []Finding{f},

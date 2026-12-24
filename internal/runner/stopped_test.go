@@ -942,6 +942,7 @@ func TestFailedExecutionShowsFailuresWithoutFindings(t *testing.T) {
 
 				ToolName: "alpha", ExitCode: 1, Output: "finding\ncrashed",
 				Processes: []tooling.ProcessResult{{
+					Skipped: nil, InputPartial: false, ExtractionPartial: false,
 					ID:              "",
 					Files:           nil,
 					ExitCode:        nil,

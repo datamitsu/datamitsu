@@ -337,11 +337,11 @@ func (lineParser) Parse(_ context.Context, _, parser, _ string, stdout, _ []byte
 			found = append(found, diagnostic.Diagnostic{File: "", Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: line, Row: 1})
 		}
 	}
-	return ParseAnswer{FormatParser: false, Partial: false, Diagnostics: found, Recognized: true, Format: parser}, nil
+	return ParseAnswer{Skipped: nil, ExtractionPartial: nil, FormatParser: false, Partial: false, Diagnostics: found, Recognized: true, Format: parser}, nil
 }
 
 func (lineParser) Fallback(context.Context, string, []byte, []byte, int32) (ParseAnswer, error) {
-	return ParseAnswer{Diagnostics: nil, Recognized: false, Format: "", FormatParser: false, Partial: false}, nil
+	return ParseAnswer{Skipped: nil, ExtractionPartial: nil, Diagnostics: nil, Recognized: false, Format: "", FormatParser: false, Partial: false}, nil
 }
 
 func (lineParser) FellBack(string, config.OutputParser, string) {}
@@ -479,11 +479,11 @@ type cancellingParser struct{ cancel context.CancelCauseFunc }
 
 func (p cancellingParser) Parse(context.Context, string, string, string, []byte, []byte, int32) (ParseAnswer, error) {
 	p.cancel(errFailFast)
-	return ParseAnswer{Format: "", FormatParser: false, Partial: false, Diagnostics: []diagnostic.Diagnostic{{File: "", Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "found it", Row: 1}}, Recognized: true}, nil
+	return ParseAnswer{Skipped: nil, ExtractionPartial: nil, Format: "", FormatParser: false, Partial: false, Diagnostics: []diagnostic.Diagnostic{{File: "", Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "found it", Row: 1}}, Recognized: true}, nil
 }
 
 func (cancellingParser) Fallback(context.Context, string, []byte, []byte, int32) (ParseAnswer, error) {
-	return ParseAnswer{Diagnostics: nil, Recognized: false, Format: "", FormatParser: false, Partial: false}, nil
+	return ParseAnswer{Skipped: nil, ExtractionPartial: nil, Diagnostics: nil, Recognized: false, Format: "", FormatParser: false, Partial: false}, nil
 }
 
 func (cancellingParser) FellBack(string, config.OutputParser, string) {}

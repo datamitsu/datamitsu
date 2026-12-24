@@ -189,11 +189,11 @@ func TestValidateRuntimeEnv(t *testing.T) {
 
 func TestRuntimeEnvBindingTargetKinds(t *testing.T) {
 	supported := map[string]binmanager.App{
-		"binary": {Binary: &binmanager.AppConfigBinary{}},
-		"uv":     {Uv: &binmanager.AppConfigUV{PackageName: "dep", Version: "1", LockFile: "br:x"}},
-		"go":     {Go: &binmanager.AppConfigGo{PackageName: "example.com/dep", Version: "v1.0.0", LockFile: "br:x"}},
-		"bun":    {Bun: &binmanager.AppConfigBun{PackageName: "dep", Version: "1", BinPath: "bin/dep.js", LockFile: "br:x"}},
-		"node":   {Node: &binmanager.AppConfigNode{PackageName: "dep", Version: "1", BinPath: "bin/dep.js", LockFile: "br:x"}},
+		"binary": {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Binary: &binmanager.AppConfigBinary{Binaries: nil, Version: ""}},
+		"uv":     {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &binmanager.AppConfigUV{Runtime: "", RequiresPython: "", Dependencies: nil, PackageName: "dep", Version: "1", LockFile: "br:x"}},
+		"go":     {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Go: &binmanager.AppConfigGo{Runtime: "", PackageName: "example.com/dep", Version: "v1.0.0", LockFile: "br:x"}},
+		"bun":    {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Bun: &binmanager.AppConfigBun{Runtime: "", Dependencies: nil, PackageName: "dep", Version: "1", BinPath: "bin/dep.js", LockFile: "br:x"}},
+		"node":   {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Node: &binmanager.AppConfigNode{Runtime: "", Dependencies: nil, PackageName: "dep", Version: "1", BinPath: "bin/dep.js", LockFile: "br:x"}},
 	}
 	for name, app := range supported {
 		t.Run(name, func(t *testing.T) {
@@ -204,8 +204,8 @@ func TestRuntimeEnvBindingTargetKinds(t *testing.T) {
 		})
 	}
 	for name, app := range map[string]binmanager.App{
-		"shell": {Shell: &binmanager.AppConfigShell{Name: "echo"}},
-		"jvm":   {Jvm: &binmanager.AppConfigJVM{}},
+		"shell": {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Shell: &binmanager.AppConfigShell{Args: nil, Name: "echo"}},
+		"jvm":   {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Node: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Jvm: &binmanager.AppConfigJVM{JarURL: "", JarHash: "", Version: "", Runtime: "", MainClass: ""}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			apps := binmanager.MapOfApps{"root": {Required: false, Lazy: false, Description: "", VersionCheck: nil, OfficialURL: "", OfficialURLDerived: false, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Binary: &binmanager.AppConfigBinary{Binaries: nil, Version: ""}, DependsOn: edges("dep"), RuntimeEnv: map[string]string{"BIN": "${APP_BIN:dep}"}}, "dep": app}

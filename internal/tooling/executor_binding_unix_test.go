@@ -42,13 +42,15 @@ func TestOperationExecutesItsBoundDependency(t *testing.T) {
 			if available {
 				paths["validator"] = dependency
 			}
-			executor := NewExecutor(root, false, false, &mockAppManager{binaries: paths}, nil)
+			executor := NewExecutor(root, false, false, &mockAppManager{err: nil, commands: nil, binaries: paths}, nil)
 			marker := filepath.Join(root, "binding result")
-			task := Task{
-				ID: "binding-wrapper::1", ToolName: "binding-wrapper", Operation: config.OpLint,
-				OpConfig: config.ToolOperation{App: "operation", Args: []string{"{bin:validator}", marker}, Scope: config.ToolScopePerFile},
-				Files:    []string{input}, ProjectPath: root,
-			}
+			var task Task
+			task.ID = "binding-wrapper::1"
+			task.ToolName = "binding-wrapper"
+			task.Operation = config.OpLint
+			task.OpConfig = config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "operation", Args: []string{"{bin:validator}", marker}, Scope: config.ToolScopePerFile}
+			task.Files = []string{input}
+			task.ProjectPath = root
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			result := executor.executeTask(ctx, task)

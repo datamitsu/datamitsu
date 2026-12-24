@@ -196,6 +196,7 @@ func sampleRun() *report.Run {
 						App: report.AppRef{Name: "eslint", Kind: "node", Version: "9.12.0", OfficialURL: "https://www.npmjs.com/package/eslint"},
 						Invocations: []report.Invocation{
 							{
+								Skipped:            nil,
 								TaskID:             "",
 								Scope:              "",
 								Granularity:        "",
@@ -217,6 +218,7 @@ func sampleRun() *report.Run {
 								Findings: []report.Finding{eslint, noRule, outside, noFile},
 							},
 							{
+								Skipped:            nil,
 								TaskID:             "",
 								Dir:                "",
 								Scope:              "",
@@ -253,6 +255,7 @@ func sampleRun() *report.Run {
 							Name:        "tsc", Kind: "node",
 						},
 						Invocations: []report.Invocation{{
+							Skipped:            nil,
 							TaskID:             "",
 							Dir:                "",
 							Scope:              "",
@@ -307,6 +310,7 @@ func sampleRun() *report.Run {
 
 						Name: "hadolint", Incomplete: []report.Reason{"cancelled"},
 						Invocations: []report.Invocation{{
+							Skipped:            nil,
 							TaskID:             "",
 							Dir:                "",
 							Scope:              "",
@@ -523,6 +527,7 @@ func manyTools(n int) *report.Run {
 
 			Name: name, Complete: true,
 			Invocations: []report.Invocation{{
+				Skipped:            nil,
 				TaskID:             "",
 				Dir:                "",
 				Scope:              "",
@@ -722,6 +727,7 @@ func TestExecutionSuccessful(t *testing.T) {
 		want bool
 	}{
 		{name: "passed", inv: report.Invocation{
+			Skipped:            nil,
 			ID:                 "",
 			TaskID:             "",
 			Dir:                "",
@@ -744,6 +750,7 @@ func TestExecutionSuccessful(t *testing.T) {
 			State:              "ran", ExitCode: &zero, Success: true,
 		}, want: true},
 		{name: "failed the threshold", inv: report.Invocation{
+			Skipped:            nil,
 			ID:                 "",
 			TaskID:             "",
 			Dir:                "",
@@ -768,6 +775,7 @@ func TestExecutionSuccessful(t *testing.T) {
 		{
 			name: "exited on its findings", want: true,
 			inv: report.Invocation{
+				Skipped:            nil,
 				ID:                 "",
 				TaskID:             "",
 				Dir:                "",
@@ -792,6 +800,7 @@ func TestExecutionSuccessful(t *testing.T) {
 		{
 			want: false,
 			name: "failed without a finding", inv: report.Invocation{
+				Skipped:            nil,
 				ID:                 "",
 				TaskID:             "",
 				Dir:                "",
@@ -814,6 +823,7 @@ func TestExecutionSuccessful(t *testing.T) {
 			},
 		},
 		{name: "cached", inv: report.Invocation{
+			Skipped:            nil,
 			ID:                 "",
 			TaskID:             "",
 			Dir:                "",
@@ -839,6 +849,7 @@ func TestExecutionSuccessful(t *testing.T) {
 		{
 			want: false,
 			name: "cancelled", inv: report.Invocation{
+				Skipped:            nil,
 				ID:                 "",
 				TaskID:             "",
 				Dir:                "",
@@ -917,6 +928,7 @@ func TestCorePlacementToolRun(t *testing.T) {
 
 					Name: "datamitsu", Complete: true, GateActive: true,
 					Invocations: []report.Invocation{{
+						Skipped:            nil,
 						Dir:                "",
 						Scope:              "",
 						Granularity:        "",

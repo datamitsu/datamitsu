@@ -194,7 +194,7 @@ func (failingModules) ParseOutput(context.Context, string, string, []byte, []byt
 }
 
 func (failingModules) Fallback(context.Context, []byte, []byte, int32) (parsermanager.Response, error) {
-	return parsermanager.Response{Recognized: false, Format: "", Partial: false, ABI: 2, Diagnostics: []parsermanager.RawDiagnostic{}}, nil
+	return parsermanager.Response{ExtractionPartial: nil, Skipped: nil, Recognized: false, Format: "", Partial: false, ABI: 2, Diagnostics: []parsermanager.RawDiagnostic{}}, nil
 }
 
 func (failingModules) DescribedParser(string, string) (parsermanager.ParserFacts, bool) {
@@ -222,11 +222,11 @@ func (decodingModules) ParseOutput(_ context.Context, _, _ string, stdout, _ []b
 }
 
 func (decodingModules) Fallback(context.Context, []byte, []byte, int32) (parsermanager.Response, error) {
-	return parsermanager.Response{}, nil
+	return parsermanager.Response{ABI: 0, Recognized: false, Format: "", Diagnostics: nil, Partial: false, ExtractionPartial: nil, Skipped: nil}, nil
 }
 
 func (decodingModules) DescribedParser(string, string) (parsermanager.ParserFacts, bool) {
-	return parsermanager.ParserFacts{Tool: parsermanager.ToolCapability{Kind: "tool"}}, true
+	return parsermanager.ParserFacts{Version: "", Schema: 0, Contract: false, Tool: parsermanager.ToolCapability{Name: "", Description: "", URL: "", Operations: nil, Severities: nil, ColumnUnit: "", Category: "", Kind: "tool"}}, true
 }
 
 func TestDecodedMultilineSkipIsMaskedBeforeRendering(t *testing.T) {
@@ -240,12 +240,13 @@ func TestDecodedMultilineSkipIsMaskedBeforeRendering(t *testing.T) {
 	secret := "first-review-half\nsecond-review-half"
 	parserJSON := `{"recognized":true,"format":"schepherd","diagnostics":[],"skipped":[{"file":"input","reason":"first-review-half\nsecond-review-half","category":"catalog-ambiguous"}]}`
 	executor := tooling.NewExecutor(root, false, false, shellApps{
-		"tool": {Type: "shell", Command: "/bin/sh", Args: []string{"-c", "printf '%s' '" + parserJSON + "'"}},
+		"tool": {Env: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Type: "shell", Command: "/bin/sh", Args: []string{"-c", "printf '%s' '" + parserJSON + "'"}},
 	}, nil)
 	executor.SetParser(newDiagnosticParser(decodingModules{}, newParseProblems()))
-	plan := &tooling.ExecutionPlan{Groups: []tooling.TaskGroup{{Tasks: []tooling.Task{{
-		ToolName: "schepherd", Tool: config.Tool{Name: "schepherd", OutputParser: &config.OutputParser{Module: "core", Parser: "schepherd"}},
-		Operation: config.OpLint, OpConfig: config.ToolOperation{App: "tool", Scope: config.ToolScopePerFile, Args: []string{"{file}"}},
+	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Priority: 0, Tasks: []tooling.Task{{
+		ID: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "",
+		ToolName: "schepherd", Tool: config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, Name: "schepherd", OutputParser: &config.OutputParser{Module: "core", Parser: "schepherd"}},
+		Operation: config.OpLint, OpConfig: config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tool", Scope: config.ToolScopePerFile, Args: []string{"{file}"}},
 		Files: []string{file}, ProjectPath: root,
 	}}}}}
 	groups, err := executor.Execute(context.Background(), plan)
@@ -256,7 +257,7 @@ func TestDecodedMultilineSkipIsMaskedBeforeRendering(t *testing.T) {
 	if len(result.Processes) != 1 || len(result.Processes[0].Skipped) != 1 || result.Processes[0].Skipped[0].Reason != secret {
 		t.Fatalf("executor skips = %+v, want decoded raw multiline reason", result.Processes)
 	}
-	group := toolExecutionGroup{toolName: "schepherd", executions: []executionInstance{{result: result}}}
+	group := toolExecutionGroup{scope: "", totalRuns: 0, succeededRuns: 0, failedRuns: 0, totalTime: 0, wallTime: 0, minTime: 0, maxTime: 0, minDir: "", maxDir: "", wallStart: zerovalue_time.Time{}, wallEnd: zerovalue_time.Time{}, firstSeenIndex: 0, toolName: "schepherd", executions: []executionInstance{{relativeDir: "", result: result}}}
 	oldStdout := os.Stdout
 	r, w, err := os.Pipe()
 	if err != nil {

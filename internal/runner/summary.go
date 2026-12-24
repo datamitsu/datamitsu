@@ -38,6 +38,7 @@ func (sc *sharedContext) summaryOf(op config.OperationType) (opSummary, bool) {
 	i := slices.IndexFunc(sc.summaries, func(s opSummary) bool { return s.op == op })
 	if i < 0 {
 		return opSummary{
+			inputSkips: 0,
 			incomplete: false,
 			unstarted:  false,
 			op:         "", tools: 0, runs: 0, failed: 0, skipped: 0, cancelled: 0, partial: 0, durationMs: 0,
@@ -162,7 +163,7 @@ func (sc *sharedContext) emitRunDone(command string, operations []config.Operati
 		Runs:            total.runs,
 		Failed:          total.failed,
 		Skipped:         total.skipped,
-		InputSkipped: total.inputSkips,
+		InputSkipped:    total.inputSkips,
 		Cancelled:       new(total.cancelled),
 		Complete:        new(complete),
 	})

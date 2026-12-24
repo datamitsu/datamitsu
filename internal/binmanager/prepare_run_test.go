@@ -354,27 +354,30 @@ func main() {
 	}
 	apps := MapOfApps{
 		"stepper": {
-			Binary: &AppConfigBinary{Binaries: MapOfBinaries{
-				"linux": {"amd64": {"glibc": {URL: "https://example.invalid/stepper", Hash: "sha256:" + strings.Repeat("0", 64), ContentType: BinContentTypeBinary}}},
+			Required: false, Lazy: false, Description: "", VersionCheck: nil, OfficialURL: "", OfficialURLDerived: false, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil,
+			Binary: &AppConfigBinary{Version: "", Binaries: MapOfBinaries{
+				"linux": {"amd64": {"glibc": {Auth: nil, BinaryPath: nil, ExtractDir: false, URL: "https://example.invalid/stepper", Hash: "sha256:" + strings.Repeat("0", 64), ContentType: BinContentTypeBinary}}},
 			}},
 			DependsOn: edges("frontend"),
 			Prepare: &AppPrepare{
+				BinPath: "", Network: nil, Path: "",
 				Args: []string{"PREPARE"},
 				Env:  map[string]string{"STEP_OUT": "${APP_PREPARED}", "FRONTEND_BIN": "${APP_BIN:frontend}"},
 			},
 		},
 		"frontend": {
-			Node:       &AppConfigNode{PackageName: "frontend", Version: "1", BinPath: "entrypoint.mjs"},
+			Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil,
+			Node:       &AppConfigNode{Runtime: "", LockFile: "", Dependencies: nil, PackageName: "frontend", Version: "1", BinPath: "entrypoint.mjs"},
 			RuntimeEnv: map[string]string{"REVIEW_MODE": "strict"},
 		},
 	}
 	bm := stepTestManager(t, apps)
 	bm.runtimeManager = &mockRuntimeAppManager{
 		getCommandInfoFunc: func(context.Context, string, App) (*CommandInfo, error) {
-			return &CommandInfo{Command: stepBinary, Args: []string{"FRONTEND"}}, nil
+			return &CommandInfo{Type: "", Env: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Command: stepBinary, Args: []string{"FRONTEND"}}, nil
 		},
 		resolveCommandInfoFunc: func(string, App) (*CommandInfo, error) {
-			return &CommandInfo{Command: stepBinary, Args: []string{"FRONTEND"}}, nil
+			return &CommandInfo{Type: "", Env: nil, Artifact: "", ToolCacheDir: "", ToolCacheSlots: nil, RequiredPaths: nil, Command: stepBinary, Args: []string{"FRONTEND"}}, nil
 		},
 		computeAppPathFunc: func(string, App) (string, error) {
 			return filepath.Join(env.GetStorePath(), ".apps", "node", "frontend"), nil
