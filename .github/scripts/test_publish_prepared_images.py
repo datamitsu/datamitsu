@@ -1,3 +1,4 @@
+import contextlib
 import importlib.util
 import subprocess
 import tempfile
@@ -260,12 +261,20 @@ class StablePromotionTests(unittest.TestCase):
             "PREPARATION_WORKFLOW_ID": "77",
             "GITHUB_RUN_ATTEMPT": "1",
         }
-        with tempfile.TemporaryDirectory() as dist:
-            for name in ("debian", "alpine"):
-                Path(dist, f"datamitsu-{name}.oci.tar").touch()
+        with tempfile.TemporaryDirectory() as payload, contextlib.chdir(payload):
+            dist = Path("dist")
+            dist.mkdir()
+            archives = {
+                dist / f"datamitsu-{name}.oci.tar" for name in ("debian", "alpine")
+            }
+            for archive in archives:
+                archive.touch()
+            expected_sources = {
+                f"oci-archive:{archive.resolve()}" for archive in archives
+            }
             argv = [
                 "publish-prepared-images.py",
-                dist,
+                "dist",
                 "v1.2.3",
                 "--check-only",
                 *policy,
@@ -304,6 +313,15 @@ class StablePromotionTests(unittest.TestCase):
                     error = None
                 except ValueError as caught:
                     error = caught
+        self.assertEqual(
+            {
+                arg
+                for call in run.call_args_list
+                for arg in call.args
+                if str(arg).startswith("oci-archive:")
+            },
+            expected_sources,
+        )
         writes = [
             call.args
             for call in run.call_args_list
