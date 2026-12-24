@@ -1,0 +1,108 @@
+jobs:
+  smoke:
+    name: ${{ matrix.installer }}
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          AMD64_PIN: ${{ inputs.amd64_sha256 }}
+          ARM64_PIN: ${{ inputs.arm64_sha256 }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        name: Verify published installer archives
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:RELEASE_VERSION
+          if ($version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') {
+            throw 'Expected a stable version without a v prefix'
+          }
+          $dir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'datamitsu-archives')
+          $pins = @{}
+          foreach ($arch in @('amd64', 'arm64')) {
+            $name = "datamitsu_${version}_windows_${arch}.zip"
+            $pins[$name] = if ($arch -eq 'amd64') { $env:AMD64_PIN } else { $env:ARM64_PIN }
+            if ($pins[$name] -cnotmatch '^sha256:[0-9a-f]{64}\z') { throw "Invalid SHA-256 pin for $name" }
+          }
+          foreach ($name in $pins.Keys) {
+            $path = Join-Path $dir.FullName $name
+            Invoke-WebRequest -Uri "https://github.com/datamitsu/datamitsu/releases/download/v$version/$name" -OutFile $path
+            $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ("sha256:$actual" -cne $pins[$name]) { throw "SHA-256 mismatch for $name" }
+          }
+          @{version = $version; sha256 = $pins} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $dir.FullName 'pins.json')
+        shell: pwsh
+      - env:
+          SCOOP_COMMIT: ${{ inputs.scoop_commit }}
+          SCOOP_PIN: ${{ inputs.scoop_sha256 }}
+        if: matrix.installer == 'scoop'
+        name: Prepare pinned Scoop
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:SCOOP_COMMIT -cnotmatch '^[0-9a-f]{40}\z' -or $env:SCOOP_PIN -cnotmatch '^sha256:[0-9a-f]{64}\z') {
+            throw 'Scoop requires a full commit SHA and source archive SHA-256 pin'
+          }
+          $zip = Join-Path $env:RUNNER_TEMP 'scoop.zip'
+          $staging = Join-Path $env:RUNNER_TEMP 'scoop-source'
+          $scoop = Join-Path $env:RUNNER_TEMP 'scoop-home'
+          Invoke-WebRequest -Uri "https://codeload.github.com/ScoopInstaller/Scoop/zip/$env:SCOOP_COMMIT" -OutFile $zip
+          $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ("sha256:$actual" -cne $env:SCOOP_PIN) { throw 'Scoop source SHA-256 mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $staging
+          $apps = New-Item -ItemType Directory -Path (Join-Path $scoop 'apps/scoop') -Force
+          Move-Item -LiteralPath (Join-Path $staging "Scoop-$env:SCOOP_COMMIT") -Destination (Join-Path $apps.FullName 'current')
+          "SCOOP=$scoop" >> $env:GITHUB_ENV
+          (Join-Path $scoop 'apps/scoop/current/bin') >> $env:GITHUB_PATH
+          (Join-Path $scoop 'shims') >> $env:GITHUB_PATH
+        shell: pwsh
+      - if: matrix.installer == 'winget'
+        name: Enable local WinGet manifests
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
+            throw 'WinGet must be available on the hosted Windows image'
+          }
+          winget settings --enable LocalManifestFiles
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        shell: pwsh
+      - env:
+          INSTALLER: ${{ matrix.installer }}
+        name: Test installation and launcher identity
+        run: |
+          python scripts/test-install-launcher.py $env:INSTALLER (Join-Path $env:RUNNER_TEMP 'datamitsu-archives/pins.json') --disposable-runner
+          exit $LASTEXITCODE
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        installer:
+          - scoop
+          - winget
+    timeout-minutes: 15
+# cspell:ignore cnotmatch LASTEXITCODE
+name: Windows installer smoke
+on:
+  workflow_dispatch:
+    inputs:
+      amd64_sha256:
+        description: "Windows amd64 archive pin (sha256:<lowercase hex>)"
+        required: true
+        type: string
+      arm64_sha256:
+        description: "Windows arm64 archive pin (sha256:<lowercase hex>)"
+        required: true
+        type: string
+      scoop_commit:
+        description: Full commit SHA of ScoopInstaller/Scoop
+        required: true
+        type: string
+      scoop_sha256:
+        description: "Scoop source ZIP pin (sha256:<lowercase hex>)"
+        required: true
+        type: string
+      version:
+        description: Published Datamitsu version, without v
+        required: true
+        type: string
+permissions:
+  contents: read
