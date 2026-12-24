@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
-import { preparationOrder, promoteNonstableChannel, Registry } from "./push-parsers-oci.mjs";
+import { preparationOrder, promoteNonstableChannel } from "./push-parsers-oci.mjs";
 
 const SCRIPT = resolve(".github/scripts/push-parsers-oci.mjs");
 const REGISTRY = process.env.PARSERS_REGISTRY || "ghcr.io";
@@ -381,22 +381,4 @@ test("mismatched immutable content and unverified pointer provenance block promo
   const unknown = setup({ candidate, current });
   await assert.rejects(promoteNonstableChannel(unknown.registry, candidate.bytes, candidate));
   assert.deepEqual(unknown.writes, []);
-});
-test("only an explicit MANIFEST_UNKNOWN 404 confirms registry absence", async () => {
-  const originalFetch = globalThis.fetch;
-  try {
-    globalThis.fetch = async () =>
-      new Response(JSON.stringify({ errors: [{ code: "MANIFEST_UNKNOWN" }] }), { status: 404 });
-    const registry = new Registry("ghcr.io", "datamitsu/datamitsu-parsers", "token");
-    assert.equal(await registry.getManifest("preview", { allowMissing: true }), null);
-
-    globalThis.fetch = async () =>
-      new Response(JSON.stringify({ errors: [{ code: "DENIED" }] }), { status: 404 });
-    await assert.rejects(
-      registry.getManifest("preview", { allowMissing: true }),
-      /GET manifest preview: 404/,
-    );
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
 });

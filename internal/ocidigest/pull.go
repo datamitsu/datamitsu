@@ -95,24 +95,17 @@ func (r *Resolver) pullManifestOnce(ctx context.Context, repo, dgst string) ([]b
 		return nil, httpretry.Permanent(err)
 	}
 
-	manifestURL := fmt.Sprintf("%s://%s/v2/%s/manifests/%s", r.scheme, r.registry, repo, dgst)
-	resp, err := r.authedGet(ctx, nil, repo, manifestURL, acceptManifests)
+	registry, err := r.repository(repo, nil)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = resp.Body.Close() }()
-
-	switch {
-	case resp.StatusCode == http.StatusOK:
-	case resp.StatusCode == http.StatusNotFound:
-		return nil, httpretry.Permanent(fmt.Errorf("%w: %s@%s (was the bundle garbage-collected? re-publish it or update oci.digest)", ErrManifestNotFound, repo, dgst))
-	case httpretry.RetryableStatus(resp.StatusCode):
-		return nil, fmt.Errorf("registry returned status %d for manifest %s@%s", resp.StatusCode, repo, dgst)
-	default:
-		return nil, httpretry.Permanent(fmt.Errorf("registry returned status %d for manifest %s@%s", resp.StatusCode, repo, dgst))
+	_, stream, err := registry.FetchReference(ctx, dgst)
+	if err != nil {
+		return nil, classifyPullError(err, true)
 	}
+	defer func() { _ = stream.Close() }()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, manifestMaxBytes+1))
+	body, err := io.ReadAll(io.LimitReader(stream, manifestMaxBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("read manifest body for %s@%s: %w", repo, dgst, err)
 	}
@@ -219,26 +212,21 @@ func (r *Resolver) pullBlobOnce(ctx context.Context, repo, dgst string, size, ma
 	guard, attemptCtx := httpx.NewStallGuard(ctx, httpx.DefaultStallWindow)
 	defer guard.Stop()
 
-	blobURL := fmt.Sprintf("%s://%s/v2/%s/blobs/%s", r.scheme, r.registry, repo, dgst)
-	// GHCR answers with a 307 to its CDN; the hardened client follows it and
-	// net/http itself strips Authorization on the cross-host hop. The redirect
-	// target is untrusted either way — trust rests on the digest check below.
-	resp, err := r.authedGet(attemptCtx, r.blobClientOrDefault(), repo, blobURL, "")
+	registry, err := r.repository(repo, r.blobClientOrDefault())
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		statusErr := fmt.Errorf("registry returned status %d for blob %s@%s", resp.StatusCode, repo, dgst)
-		if httpretry.RetryableStatus(resp.StatusCode) {
-			return "", statusErr
-		}
-		return "", httpretry.Permanent(statusErr)
+	desc, stream, err := registry.Blobs().FetchReference(attemptCtx, dgst)
+	if err != nil {
+		return "", classifyPullError(err, false)
+	}
+	defer func() { _ = stream.Close() }()
+	if size >= 0 && desc.Size != size {
+		return "", httpretry.Permanent(fmt.Errorf("blob %s size %w: expected %d got %d", dgst, errDigestMismatch, size, desc.Size))
 	}
 
 	hasher := digest.NewSHA256()
-	limited := guard.Reader(io.LimitReader(resp.Body, maxBytes+1))
+	limited := guard.Reader(io.LimitReader(stream, maxBytes+1))
 	reader := ui.Current().Download(displayName, size, limited)
 	defer func() { _ = reader.Close() }()
 

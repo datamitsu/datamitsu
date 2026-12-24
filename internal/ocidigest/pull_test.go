@@ -8,8 +8,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
-	zerovalue_sync "sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -18,6 +18,7 @@ import (
 
 	"github.com/datamitsu/datamitsu/internal/httpretry"
 	"github.com/datamitsu/datamitsu/internal/httpx"
+	"github.com/oras-project/oras-go/v3/registry/remote/auth"
 )
 
 func sha256Digest(data []byte) string {
@@ -70,6 +71,71 @@ func TestPullManifest_BodyDigestMismatchIsFatal(t *testing.T) {
 	}
 	if !IsDigestMismatch(err) {
 		t.Errorf("IsDigestMismatch(%v) = false, want true", err)
+	}
+}
+
+func TestPullManifestRejectsConflictingRegistryDigest(t *testing.T) {
+	body := []byte(`{"schemaVersion":2}`)
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
+		w.Header().Set("Docker-Content-Digest", sha256Digest([]byte("different")))
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+	r := newTestResolver(srv.URL, t.TempDir())
+	_, err := r.PullManifest(t.Context(), "owner/repo", sha256Digest(body))
+	if !IsDigestMismatch(err) || requests.Load() != 1 {
+		t.Fatalf("expected permanent digest mismatch, got %v after %d requests", err, requests.Load())
+	}
+}
+
+func TestPullBlobDoesNotRetryForbidden(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+	r := newTestResolver(srv.URL, t.TempDir())
+	_, err := r.PullBlob(t.Context(), "owner/repo", sha256Digest([]byte("x")), 1, 1024, "fixture", t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "403") || requests.Load() != 1 {
+		t.Fatalf("expected permanent HTTP 403, got %v after %d requests", err, requests.Load())
+	}
+}
+
+func TestPullBlobRejectsFileAsDestination(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "not-a-directory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r := newTestResolver("http://127.0.0.1:1", t.TempDir())
+	_, err = r.PullBlob(t.Context(), "owner/repo", sha256Digest([]byte("x")), 1, 1024, "fixture", file.Name())
+	if err == nil || !strings.Contains(err.Error(), "create blob temp directory") {
+		t.Fatalf("expected destination error before download, got %v", err)
+	}
+}
+
+func TestPullBlobRejectsOversizeBeforeNetwork(t *testing.T) {
+	r := newTestResolver("http://127.0.0.1:1", t.TempDir())
+	_, err := r.PullBlob(t.Context(), "owner/repo", sha256Digest([]byte("fixture")), 7, 6, "fixture", t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "declared size 7 exceeds") {
+		t.Fatalf("expected declared size rejection, got %v", err)
+	}
+}
+
+func TestPullRejectsInvalidRepository(t *testing.T) {
+	r := newTestResolver("http://127.0.0.1:1", t.TempDir())
+	pin := sha256Digest([]byte("fixture"))
+	if _, err := r.PullManifest(t.Context(), "invalid repository", pin); err == nil || !strings.Contains(err.Error(), "invalid reference") {
+		t.Fatalf("expected invalid manifest repository error, got %v", err)
+	}
+	if _, err := r.PullBlob(t.Context(), "invalid repository", pin, 7, 1024, "fixture", t.TempDir()); err == nil || !strings.Contains(err.Error(), "invalid reference") {
+		t.Fatalf("expected invalid blob repository error, got %v", err)
 	}
 }
 
@@ -203,6 +269,7 @@ func TestAuthedGet_TokenIsCachedAcrossRequests(t *testing.T) {
 	defer srv.Close()
 
 	r := newTestResolver(srv.URL, t.TempDir())
+	r.authCache = auth.NewCache()
 	for range 3 {
 		if _, err := r.PullManifest(context.Background(), "owner/repo", digest); err != nil {
 			t.Fatalf("PullManifest: %v", err)
@@ -234,6 +301,7 @@ func TestPullBlob_SlowStreamSurvivesManifestDeadline(t *testing.T) {
 	digest := sha256Digest(blob)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(len(blob)))
 		flusher := w.(http.Flusher)
 		chunk := len(blob) / 10
 		for i := 0; i < len(blob); i += chunk {
@@ -246,9 +314,8 @@ func TestPullBlob_SlowStreamSurvivesManifestDeadline(t *testing.T) {
 
 	u, _ := url.Parse(srv.URL)
 	r := &Resolver{
-		token:        "",
-		bearerMu:     zerovalue_sync.Mutex{},
-		bearerTokens: nil,
+		authCache: nil,
+		token:     "",
 		// Manifest client with a deadline far shorter than the ~1s stream.
 		httpClient: httpx.NewHardenedClient(300 * time.Millisecond),
 		blobClient: httpx.NewHardenedClient(0),
@@ -276,6 +343,7 @@ func TestPullBlob_StallAbortsAndRetries(t *testing.T) {
 	var hits atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
+		w.Header().Set("Content-Length", "1048576")
 		_, _ = w.Write([]byte("a few bytes then silence"))
 		w.(http.Flusher).Flush()
 		<-r.Context().Done() // stall until the watchdog cancels the attempt
