@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import {
+  accessSync,
+  chmodSync,
+  constants,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -9,8 +13,9 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { delimiter, dirname, isAbsolute, join, relative } from "node:path";
 import { test, type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
 
@@ -828,6 +833,154 @@ test("withBinaryCommand: a wrapper's own npm-local bin records npm exec --no", a
   );
 });
 
+test("withBinaryCommand: lifecycle scripts are replayed only for matching bins", async (t) => {
+  const withBinaryCommand = await loadWithBinaryCommand();
+  const root = fixtureRoot(t);
+  const cases = [
+    { agent: pnpmAgent, event: "datamitsu", expected: "pnpm run datamitsu", manager: "pnpm" },
+    { agent: pnpmAgent, event: "dm", expected: pnpmLauncher, manager: "pnpm" },
+    { agent: npmAgent, event: "datamitsu", expected: "npm run datamitsu --", manager: "npm" },
+    { agent: yarnAgent, event: "datamitsu", expected: "yarn run datamitsu", manager: "none" },
+    { agent: bunAgent, event: "datamitsu", expected: "bun run datamitsu", manager: "none" },
+  ] as const;
+
+  for (const { agent, event, expected, manager } of cases) {
+    const { project, wrapper } = makeProject(join(root, agent.split("/")[0], event), {
+      manager,
+      wrapper: true,
+    });
+    writeFixture(
+      join(project, "package.json"),
+      JSON.stringify({
+        name: "fixture",
+        private: true,
+        scripts: { datamitsu: "datamitsu --before-config ./consumer.config.js" },
+      }),
+    );
+    assert.deepEqual(
+      withBinaryCommand(
+        ["init"],
+        launchOf(present(wrapper), project, agent, { lifecycleEvent: event }),
+      ),
+      recorded(expected, "init"),
+      `${manager} lifecycle ${event}`,
+    );
+  }
+});
+
+const requireReplay = process.env.DATAMITSU_TEST_REQUIRE_REPLAY === "1";
+for (const manager of ["npm", "pnpm", "yarn", "bun"] as const) {
+  const managerKey = `DATAMITSU_TEST_${manager.toUpperCase()}`;
+  const managerPath = process.env[managerKey];
+  const nativePath = process.env.DATAMITSU_TEST_NATIVE;
+  test(
+    `${manager}: hook launcher reloads the package script's configuration`,
+    {
+      skip: !requireReplay && (!managerPath || !nativePath || process.platform === "win32"),
+    },
+    (t) => {
+      assert.notEqual(process.platform, "win32", "Launcher smoke requires a POSIX host");
+      for (const [key, path] of [
+        [managerKey, managerPath],
+        ["DATAMITSU_TEST_NATIVE", nativePath],
+      ]) {
+        assert.ok(path && isAbsolute(path), `Set ${key} to an absolute executable path`);
+        accessSync(path, constants.X_OK);
+      }
+      const root = fixtureRoot(t);
+      const project = join(root, "project");
+      const source = join(root, "package");
+      const entry = join(source, wrapperPackage.entry);
+      const archive = join(root, "wrapper.tgz");
+      writeFixture(
+        join(source, "package.json"),
+        JSON.stringify({
+          bin: wrapperPackage.bin,
+          name: wrapperPackage.name,
+          type: "module",
+          version: "1.0.0",
+        }),
+      );
+      writeFixture(
+        entry,
+        `#!/usr/bin/env node
+import { execFileSync } from "node:child_process";
+import { withBinaryCommand } from ${JSON.stringify(launcherModule)};
+execFileSync(process.env.TEST_NATIVE, withBinaryCommand(process.argv.slice(2), { caller: import.meta.url }), { stdio: "inherit" });
+`,
+      );
+      chmodSync(entry, 0o755);
+      writeFixture(
+        join(project, "package.json"),
+        JSON.stringify({
+          dependencies: { [wrapperPackage.name]: "file:../wrapper.tgz" },
+          name: "launcher-fixture",
+          private: true,
+          scripts: { datamitsu: "datamitsu --before-config ./extra.js", dm: "pnpm datamitsu" },
+        }),
+      );
+      writeFixture(
+        join(project, "extra.js"),
+        `globalThis.getMinVersion = () => "0.0.0";
+globalThis.getConfig = input => ({
+  ...input,
+  managedConfigs: { "hook.txt": { scope: "git-root", content: () => facts().binaryCommand } },
+});
+`,
+      );
+      const env = {
+        COPYFILE_DISABLE: "1",
+        DATAMITSU_CACHE_DIR: join(project, "cache"),
+        DATAMITSU_NO_OCI: "1",
+        HOME: project,
+        PATH: [dirname(present(managerPath)), dirname(process.execPath), "/usr/bin", "/bin"].join(
+          delimiter,
+        ),
+        TEST_NATIVE: present(nativePath),
+        YARN_CACHE_FOLDER: join(root, "yarn-cache"),
+      };
+      const run = (file: string, args: string[]) =>
+        execFileSync(file, args, {
+          cwd: project,
+          encoding: "utf8",
+          env,
+          timeout: 15_000,
+        });
+      run("tar", ["-czf", archive, "-C", root, "package"]);
+      run("git", ["init", "-q"]);
+      const offline = manager === "npm" || manager === "pnpm" ? ["--offline"] : [];
+      run(present(managerPath), ["install", "--ignore-scripts", ...offline]);
+      const separator = manager === "npm" ? ["--"] : [];
+      const entryScript = manager === "pnpm" ? "dm" : "datamitsu";
+      run(present(managerPath), [
+        "run",
+        entryScript,
+        ...separator,
+        "config",
+        "reconcile",
+        "--skip-fix",
+      ]);
+      const command = readFileSync(join(project, "hook.txt"), "utf8").trim();
+      assert.equal(command, `${manager} run datamitsu${manager === "npm" ? " --" : ""}`);
+      const output = join(project, "hook.txt");
+      rmSync(output);
+      run("sh", ["-c", `${command} config reconcile --skip-fix`]);
+      assert.equal(readFileSync(output, "utf8").trim(), command);
+      if (manager === "pnpm") {
+        run(present(managerPath), [
+          "dm",
+          "--binary-command",
+          "explicit launcher",
+          "config",
+          "reconcile",
+          "--skip-fix",
+        ]);
+        assert.equal(readFileSync(output, "utf8").trim(), "explicit launcher");
+      }
+    },
+  );
+}
+
 test("withBinaryCommand: a wrapper's own pnpm-local bin records pnpm exec", async (t) => {
   const withBinaryCommand = await loadWithBinaryCommand();
   const { project, wrapper } = makeProject(fixtureRoot(t), { manager: "pnpm", wrapper: true });
@@ -1187,7 +1340,8 @@ test(
 
 // A real consumer project, prepared outside this repository: both packages installed from
 // their packed artifacts into a private npm project. Set DATAMITSU_LAUNCHER_CONSUMER to its
-// root and DATAMITSU_LAUNCHER_WRAPPER to the wrapper's package name.
+// root and DATAMITSU_LAUNCHER_WRAPPER to the wrapper's package name. DATAMITSU_LAUNCHER_CORE
+// can select a source module, and DATAMITSU_LAUNCHER_EVENT simulates a matching package script.
 // DATAMITSU_LAUNCHER_BIN names the wrapper's bin to check (default: datamitsu); a wrapper with
 // a bin name of its own should be checked under that name, because the core's `datamitsu` can
 // own node_modules/.bin/datamitsu. DATAMITSU_LAUNCHER_EXPECTED overrides the expected launcher
@@ -1208,11 +1362,6 @@ test(
     const project = present(consumer);
     const wrapperName = present(consumerWrapper);
     const nodeModules = join(project, "node_modules");
-    const installedLauncher = pathToFileURL(
-      join(nodeModules, "@datamitsu", "datamitsu", "get-exe.js"),
-    ).href;
-    const installed = (await import(installedLauncher)) as { withBinaryCommand: WithBinaryCommand };
-
     const wrapperDir = join(nodeModules, ...wrapperName.split("/"));
     const manifest = JSON.parse(readFileSync(join(wrapperDir, "package.json"), "utf8")) as {
       bin?: Record<string, string> | string;
@@ -1226,6 +1375,13 @@ test(
         : manifest.bin?.[consumerBin];
     assert.ok(target, `${wrapperName} declares no ${consumerBin} bin`);
     const entry = realpathSync(join(wrapperDir, target));
+    // The module path varies between the installed consumer and a source checkout.
+    const launcherModule =
+      process.env.DATAMITSU_LAUNCHER_CORE ??
+      createRequire(pathToFileURL(entry)).resolve("@datamitsu/datamitsu/get-exe.js");
+    const installed = (await import(pathToFileURL(launcherModule).href)) as {
+      withBinaryCommand: WithBinaryCommand;
+    };
 
     // npm runs a symlinked bin as the main script; a shim runs the entry itself.
     const bin = join(nodeModules, ".bin", binFile(consumerBin));
@@ -1236,8 +1392,9 @@ test(
         bin: consumerBin,
         caller: pathToFileURL(entry),
         cwd: project,
+        lifecycleEvent: process.env.DATAMITSU_LAUNCHER_EVENT,
         mainScript,
-        userAgent: noAgent,
+        userAgent: process.env.DATAMITSU_LAUNCHER_EVENT ? pnpmAgent : noAgent,
       }),
       recorded(expected, "init"),
     );

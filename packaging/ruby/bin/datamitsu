@@ -39,8 +39,9 @@ args = ARGV.dup
 separator = args.index("--")
 own_args = separator ? args[0...separator] : args
 has_binary_command = own_args.any? { |arg| arg == "--binary-command" || arg.start_with?("--binary-command=") }
-unless has_binary_command
-  args.unshift("--binary-command", "datamitsu")
+unless has_binary_command || !ENV.fetch("DATAMITSU_BINARY_COMMAND", "").empty?
+  launcher = ENV["BUNDLE_BIN_PATH"] ? "bundle exec datamitsu" : "datamitsu"
+  args.unshift("--binary-command", launcher)
 end
 
 exec(cmd, *args)

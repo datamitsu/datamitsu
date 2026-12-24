@@ -29,6 +29,7 @@
     "test:coverage": "go test -coverprofile=coverage.out ./... && go tool cover -func=coverage.out | grep total",
     "test:coverage:all": "bash scripts/coverage-all.sh",
     "test:packaging": "tsx --test packaging/*.test.ts",
+    "test:packaging:launcher-smoke": "env DATAMITSU_TEST_REQUIRE_REPLAY=1 tsx --test packaging/npm-launcher.test.ts",
     "test:release": "pnpm dm exec task -- test:release"
   },
   "devDependencies": {
