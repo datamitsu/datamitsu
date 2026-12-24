@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -227,6 +228,80 @@ globalThis.getMinVersion = () => "0.0.0";
 	}
 	if _, err := os.Stat(filepath.Join(p.Dir, "packages", "a", ".tool.config")); !os.IsNotExist(err) {
 		t.Error("failed generator must not leave a file behind")
+	}
+}
+
+func TestReconcileLauncherCommand(t *testing.T) {
+	for _, mode := range []string{"homebrew", "shadowed", "pnpm"} {
+		t.Run(mode, func(t *testing.T) {
+			if runtime.GOOS == "windows" && mode != "pnpm" {
+				t.Skip("requires POSIX PATH lookup")
+			}
+			p := clitest.NewProject(t)
+			bin := clitest.BuildOnce(t)
+			prefix := t.TempDir()
+			physical, err := filepath.EvalSymlinks(bin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(prefix, "datamitsu")
+			want := "datamitsu"
+			initArgs := []string{"init"}
+			switch mode {
+			case "homebrew":
+				if err := os.Symlink(bin, path); err != nil {
+					t.Skipf("symlink unavailable: %v", err)
+				}
+			case "shadowed":
+				if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				want = physical
+			case "pnpm":
+				want = "pnpm exec datamitsu"
+				initArgs = []string{"--binary-command", want, "init"}
+			}
+			cfg := p.WriteFile("launcher.config.js", `globalThis.getMinVersion = () => "0.0.0";
+const command = facts().binaryCommand;
+globalThis.getConfig = input => ({ ...input, managedConfigs: {
+  "launcher.txt": { scope: "git-root", content: () => command },
+} });`)
+			options := clitest.RunOptions{Dir: p.Dir, CacheDir: "", Env: []string{"PATH=" + prefix + string(os.PathListSeparator) + os.Getenv("PATH")}, Stdin: "", Timeout: 0}
+			run := func(args ...string) {
+				t.Helper()
+				res := clitest.Run(t, options, append([]string{"--no-auto-config", "--config", cfg}, args...)...)
+				if res.ExitCode != 0 {
+					t.Fatalf("%v: exit %d: %s\n%s", args, res.ExitCode, res.Stdout, res.Stderr)
+				}
+			}
+			run(initArgs...)
+			data, err := os.ReadFile(filepath.Join(p.Dir, ".datamitsu", "launcher.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var marker struct {
+				Command    string `json:"command"`
+				BinaryPath string `json:"binaryPath"`
+			}
+			if err := json.Unmarshal(data, &marker); err != nil {
+				t.Fatal(err)
+			}
+			if marker.Command != want || marker.BinaryPath != physical {
+				t.Fatalf("launcher marker = %+v; want command %q and binary %q", marker, want, physical)
+			}
+			other := t.TempDir()
+			if mode == "shadowed" {
+				if err := os.Symlink(bin, filepath.Join(other, "datamitsu")); err != nil {
+					t.Skipf("symlink unavailable: %v", err)
+				}
+			}
+			options.Env = []string{"PATH=" + other + string(os.PathListSeparator) + os.Getenv("PATH")}
+			run("config", "reconcile", "--skip-fix")
+			got, err := os.ReadFile(filepath.Join(p.Dir, "launcher.txt"))
+			if err != nil || string(got) != want {
+				t.Fatalf("generated command = %q, err %v; want %q", got, err, want)
+			}
+		})
 	}
 }
 
