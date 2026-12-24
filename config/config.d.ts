@@ -1451,9 +1451,9 @@ declare global {
        * `${STORE}`, `${APP_DIR}`, and `${APP_BIN:<alias>}` for the exact executable of a dependency
        * in direct `dependsOn` (binary, uv, go, Node and Bun apps), and `${APP_PREPARED}` when
        * `prepare` is set. Native Node/Bun launchers preserve the managed runtime arguments and
-       * environment. `{toolCache}` selects a writable cache scoped to the checkout, managed app name and
-       * install identity. Created on execution, not read-only resolution; removed by `cache clear`.
-       * Shell apps cannot use `{toolCache}`. Datamitsu/runtime-owned keys win.
+       * environment. `{toolCache}` selects a writable cache scoped to the checkout, managed app
+       * name and install identity. Created on execution, not read-only resolution; removed by
+       * `cache clear`. Shell apps cannot use `{toolCache}`. Datamitsu/runtime-owned keys win.
        */
       runtimeEnv?: Record<string, string>;
       shell?: AppConfigShell;

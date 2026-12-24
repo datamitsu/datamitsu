@@ -225,14 +225,14 @@ Multiple placeholders can appear in a single argument. All are resolved in the o
 App `env` and `runtimeEnv` support the store placeholders below. Only app
 `runtimeEnv` also supports `{toolCache}` for a managed app's writable cache.
 
-| Placeholder          | App `env` |  App `runtimeEnv`   | `prepare` args/env | Resolves to                                              |
-| -------------------- | :-------: | :-----------------: | :----------------: | -------------------------------------------------------- |
-| `${STORE}`           |    Yes    |         Yes         |         No         | Shared store directory                                   |
-| `${APP_DIR}`         |    Yes    |         Yes         |        Yes         | This app's install directory, when resolvable            |
+| Placeholder          | App `env` |  App `runtimeEnv`   | `prepare` args/env | Resolves to                                                         |
+| -------------------- | :-------: | :-----------------: | :----------------: | ------------------------------------------------------------------- |
+| `${STORE}`           |    Yes    |         Yes         |         No         | Shared store directory                                              |
+| `${APP_DIR}`         |    Yes    |         Yes         |        Yes         | This app's install directory, when resolvable                       |
 | `${APP_BIN:<alias>}` |    No     |         Yes         |        Yes         | Exact executable of a direct dependency (binary, uv, go, node, bun) |
-| `${APP_PREPARED}`    |    No     | Yes, with `prepare` |        Yes         | The app's prepared-state directory                       |
-| `{toolCache}`        |    No     |         Yes         |         No         | Checkout- and install-identity-scoped app cache          |
-| `{toolCache:name}`   |    No     |         Yes         |         No         | Declared named slot beneath the same app-cache parent    |
+| `${APP_PREPARED}`    |    No     | Yes, with `prepare` |        Yes         | The app's prepared-state directory                                  |
+| `{toolCache}`        |    No     |         Yes         |         No         | Checkout- and install-identity-scoped app cache                     |
+| `{toolCache:name}`   |    No     |         Yes         |         No         | Declared named slot beneath the same app-cache parent               |
 
 `runtimeEnv` applies only to execution and never enters installer environments
 or install hashes. The `${APP_BIN}` target must be listed in the same app's

@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "e9d9786ee530803784f07d72abf967c7",
+  "pageSetHash": "7e570913100f112476d883b7a7c3196b",
   "pages": [
     {
       "slug": "about",
@@ -514,8 +514,8 @@
       "url": "https://datamitsu.com/docs/reference/template-placeholders.md",
       "title": "Template Placeholders",
       "description": "Reference for template placeholders in tool operation arguments and environment values",
-      "bytes": 12786,
-      "contentHash": "2911e5baf9efe227ff1e653aec9811b7"
+      "bytes": 12863,
+      "contentHash": "259a707e7cfe1305cacec0076ba17750"
     },
     {
       "slug": "reference/tool-environment",
