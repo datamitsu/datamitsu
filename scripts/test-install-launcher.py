@@ -165,6 +165,7 @@ def install(channel, artifact, root, env, artifact_version=""):
             "-File",
             str(scoop_script),
             "install",
+            "--no-update-scoop",
             str(artifact),
             capture=False,
         )
