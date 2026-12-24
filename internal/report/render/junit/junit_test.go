@@ -131,14 +131,17 @@ func TestSkippedInputIsNotAlsoReportedAsPassing(t *testing.T) {
 		Tools: []report.ToolRun{{App: report.AppRef{Name: "", Kind: "", Version: "", OfficialURL: ""}, Parser: nil, FailOn: "", GateActive: false, Category: "", Complete: false, Incomplete: nil, RedactedReasons: nil, Name: "validator", Invocations: []report.Invocation{{
 			TaskID: "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, RedactedState: 0, FailureKind: "", Duration: 0, Extraction: "", RedactedExtraction: 0, Provenance: "", Findings: nil, Step: 0, Changes: nil, OutputTail: "",
 			ID: "validator:1", State: "ran", Success: true, ExitCode: new(0),
-			Files:   files("valid.json", "ambiguous.yaml"),
-			Skipped: []report.InputSkip{{File: "ambiguous.yaml", Category: "catalog-ambiguous", Reason: "multiple candidates"}},
+			Files: files("valid.json", "unclassified.yaml", "ambiguous.yaml"),
+			Skipped: []report.InputSkip{
+				{File: "unclassified.yaml", Category: "", Reason: ""},
+				{File: "ambiguous.yaml", Category: "catalog-ambiguous", Reason: "multiple candidates"},
+			},
 		}}}},
 	}}}
 	doc, _ := decode(t, run)
 	suite := doc.suite(t, "lint/validator")
-	if suite.Tests != 2 || suite.Skipped != 1 || suite.Failures != 0 || suite.Errors != 0 {
-		t.Fatalf("suite = %+v, want one passed input and one skipped input", suite)
+	if suite.Tests != 3 || suite.Skipped != 2 || suite.Failures != 0 || suite.Errors != 0 {
+		t.Fatalf("suite = %+v, want one passed input and two skipped inputs", suite)
 	}
 	if passed := suite.testCase(t, "valid.json"); passed.Skipped != nil || passed.Failure != nil || passed.Error != nil {
 		t.Fatalf("validated input did not pass: %+v", passed)
@@ -146,6 +149,9 @@ func TestSkippedInputIsNotAlsoReportedAsPassing(t *testing.T) {
 	skipped := suite.testCase(t, "ambiguous.yaml (input skipped)")
 	if skipped.Skipped == nil || !strings.Contains(skipped.Skipped.Message, "multiple candidates") {
 		t.Fatalf("skip reason was lost: %+v", skipped)
+	}
+	if unclassified := suite.testCase(t, "unclassified.yaml (input skipped)"); unclassified.Skipped == nil {
+		t.Fatalf("input without a skip reason was not marked as skipped: %+v", unclassified)
 	}
 }
 
