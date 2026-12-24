@@ -398,8 +398,8 @@ func TestClientRejectsMalformedTypedResponse(t *testing.T) {
 	clientConn, serverConn := net.Pipe()
 	client := NewClient(clientConn, nil)
 	defer func() { _ = client.Close() }()
+	defer func() { _ = serverConn.Close() }()
 	go func() {
-		defer func() { _ = serverConn.Close() }()
 		var req Request
 		if readFrame(serverConn, &req) == nil {
 			_ = writeFrame(serverConn, Response{Error: nil, Event: nil, Version: ProtocolVersion, ID: req.ID, Kind: "response", Result: json.RawMessage(`[]`)})
