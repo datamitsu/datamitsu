@@ -26,6 +26,7 @@ func TestAgentInvocation(t *testing.T) {
 		{
 			name: "a finding whose message spans lines is one record",
 			inv: report.Invocation{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 
@@ -61,6 +62,7 @@ func TestAgentInvocation(t *testing.T) {
 		{
 			name: "a path with a line break is one record too",
 			inv: report.Invocation{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 
@@ -97,6 +99,7 @@ func TestAgentInvocation(t *testing.T) {
 		{
 			name: "a failure without findings names its directory and ends with the tool's output",
 			inv: report.Invocation{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 
@@ -136,6 +139,7 @@ func TestAgentInvocation(t *testing.T) {
 		{
 			name: "a process that could not start, after others of its task ran",
 			inv: report.Invocation{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 
@@ -166,6 +170,7 @@ func TestAgentInvocation(t *testing.T) {
 		{
 			name: "a tool that failed with exit 0 and no finding",
 			inv: report.Invocation{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 				ID:                 "", TaskID: "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, Success: false, Duration: 0, Extraction: "", Provenance: "", Files: nil, Findings: nil, Step: 0, Changes: nil, OutputTail: "", State: "ran", ExitCode: new(0), FailureKind: "exit",
@@ -176,6 +181,7 @@ func TestAgentInvocation(t *testing.T) {
 			want: "",
 			name: "a passed invocation prints nothing",
 			inv: report.Invocation{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 				ID:                 "", TaskID: "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Findings: nil, Step: 0, Changes: nil, OutputTail: "", State: "ran", ExitCode: new(0), Success: true,
@@ -223,6 +229,7 @@ func TestPrintAgentOperationRecordsAreOneMaskedLineEach(t *testing.T) {
 	sc.secrets.Add([]string{"DEPLOY_TOKEN=" + secret})
 	out := captureStdout(t, func() {
 		sc.printAgentOperation(agentOperation{cause: "", summary: opSummary{
+			inputSkips: 0,
 			incomplete: false,
 			unstarted:  false,
 			op:         "", tools: 0, runs: 0, failed: 0, skipped: 0, cancelled: 0, partial: 0, durationMs: 0,
@@ -263,6 +270,7 @@ func TestAgentTailIsMaskedBeforeItIsSplit(t *testing.T) {
 			Category:   "",
 			Complete:   false,
 			Incomplete: nil, Name: "t", Invocations: []report.Invocation{{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 

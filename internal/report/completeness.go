@@ -33,6 +33,9 @@ func toolReasons(tr *ToolRun, sel Selection, ran bool) []Reason {
 		add(ReasonMissingCompleteness)
 	}
 	for _, inv := range tr.Invocations {
+		if len(inv.Skipped) > 0 {
+			add(ReasonInputSkipped)
+		}
 		if inv.Coverage == string(tooling.CoveragePartial) {
 			add(ReasonPartialUnit)
 		}

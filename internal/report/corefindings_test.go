@@ -61,6 +61,7 @@ func TestAddCoreFindings(t *testing.T) {
 		UnitDir:          "",
 		ToolName:         "hadolint", TaskID: task.ID, Success: true,
 		Processes: []tooling.ProcessResult{{
+			Skipped: nil, InputPartial: false, ExtractionPartial: false,
 			ParseError:      "",
 			Provenance:      "",
 			ParserModule:    "",

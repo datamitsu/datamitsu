@@ -94,6 +94,7 @@ func TestInvocationsOfATask(t *testing.T) {
 		ToolName:         "hadolint", TaskID: task.ID, Success: false,
 		Processes: []tooling.ProcessResult{
 			{
+				Skipped: nil, InputPartial: false, ExtractionPartial: false,
 				Success:         false,
 				ParseError:      "",
 				Provenance:      "",
@@ -112,7 +113,7 @@ func TestInvocationsOfATask(t *testing.T) {
 					URL: "https://example.test/DL3000", Reported: true, Gates: true,
 				}},
 			},
-			{ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, ID: "hadolint::1#2", Files: []string{abs("c/Dockerfile")}, State: tooling.ProcessNotStarted, Extraction: tooling.ExtractionNone},
+			{Skipped: nil, InputPartial: false, ExtractionPartial: false, ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, ID: "hadolint::1#2", Files: []string{abs("c/Dockerfile")}, State: tooling.ProcessNotStarted, Extraction: tooling.ExtractionNone},
 		},
 		Files: []string{abs("b/Dockerfile"), abs("a/Dockerfile"), abs("c/Dockerfile")},
 		FileResults: []tooling.FileResult{
@@ -272,7 +273,7 @@ func TestWholeUnitProcessClaimsTheUnit(t *testing.T) {
 		Cached:           false,
 		UnitDir:          "",
 		TaskID:           task.ID, Success: true, RelativeDir: "pkg", WholeUnit: true,
-		Processes: []tooling.ProcessResult{{Files: nil, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, ID: "tsc:pkg:1#1", State: tooling.ProcessRan, ExitCode: new(0), Success: true, Extraction: tooling.ExtractionNone}},
+		Processes: []tooling.ProcessResult{{Skipped: nil, InputPartial: false, ExtractionPartial: false, Files: nil, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, ID: "tsc:pkg:1#1", State: tooling.ProcessRan, ExitCode: new(0), Success: true, Extraction: tooling.ExtractionNone}},
 		FileResults: []tooling.FileResult{
 			{Edits: nil, Patch: "", File: abs("pkg/b.ts"), State: tooling.FileRan, Success: true, ProcessID: "tsc:pkg:1#1", ExitCode: new(0)},
 			{Edits: nil, Patch: "", File: abs("pkg/a.ts"), State: tooling.FileRan, Success: true, ProcessID: "tsc:pkg:1#1", ExitCode: new(0)},
@@ -323,11 +324,13 @@ func TestSettleFindings(t *testing.T) {
 		Incomplete:     nil,
 		mayHoldSecrets: false, Invocations: []Invocation{
 			{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 				TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", ID: "eslint::1#1", Findings: []Finding{finding(7)},
 			},
 			{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 				TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", ID: "eslint::1#2", Findings: []Finding{finding(3), finding(7)},
@@ -383,6 +386,7 @@ func TestFindingsOfAFinishedTool(t *testing.T) {
 			UnitDir:          "",
 			ToolName:         task.ToolName, TaskID: task.ID, Success: false,
 			Processes: []tooling.ProcessResult{{
+				Skipped: nil, InputPartial: false, ExtractionPartial: false,
 				Success:         false,
 				ParseError:      "",
 				Provenance:      "",
@@ -478,11 +482,13 @@ func TestSettleFindingsKeepsTheStrongest(t *testing.T) {
 		Incomplete:     nil,
 		mayHoldSecrets: false, Invocations: []Invocation{
 			{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 				TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", ID: "t::1#1", Findings: []Finding{finding("warning", false, false)},
 			},
 			{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 				TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", ID: "t::1#2", Findings: []Finding{finding("error", true, true)},
@@ -511,11 +517,13 @@ func TestSettleFindingsKeepsTheStrongest(t *testing.T) {
 		Incomplete:     nil,
 		mayHoldSecrets: false, Invocations: []Invocation{
 			{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 				TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", ID: "t::1#1", Findings: []Finding{finding("error", true, true)},
 			},
 			{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 				TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", ID: "t::1#2", Findings: []Finding{finding("error", true, true)},
@@ -553,26 +561,32 @@ func TestRelPath(t *testing.T) {
 func TestInvocationOrder(t *testing.T) {
 	invocations := []Invocation{
 		{
+			Skipped:            nil,
 			RedactedState:      0,
 			RedactedExtraction: 0,
 			TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Findings: nil, Step: 0, Changes: nil, OutputTail: "", ID: "a::10#1",
 		}, {
+			Skipped:            nil,
 			RedactedState:      0,
 			RedactedExtraction: 0,
 			TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Findings: nil, Step: 0, Changes: nil, OutputTail: "", ID: "a::2#cached",
 		}, {
+			Skipped:            nil,
 			RedactedState:      0,
 			RedactedExtraction: 0,
 			TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Findings: nil, Step: 0, Changes: nil, OutputTail: "", ID: "a::2#10",
 		}, {
+			Skipped:            nil,
 			RedactedState:      0,
 			RedactedExtraction: 0,
 			TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Findings: nil, Step: 0, Changes: nil, OutputTail: "", ID: "a::2#2",
 		}, {
+			Skipped:            nil,
 			RedactedState:      0,
 			RedactedExtraction: 0,
 			TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Findings: nil, Step: 0, Changes: nil, OutputTail: "", ID: "a::2#0",
 		}, {
+			Skipped:            nil,
 			RedactedState:      0,
 			RedactedExtraction: 0,
 			TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Findings: nil, Step: 0, Changes: nil, OutputTail: "", ID: "a::2#verdict",

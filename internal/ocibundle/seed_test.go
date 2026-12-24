@@ -1324,6 +1324,7 @@ func testUVConfig(t *testing.T) (*config.Config, map[string]string) {
 				Prepare:            nil,
 				Required:           true,
 				Uv: &binmanager.AppConfigUV{
+					Dependencies:   nil,
 					Runtime:        "",
 					RequiresPython: "",
 					PackageName:    "mytool",

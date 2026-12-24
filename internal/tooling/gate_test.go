@@ -170,7 +170,7 @@ func TestThresholdGate(t *testing.T) {
 			if extraction == "" {
 				extraction = ExtractionParsedFindings
 			}
-			proc := ProcessResult{ID: "", Files: nil, State: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Extraction: extraction, Diagnostics: slices.Clone(c.findings)}
+			proc := ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, State: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Extraction: extraction, Diagnostics: slices.Clone(c.findings)}
 			if extraction == ExtractionParsedFindings || extraction == ExtractionTruncated {
 				proc.ParserModule = "core"
 			}
@@ -208,7 +208,7 @@ func TestThresholdGate(t *testing.T) {
 func gatedProject(t *testing.T, failFast, contract bool, script string, levels map[string][]diagnostic.Severity, names ...string) (*Executor, string, []string) {
 	t.Helper()
 	e, _, root, files := resultsProject(t, failFast, script, names...)
-	e.SetParser(fileParser{findings: func(stdout string) []diagnostic.Diagnostic {
+	e.SetParser(fileParser{skips: nil, findings: func(stdout string) []diagnostic.Diagnostic {
 		var out []diagnostic.Diagnostic
 		for path := range strings.FieldsSeq(stdout) {
 			for _, level := range levels[filepath.Base(path)] {
@@ -252,6 +252,7 @@ func TestThresholdGateAsksTheModuleThatParsed(t *testing.T) {
 		}, nil)
 		task := Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "ruff", Tool: config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil, Name: "ruff"}}
 		proc := ProcessResult{
+			Skipped: nil, InputPartial: false, ExtractionPartial: false,
 			ID:              "",
 			Files:           nil,
 			State:           "",

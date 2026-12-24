@@ -54,6 +54,7 @@ func sampleRun() *report.Run {
 						Name: "eslint", Complete: false, Incomplete: []report.Reason{report.ReasonNarrowedSelection},
 						Invocations: []report.Invocation{
 							{
+								Skipped:            nil,
 								ID:                 "",
 								TaskID:             "",
 								Dir:                "",
@@ -139,6 +140,7 @@ func sampleRun() *report.Run {
 								},
 							},
 							{
+								Skipped:            nil,
 								ID:                 "",
 								TaskID:             "",
 								Dir:                "",
@@ -161,6 +163,7 @@ func sampleRun() *report.Run {
 								State:              "ran", ExitCode: &zero, Success: true,
 							},
 							{
+								Skipped:            nil,
 								ID:                 "",
 								TaskID:             "",
 								Dir:                "",
@@ -197,6 +200,7 @@ func sampleRun() *report.Run {
 								}},
 							},
 							{
+								Skipped:            nil,
 								ID:                 "",
 								TaskID:             "",
 								Dir:                "",
@@ -231,6 +235,7 @@ func sampleRun() *report.Run {
 
 						Name: "tsc", Complete: false, Incomplete: []report.Reason{report.ReasonFailedWithoutFindings},
 						Invocations: []report.Invocation{{
+							Skipped:            nil,
 							ID:                 "",
 							TaskID:             "",
 							Dir:                "",

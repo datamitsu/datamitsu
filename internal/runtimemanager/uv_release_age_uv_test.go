@@ -194,7 +194,7 @@ func (f *uvReleaseAgeFixture) install(version, lockFile string, files map[string
 	f.t.Setenv("DATAMITSU_CACHE_DIR", f.t.TempDir())
 	rm := New(config.MapOfRuntimes{"uv": testUVRuntimeConfig(f.t, f.uvBin, f.pythonVersion)})
 	seedTestPythonReady(f.t, rm, "uv", f.pythonPath, f.stdlibPath)
-	app := &binmanager.AppConfigUV{RequiresPython: "", PackageName: "widget", Version: version, Runtime: "uv", LockFile: lockFile}
+	app := &binmanager.AppConfigUV{Dependencies: nil, RequiresPython: "", PackageName: "widget", Version: version, Runtime: "uv", LockFile: lockFile}
 	if err := rm.InstallUVApp(context.Background(), "widget", app, f.indexEnv, files, nil); err != nil {
 		return "", err
 	}

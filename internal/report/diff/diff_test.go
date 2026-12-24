@@ -85,6 +85,7 @@ func run(tools map[string][]report.Finding) *report.Run {
 
 			Name: name, Complete: true, Incomplete: []report.Reason{},
 			Invocations: []report.Invocation{{
+				Skipped:            nil,
 				ID:                 "",
 				TaskID:             "",
 				Dir:                "",

@@ -106,6 +106,7 @@ func TestSelect(t *testing.T) {
 				Incomplete: nil,
 				Name:       "eslint",
 				Invocations: []report.Invocation{{
+					Skipped:            nil,
 					RedactedState:      0,
 					RedactedExtraction: 0,
 					ID:                 "", TaskID: "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", Findings: fs,

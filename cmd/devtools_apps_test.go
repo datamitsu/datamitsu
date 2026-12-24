@@ -225,7 +225,7 @@ func TestAppsListFormatWithVersionAndDescription(t *testing.T) {
 			Archives:           nil,
 			Prepare:            nil,
 			Description:        "A linter for YAML files",
-			Uv:                 &binmanager.AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.33"},
+			Uv:                 &binmanager.AppConfigUV{Dependencies: nil, Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.33"},
 		},
 		"echo": {
 			Required:           false,

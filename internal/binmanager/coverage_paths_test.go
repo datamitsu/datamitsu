@@ -704,7 +704,7 @@ func TestResolvedBinaryInfo(t *testing.T) {
 	})
 
 	t.Run("non-binary app errors", func(t *testing.T) {
-		bm := New(MapOfApps{"svc": App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", PackageName: "svc", Version: "1.0.0"}}}, nil, nil)
+		bm := New(MapOfApps{"svc": App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &AppConfigUV{Dependencies: nil, Runtime: "", LockFile: "", RequiresPython: "", PackageName: "svc", Version: "1.0.0"}}}, nil, nil)
 		if _, err := bm.ResolvedBinaryInfo("svc"); err == nil {
 			t.Error("ResolvedBinaryInfo(non-binary) = nil, want error")
 		}

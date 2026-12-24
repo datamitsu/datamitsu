@@ -22,6 +22,7 @@ func TestTransferEstimateExpiresAndResumes(t *testing.T) {
 	start := time.Unix(100, 0)
 	sample := func(seconds int, done int64) {
 		row.observeTransfer(uievent.Event{
+			InputSkipped:    0,
 			Type:            "",
 			OpID:            "",
 			TS:              0,
@@ -247,6 +248,7 @@ func TestProvisionRowsTerminalAndClose(t *testing.T) {
 	var out, errOut bytes.Buffer
 	d := newPlainDisplay(&out, &errOut)
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -293,6 +295,7 @@ func TestProvisionRowsTerminalAndClose(t *testing.T) {
 		Type:            uievent.TypeInstall, OpID: "install-1", Status: uievent.StatusStart, Name: "eslint",
 	})
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -336,6 +339,7 @@ func TestProvisionRowsTerminalAndClose(t *testing.T) {
 		Type:            uievent.TypeInstall, OpID: "install-1", Status: uievent.StatusProgress, Name: "eslint", Msg: "packages", Index: 2, Total: 4,
 	})
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -385,6 +389,7 @@ func TestProvisionRowsTerminalAndClose(t *testing.T) {
 		t.Fatalf("plain progress should be sparse on stderr only, stdout=%q stderr=%q", out.String(), errOut.String())
 	}
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -432,6 +437,7 @@ func TestProvisionRowsTerminalAndClose(t *testing.T) {
 	})
 	d.Close() // incomplete correlated rows must not hold mpb.Wait open
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -489,6 +495,7 @@ func TestPlainProvisionProgressUsesByteAndPercentMilestones(t *testing.T) {
 		t.Cleanup(d.Close)
 		progress := func(done, total int64, percent int) {
 			d.RenderProvisionEvent(uievent.Event{
+				InputSkipped:    0,
 				TS:              0,
 				ThrottleID:      "",
 				Op:              "",
@@ -563,6 +570,7 @@ func TestProvisionInteractivePhaseTransitions(t *testing.T) {
 		mode:          term.Interactive, out: &out, err: &errOut,
 	}
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -619,6 +627,7 @@ func TestProvisionInteractivePhaseTransitions(t *testing.T) {
 	}
 	assertActive(false, uievent.TypeDownload) // unknown size starts as a spinner
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -664,6 +673,7 @@ func TestProvisionInteractivePhaseTransitions(t *testing.T) {
 	})
 	assertActive(true, uievent.TypeDownload) // known size upgrades to a byte bar
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -710,6 +720,7 @@ func TestProvisionInteractivePhaseTransitions(t *testing.T) {
 	})
 	assertActive(false, uievent.TypeInstall) // verification is not download completion
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -792,6 +803,7 @@ func TestProvisionInstallDetail(t *testing.T) {
 			}
 			t.Cleanup(d.Close)
 			d.RenderProvisionEvent(uievent.Event{
+				InputSkipped:    0,
 				TS:              0,
 				ThrottleID:      "",
 				Op:              "",
@@ -862,6 +874,7 @@ func TestProvisionWaitSharesOnlyMatchingOwner(t *testing.T) {
 	}
 	t.Cleanup(d.Close)
 	wait := provision.InstallProgress{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -916,6 +929,7 @@ func TestProvisionWaitSharesOnlyMatchingOwner(t *testing.T) {
 		t.Fatal("external owner with known bytes must show a download bar")
 	}
 	owner := provision.InstallProgress{
+		InputSkipped:    0,
 		TS:              0,
 		Status:          "",
 		ThrottleID:      "",
@@ -982,6 +996,7 @@ func TestProvisionWaitSharesOnlyMatchingOwner(t *testing.T) {
 		t.Fatal("a nested owner and its waiter must share one visible indicator")
 	}
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -1029,6 +1044,7 @@ func TestProvisionWaitSharesOnlyMatchingOwner(t *testing.T) {
 		Type:            uievent.TypeInstall, OpID: fresh.OpID, Status: uievent.StatusSkip,
 	})
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -1095,6 +1111,7 @@ func TestProvisionWaitBarSurvivesFirstWaiter(t *testing.T) {
 	}
 	t.Cleanup(d.Close)
 	wait := provision.InstallProgress{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -1183,6 +1200,7 @@ func TestProvisionWaitBarSurvivesFirstWaiter(t *testing.T) {
 		t.Fatal("returning to the same owner must reuse its bar")
 	}
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -1233,6 +1251,7 @@ func TestProvisionWaitBarSurvivesFirstWaiter(t *testing.T) {
 		t.Fatal("ending one wait must leave the other wait and its bar active")
 	}
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -1294,6 +1313,7 @@ func TestProvisionEventsCorrelateConcurrently(t *testing.T) {
 			defer wg.Done()
 			id := fmt.Sprintf("op-%d", i)
 			d.RenderProvisionEvent(uievent.Event{
+				InputSkipped:    0,
 				TS:              0,
 				ThrottleID:      "",
 				Op:              "",
@@ -1340,6 +1360,7 @@ func TestProvisionEventsCorrelateConcurrently(t *testing.T) {
 				Type:            uievent.TypeInstall, OpID: id, Status: uievent.StatusStart, Name: id,
 			})
 			d.RenderProvisionEvent(uievent.Event{
+				InputSkipped:    0,
 				TS:              0,
 				ThrottleID:      "",
 				Op:              "",
@@ -1395,6 +1416,7 @@ func TestProvisionEventsCorrelateConcurrently(t *testing.T) {
 	}
 
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -1441,6 +1463,7 @@ func TestProvisionEventsCorrelateConcurrently(t *testing.T) {
 		Type:            uievent.TypeInstall, OpID: "wait", Status: uievent.StatusStart, Name: "shared-tool",
 	})
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -1496,6 +1519,7 @@ func TestProvisionRendererSuppressedInMachineAndMutedModes(t *testing.T) {
 	SetMuted(true)
 	t.Cleanup(func() { SetMuted(false) })
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -1548,6 +1572,7 @@ func TestProvisionRendererSuppressedInMachineAndMutedModes(t *testing.T) {
 	}, true)
 	t.Cleanup(func() { SetEventSink(nil, false) })
 	d.RenderProvisionEvent(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",

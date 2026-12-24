@@ -68,7 +68,7 @@ func annotated(t *testing.T, root string, tool string, unit string, ds ...diagno
 		return parsermanager.ParserFacts{Version: "", Schema: 0, Contract: false, Tool: parsermanager.ToolCapability{Name: "", Description: "", URL: "", Operations: nil, Severities: nil, Category: "", Kind: "", ColumnUnit: unit}}, true
 	}
 	task := tooling.Task{ID: "", Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: tool, Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: &config.OutputParser{Module: "m", Parser: tool}}}
-	proc := tooling.ProcessResult{ID: "", Files: nil, State: "", ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", OutputTail: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, Diagnostics: ds, ParserModule: "m"}
+	proc := tooling.ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, State: "", ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", OutputTail: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, Diagnostics: ds, ParserModule: "m"}
 	NewAnnotator(root, facts).Annotate(task, &proc)
 	return proc.Diagnostics
 }
@@ -83,6 +83,7 @@ func TestTheFallbacksColumnsHaveNoUnit(t *testing.T) {
 	}
 	task := tooling.Task{ID: "", Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "eslint", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: &config.OutputParser{Module: "m", Parser: "eslint"}}}
 	proc := tooling.ProcessResult{
+		Skipped: nil, InputPartial: false, ExtractionPartial: false,
 		ID:              "",
 		Files:           nil,
 		State:           "",
@@ -223,6 +224,7 @@ func TestGateFingerprintIsTheReports(t *testing.T) {
 	tr := &ToolRun{
 		RedactedReasons: nil,
 		App:             AppRef{Name: "", Kind: "", Version: "", OfficialURL: ""}, Parser: nil, FailOn: "", GateActive: false, Category: "", Complete: false, Incomplete: nil, mayHoldSecrets: false, Name: "eslint", Invocations: []Invocation{{
+			Skipped:            nil,
 			RedactedState:      0,
 			RedactedExtraction: 0,
 			TaskID:             "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Findings: nil, Step: 0, Changes: nil, OutputTail: "", ID: "eslint::1#1",

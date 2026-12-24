@@ -44,6 +44,7 @@ func TestRenderInApplicationOrder(t *testing.T) {
 				{
 					RedactedReasons: nil,
 					App:             report.AppRef{Name: "", Kind: "", Version: "", OfficialURL: ""}, Parser: nil, FailOn: "", GateActive: false, Category: "", Complete: false, Incomplete: nil, Name: "a-second", Invocations: []report.Invocation{{
+						Skipped:            nil,
 						RedactedState:      0,
 						RedactedExtraction: 0,
 						ID:                 "", TaskID: "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Findings: nil, Changes: nil, OutputTail: "", Step: 2, Files: []report.FileResult{file("x.txt", "2\n")},
@@ -60,11 +61,13 @@ func TestRenderInApplicationOrder(t *testing.T) {
 					Complete:   false,
 					Incomplete: nil, Name: "b-first", Invocations: []report.Invocation{
 						{
+							Skipped:            nil,
 							RedactedState:      0,
 							RedactedExtraction: 0,
 							ID:                 "", TaskID: "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Findings: nil, Changes: nil, OutputTail: "", Step: 1, Files: []report.FileResult{file("y.txt", "1y\n"), file("z.txt", "")},
 						},
 						{
+							Skipped:            nil,
 							RedactedState:      0,
 							RedactedExtraction: 0,
 							ID:                 "", TaskID: "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Findings: nil, Changes: nil, OutputTail: "", Step: 1, Files: []report.FileResult{file("x.txt", "1x\n")},

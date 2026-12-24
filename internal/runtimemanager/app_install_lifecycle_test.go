@@ -100,7 +100,7 @@ func TestInstallUVAppRealLifecycle(t *testing.T) {
 	rm := New(config.MapOfRuntimes{"uv": rc})
 	pythonPath := seedTestPythonReady(t, rm, "uv", "", "")
 	record := filepath.Join(base, "uv-record.json")
-	app := &binmanager.AppConfigUV{LockFile: "", PackageName: "yamllint", Version: "1.37.0", Runtime: "uv", RequiresPython: ">=3.12"}
+	app := &binmanager.AppConfigUV{Dependencies: nil, LockFile: "", PackageName: "yamllint", Version: "1.37.0", Runtime: "uv", RequiresPython: ">=3.12"}
 	appPath, err := rm.GetAppPath("yamllint", config.RuntimeKindUV, uvVersionForHash(app.Version, app.RequiresPython), nil, "", nil, nil, "uv")
 	if err != nil {
 		t.Fatal(err)

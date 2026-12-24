@@ -31,6 +31,7 @@ func TestDescribeLocal_Fixture(t *testing.T) {
 
 func TestCatalogFromCapabilities_FlattensSortsAndAttributes(t *testing.T) {
 	caps := Capabilities{
+		Features: nil, Raw: nil,
 		SchemaVersion: 0,
 		ABI:           0,
 		Module:        "m",

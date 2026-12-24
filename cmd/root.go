@@ -296,6 +296,7 @@ func (h *helloFirst) open() {
 			names[i] = string(t)
 		}
 		h.JSONLSink.Emit(uievent.Event{
+			Cancelled:  nil,
 			ThrottleID: "",
 
 			TS:              0,
@@ -317,7 +318,7 @@ func (h *helloFirst) open() {
 			Runs:            0,
 			Failed:          0,
 			Skipped:         0,
-			Cancelled:       nil,
+			InputSkipped:    0,
 			Complete:        nil,
 			Format:          "",
 			Path:            "",
@@ -417,8 +418,9 @@ func reportToStderr(write func(io.Writer)) {
 	write(&buf)
 	if report := strings.Trim(buf.String(), "\n"); strings.TrimSpace(report) != "" {
 		ui.Emit(uievent.Event{
-			ThrottleID: "",
-			TS:         0, Status: "", Op: "", Tool: "", Dir: "", Name: "", BytesDone: 0, BytesTotal: 0, Percent: 0, Index: 0, Total: 0, Success: nil, DurationMs: 0, Tools: 0, Runs: 0, Failed: 0, Skipped: 0, Cancelled: nil, Complete: nil, Format: "", Path: "", File: "", Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: "", Code: "", Source: "", Fingerprint: "", Provenance: "", Reported: nil, Gates: nil, Baselined: false, FindingsError: nil, FindingsWarning: nil, FindingsInfo: nil, FindingsHint: nil, Cached: nil, Schema: "", Events: "", Annotations: "", Type: uievent.TypeLog, OpID: uievent.NextOpID("log"), Level: uievent.LevelInfo, Msg: report,
+			InputSkipped: 0,
+			ThrottleID:   "",
+			TS:           0, Status: "", Op: "", Tool: "", Dir: "", Name: "", BytesDone: 0, BytesTotal: 0, Percent: 0, Index: 0, Total: 0, Success: nil, DurationMs: 0, Tools: 0, Runs: 0, Failed: 0, Skipped: 0, Cancelled: nil, Complete: nil, Format: "", Path: "", File: "", Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: "", Code: "", Source: "", Fingerprint: "", Provenance: "", Reported: nil, Gates: nil, Baselined: false, FindingsError: nil, FindingsWarning: nil, FindingsInfo: nil, FindingsHint: nil, Cached: nil, Schema: "", Events: "", Annotations: "", Type: uievent.TypeLog, OpID: uievent.NextOpID("log"), Level: uievent.LevelInfo, Msg: report,
 		})
 	}
 }
@@ -625,6 +627,7 @@ func Execute() {
 		// line stays valid JSON.
 		if ui.Quiet() {
 			ui.Emit(uievent.Event{
+				Cancelled:  nil,
 				ThrottleID: "",
 
 				TS:              0,
@@ -644,7 +647,7 @@ func Execute() {
 				Runs:            0,
 				Failed:          0,
 				Skipped:         0,
-				Cancelled:       nil,
+				InputSkipped:    0,
 				Complete:        nil,
 				Format:          "",
 				Path:            "",

@@ -434,7 +434,7 @@ func TestEnsureTools_InstallsDistinctOnceMixedKinds(t *testing.T) {
 			Links:              nil,
 			Archives:           nil,
 			Prepare:            nil,
-			Uv:                 &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.38.0"},
+			Uv:                 &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", Dependencies: nil, PackageName: "yamllint", Version: "1.38.0"},
 		},
 	}, nil, mock)
 
@@ -476,8 +476,8 @@ func TestEnsureTools_AggregatesErrors(t *testing.T) {
 	}
 
 	bm := New(MapOfApps{
-		"good": App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", PackageName: "good", Version: "1.0.0"}},
-		"bad":  App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", PackageName: "bad", Version: "1.0.0"}},
+		"good": App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", Dependencies: nil, PackageName: "good", Version: "1.0.0"}},
+		"bad":  App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", Dependencies: nil, PackageName: "bad", Version: "1.0.0"}},
 	}, nil, mock)
 
 	err := bm.EnsureTools(context.Background(), []string{"good", "bad"})
@@ -702,7 +702,7 @@ func TestGetCommandInfo_MergesAppEnv_RuntimeKeyWins(t *testing.T) {
 			Links:              nil,
 			Archives:           nil,
 			Prepare:            nil,
-			Uv:                 &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.0.0"},
+			Uv:                 &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", Dependencies: nil, PackageName: "yamllint", Version: "1.0.0"},
 			Env: map[string]string{
 				"UV_PYTHON_INSTALL_DIR": "/user/override",
 				"CUSTOM":                "${APP_DIR}/data",
@@ -955,6 +955,7 @@ func TestGetCommandInfo_UVApp_DelegatesToRuntimeManager(t *testing.T) {
 				Runtime:        "",
 				LockFile:       "",
 				RequiresPython: "",
+				Dependencies:   nil,
 				PackageName:    "yamllint",
 				Version:        "1.38.0",
 			},
@@ -997,6 +998,7 @@ func TestGetCommandInfo_UVApp_NoRuntimeManager(t *testing.T) {
 				Runtime:        "",
 				LockFile:       "",
 				RequiresPython: "",
+				Dependencies:   nil,
 				PackageName:    "yamllint",
 				Version:        "1.38.0",
 			},
@@ -1394,6 +1396,7 @@ func TestGetAppsList_UVApp(t *testing.T) {
 				Runtime:        "",
 				LockFile:       "",
 				RequiresPython: "",
+				Dependencies:   nil,
 				PackageName:    "yamllint",
 				Version:        "1.38.0",
 			},
@@ -1506,7 +1509,7 @@ func TestGetAppsList_AllTypes(t *testing.T) {
 			Links:              nil,
 			Archives:           nil,
 			Prepare:            nil,
-			Uv:                 &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.38.0"},
+			Uv:                 &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", Dependencies: nil, PackageName: "yamllint", Version: "1.38.0"},
 		},
 		"mmdc": App{
 			Required:           false,
@@ -1949,6 +1952,7 @@ func TestAppConfigUV_LockFile_JSONRoundTrip(t *testing.T) {
 		Archives:           nil,
 		Prepare:            nil,
 		Uv: &AppConfigUV{
+			Dependencies:   nil,
 			Runtime:        "",
 			RequiresPython: "",
 			PackageName:    "yamllint",
@@ -2003,6 +2007,7 @@ func TestAppConfigLockFile_OmittedWhenEmpty(t *testing.T) {
 			BinPath: "node_modules/.bin/eslint",
 		},
 		Uv: &AppConfigUV{
+			Dependencies:   nil,
 			Runtime:        "",
 			LockFile:       "",
 			RequiresPython: "",
@@ -2523,7 +2528,7 @@ func TestGetAppsList_AllTypesWithGo(t *testing.T) {
 			Links:              nil,
 			Archives:           nil,
 			Prepare:            nil,
-			Uv:                 &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.38.0"},
+			Uv:                 &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", Dependencies: nil, PackageName: "yamllint", Version: "1.38.0"},
 		},
 		"govulncheck": App{
 			Required:           false,
@@ -2616,6 +2621,7 @@ func TestGetCommandInfo_RuntimeManagerError(t *testing.T) {
 				Runtime:        "",
 				LockFile:       "",
 				RequiresPython: "",
+				Dependencies:   nil,
 				PackageName:    "yamllint",
 				Version:        "1.38.0",
 			},
@@ -2750,6 +2756,7 @@ func TestComputeInstallPath_RuntimeApp(t *testing.T) {
 			Archives:           nil,
 			Prepare:            nil,
 			Uv: &AppConfigUV{
+				Dependencies:   nil,
 				Runtime:        "",
 				LockFile:       "",
 				RequiresPython: "",
@@ -2792,6 +2799,7 @@ func TestComputeInstallPath_NoRuntimeManager(t *testing.T) {
 			Archives:           nil,
 			Prepare:            nil,
 			Uv: &AppConfigUV{
+				Dependencies:   nil,
 				Runtime:        "",
 				LockFile:       "",
 				RequiresPython: "",
@@ -3124,6 +3132,7 @@ func TestGetExecCmd_RuntimeApp(t *testing.T) {
 			Archives:           nil,
 			Prepare:            nil,
 			Uv: &AppConfigUV{
+				Dependencies:   nil,
 				Runtime:        "",
 				LockFile:       "",
 				RequiresPython: "",
@@ -4094,7 +4103,7 @@ func TestGetBinaryInfoNotBinaryApp(t *testing.T) {
 			Links:              nil,
 			Archives:           nil,
 			Prepare:            nil,
-			Uv:                 &AppConfigUV{Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.0"},
+			Uv:                 &AppConfigUV{Dependencies: nil, Runtime: "", LockFile: "", RequiresPython: "", PackageName: "yamllint", Version: "1.0"},
 		},
 	}
 	bm := New(apps, nil, nil)

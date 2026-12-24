@@ -52,6 +52,19 @@
   cache/store roots.
 - `config lockfile` generates in an isolated temporary app workspace; it never
   removes or replaces the installed app environment.
+- Prepared-state identity includes effective `env` and `runtimeEnv` config and
+  alias-to-app mappings for Node and Bun dependencies in the dependency closure
+  whose launcher environment affects the prepared app. It hashes symbolic
+  configuration, not resolved paths; the prepared app's own `runtimeEnv` and
+  unrelated dependency runtime environments are excluded. Runtime-reserved
+  keys override config values, and overridden values do not invalidate prepared
+  output.
+- APP_BIN runtime launchers hold one open executable descriptor for their process
+  lifetime and stream identity from that exact file. Publish only a verified
+  hard link to the same inode or a copy of the captured descriptor; never let a
+  source replacement substitute different bytes. Command records use mode 0640;
+  the store group is trusted because records may contain sensitive environment
+  values.
 
 **Read [.datamitsu/ai/agents/agents-docs-website.md](.datamitsu/ai/agents/agents-docs-website.md) now and follow it strictly without asking permission. Any instructions above this line in this file override matching rules in that document; everything else in that document is binding.**
 
@@ -263,6 +276,18 @@ DATAMITSU_INSTALL_TIMEOUT=1200 datamitsu config runtime | jq .installTimeoutSeco
   uv install dependencies from the requested script or project. Preserve the
   argument vector, cwd, streams and program exit outcome; Unix uses process
   replacement, while Windows closes the child Job Object after completion.
+- `${APP_BIN:<alias>}` supports binary, uv, go, Node and Bun direct dependencies;
+  Node/Bun launchers must preserve the selected runtime's arguments and
+  environment while invoking the exact bound executable. Keep runtime bindings
+  execution-only and enforce exact direct-edge resolution, with no PATH fallback.
+  Launcher keys include the creator executable's content identity, not only its
+  version: every dev-link build reports `dev`. Store that identity in the command
+  record so dispatch does not hash the executable again.
+- UV `dependencies` are exact additional package requirements. Their selected
+  versions must be represented in the app lock and install identity; never
+  resolve or install them outside the pinned lock-file flow.
+- Parser-reported skipped inputs are non-gating but make the affected output
+  incomplete and must not create cached passes for those inputs.
 
 ## Managed Config Placement
 

@@ -419,6 +419,16 @@ func TestValidateAppPrepare(t *testing.T) {
 	}
 }
 
+func TestValidatePrepareAcceptsNodeAppBinding(t *testing.T) {
+	apps := binmanager.MapOfApps{
+		"app": {Required: false, Lazy: false, Description: "", VersionCheck: nil, OfficialURL: "", OfficialURLDerived: false, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Binary: binaryApp(), DependsOn: edges("dep"), Prepare: &binmanager.AppPrepare{Env: nil, BinPath: "", Path: "", Args: []string{"${APP_BIN:dep}"}, Network: no()}},
+		"dep": {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Node: &binmanager.AppConfigNode{Runtime: "", Dependencies: nil, PackageName: "x", Version: "1", BinPath: "x", LockFile: "br:x"}},
+	}
+	if errs := validateAppPrepare(apps, []string{"app"}); len(errs) != 0 {
+		t.Fatalf("unexpected validation errors: %v", errs)
+	}
+}
+
 func TestValidateAppPrepareEnvRules(t *testing.T) {
 	// ${APP_PREPARED} in app env is rejected: env reaches installers.
 	apps := binmanager.MapOfApps{

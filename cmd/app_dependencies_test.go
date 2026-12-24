@@ -153,7 +153,7 @@ func TestReportToolsCountsRuntimeDependencies(t *testing.T) {
 						},
 					},
 				},
-				"dep": {Required: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &binmanager.AppConfigUV{PackageName: "", Version: "", Runtime: "", LockFile: "", RequiresPython: ""}, Lazy: true},
+				"dep": {Caches: nil, Required: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &binmanager.AppConfigUV{PackageName: "", Version: "", Runtime: "", LockFile: "", RequiresPython: "", Dependencies: nil}, Lazy: true},
 			}
 			manager := &statsRuntimeManager{path: filepath.Join(t.TempDir(), "dep"), installErr: tt.installErr}
 			if tt.cached {

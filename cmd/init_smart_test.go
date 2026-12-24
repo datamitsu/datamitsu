@@ -293,7 +293,7 @@ func TestFilterAppsForSmartInit(t *testing.T) {
 				Files:              nil,
 				Archives:           nil,
 				Prepare:            nil,
-				Uv:                 &binmanager.AppConfigUV{Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg1"},
+				Uv:                 &binmanager.AppConfigUV{Dependencies: nil, Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg1"},
 				Links:              map[string]string{"config": "dist/config.js"},
 			},
 			"app-with-links-not-referenced": {
@@ -340,7 +340,7 @@ func TestFilterAppsForSmartInit(t *testing.T) {
 				Links:              nil,
 				Archives:           nil,
 				Prepare:            nil,
-				Uv:                 &binmanager.AppConfigUV{Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg3"},
+				Uv:                 &binmanager.AppConfigUV{Dependencies: nil, Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg3"},
 			},
 			"binary-app-with-links": {
 				Required:           false,
@@ -464,7 +464,7 @@ func TestFilterAppsForSmartInit(t *testing.T) {
 				Links:              nil,
 				Archives:           nil,
 				Prepare:            nil,
-				Uv:                 &binmanager.AppConfigUV{Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg1"},
+				Uv:                 &binmanager.AppConfigUV{Dependencies: nil, Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg1"},
 			},
 		}
 
@@ -545,7 +545,7 @@ func TestSmartInitIntegration(t *testing.T) {
 					Files:              nil,
 					Archives:           nil,
 					Prepare:            nil,
-					Uv:                 &binmanager.AppConfigUV{Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg-b"},
+					Uv:                 &binmanager.AppConfigUV{Dependencies: nil, Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg-b"},
 					Links:              map[string]string{"config-b": "dist/b.py"},
 				},
 				"app-c": {
@@ -615,7 +615,7 @@ func TestSmartInitIntegration(t *testing.T) {
 					Links:              nil,
 					Archives:           nil,
 					Prepare:            nil,
-					Uv:                 &binmanager.AppConfigUV{Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg-e"},
+					Uv:                 &binmanager.AppConfigUV{Dependencies: nil, Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg-e"},
 				},
 			},
 			Tools: config.MapOfTools{
@@ -843,7 +843,7 @@ func TestInstallRuntimeAppsWithLinksUsesSmartInit(t *testing.T) {
 				Files:              nil,
 				Archives:           nil,
 				Prepare:            nil,
-				Uv:                 &binmanager.AppConfigUV{Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg-b"},
+				Uv:                 &binmanager.AppConfigUV{Dependencies: nil, Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg-b"},
 				Links:              map[string]string{"config-b": "dist/b.py"},
 			},
 		},
@@ -1042,7 +1042,7 @@ func TestEagerRuntimeLinkApps(t *testing.T) {
 			Files:              nil,
 			Archives:           nil,
 			Prepare:            nil,
-			Uv:                 &binmanager.AppConfigUV{Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg2"},
+			Uv:                 &binmanager.AppConfigUV{Dependencies: nil, Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg2"},
 			Links:              map[string]string{"other": "dist/other.py"},
 		},
 		"node-link-lazy": {
@@ -1087,7 +1087,7 @@ func TestEagerRuntimeLinkApps(t *testing.T) {
 			Files:              nil,
 			Archives:           nil,
 			Prepare:            nil, // Lazy excluded for uv apps too
-			Uv:                 &binmanager.AppConfigUV{Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg3b"},
+			Uv:                 &binmanager.AppConfigUV{Dependencies: nil, Version: "", Runtime: "", LockFile: "", RequiresPython: "", PackageName: "pkg3b"},
 			Links:              map[string]string{"cfg": "dist/cfg.py"},
 			Lazy:               true,
 		},

@@ -74,6 +74,7 @@ func baselineRun() *Run {
 					RedactedReasons: nil,
 					mayHoldSecrets:  false,
 					Name:            "prettier", Complete: true, Incomplete: []Reason{}, Invocations: []Invocation{{
+						Skipped:            nil,
 						ID:                 "",
 						TaskID:             "",
 						Dir:                "",
@@ -119,6 +120,7 @@ func baselineRun() *Run {
 					RedactedReasons: nil,
 					mayHoldSecrets:  false,
 					Name:            "eslint", Incomplete: []Reason{ReasonCancelled}, Invocations: []Invocation{{
+						Skipped:            nil,
 						ID:                 "",
 						TaskID:             "",
 						Dir:                "",

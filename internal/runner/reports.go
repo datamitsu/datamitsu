@@ -198,6 +198,7 @@ func (sc *sharedContext) emitDiagnostics(runOpID string, found []report.ToolFind
 			continue
 		}
 		e := uievent.Event{
+			InputSkipped:    0,
 			TS:              0,
 			Status:          "",
 			ThrottleID:      "",
@@ -469,6 +470,7 @@ func omitReports(specs []render.Spec, cause error) {
 // and its message come from the user and the file system.
 func emitReport(spec render.Spec, status, msg string, secrets []string) {
 	e := uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",

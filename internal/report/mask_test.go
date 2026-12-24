@@ -79,6 +79,7 @@ func TestMask(t *testing.T) {
 
 				Name: "leaky",
 				Invocations: []Invocation{{
+					Skipped:            nil,
 					ID:                 "",
 					TaskID:             "",
 					Dir:                "",

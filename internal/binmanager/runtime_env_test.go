@@ -42,7 +42,7 @@ func TestRuntimeEnvCommandResolution(t *testing.T) {
 			}
 			if kind == "runtime" {
 				root.Binary = nil
-				root.Uv = &AppConfigUV{PackageName: "", Version: "", Runtime: "", LockFile: "", RequiresPython: ""}
+				root.Uv = &AppConfigUV{Dependencies: nil, PackageName: "", Version: "", Runtime: "", LockFile: "", RequiresPython: ""}
 			}
 			apps["root"] = root
 			bm := New(apps, nil, mock)
@@ -179,7 +179,7 @@ func TestResolveDependencyRuntimeHealth(t *testing.T) {
 	dir := t.TempDir()
 	apps := MapOfApps{
 		"root":   {Required: false, Lazy: false, Description: "", VersionCheck: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Shell: &AppConfigShell{Args: nil, Name: "echo"}, DependsOn: edges("middle")},
-		"middle": {Required: false, Lazy: false, Description: "", VersionCheck: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &AppConfigUV{PackageName: "", Version: "", Runtime: "", LockFile: "", RequiresPython: ""}, DependsOn: edges("leaf")},
+		"middle": {Required: false, Lazy: false, Description: "", VersionCheck: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &AppConfigUV{Dependencies: nil, PackageName: "", Version: "", Runtime: "", LockFile: "", RequiresPython: ""}, DependsOn: edges("leaf")},
 		"leaf":   {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Node: &AppConfigNode{PackageName: "", Version: "", BinPath: "", Runtime: "", LockFile: "", Dependencies: nil}},
 	}
 	mock := &mockRuntimeAppManager{

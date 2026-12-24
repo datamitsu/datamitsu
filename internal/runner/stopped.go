@@ -103,6 +103,7 @@ func unreachedTasks(plan *tooling.ExecutionPlan, results []tooling.GroupExecutio
 // event. Both are "skip", never "fail": a stopped task is not a failure.
 func emitStopped(runOpID string, t stoppedTask) {
 	ui.Emit(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",

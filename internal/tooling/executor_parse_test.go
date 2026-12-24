@@ -29,6 +29,8 @@ type fakeParser struct {
 	unrecognized                  bool
 	format                        bool
 	partial                       bool
+	skipped                       []InputSkip
+	extractionPartial             *bool
 
 	fallback                    *ParseAnswer
 	fallbackFails               error
@@ -47,6 +49,7 @@ func (f *fakeParser) Parse(_ context.Context, module, parser, toolName string, s
 	f.gotModule, f.gotParser, f.gotTool, f.gotStdout, f.gotStderr, f.gotExit = module, parser, toolName, stdout, stderr, exitCode
 	return ParseAnswer{
 		Diagnostics: f.diags, Recognized: !f.unrecognized, Format: parser, FormatParser: f.format, Partial: f.partial,
+		Skipped: f.skipped, ExtractionPartial: f.extractionPartial,
 	}, f.err
 }
 
@@ -57,7 +60,7 @@ func (f *fakeParser) Fallback(_ context.Context, _ string, stdout, stderr []byte
 		return ParseAnswer{}, f.fallbackFails
 	}
 	if f.fallback == nil {
-		return ParseAnswer{Diagnostics: nil, Recognized: false, Format: "", FormatParser: false, Partial: false}, nil
+		return ParseAnswer{Skipped: nil, ExtractionPartial: nil, Diagnostics: nil, Recognized: false, Format: "", FormatParser: false, Partial: false}, nil
 	}
 	answer := *f.fallback
 	answer.Diagnostics = append([]diagnostic.Diagnostic(nil), answer.Diagnostics...)
@@ -90,8 +93,51 @@ func parseTask(module, parser string) Task {
 	}
 }
 
+func TestParseFileDiagnosticsSeparatesSkipsFromExtractionLoss(t *testing.T) {
+	root := t.TempDir()
+	skipped := filepath.Join(root, "ambiguous.yaml")
+	fp := &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, extractionPartial: nil, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, skipped: []InputSkip{
+		{File: "ambiguous.yaml", Reason: "ambiguous schema", Category: "catalog-ambiguous"},
+		{File: "routine.json", Reason: "no schema matched", Category: "unmatched"},
+		{File: "future.toml", Reason: "future rule", Category: "future-category"},
+	}}
+	e := &Executor{dryRun: false, failFast: false, appManager: nil, resultCallback: nil, taskStartCallback: nil, fileProgressCallback: nil, cache: nil, parserModules: nil, gate: nil, envObserver: nil, stepCallback: nil, steps: 0, capturePatches: false, limits: ParseLimits{InputBytes: 0, Findings: 0}, cmdInfos: atomic.Pointer[commandInfoMemo]{}, parser: fp, rootPath: root}
+	var proc ProcessResult
+	e.parseFileDiagnostics(context.Background(), &proc, parseTask("core", "schepherd"), root, []byte("report"), nil, 0, true)
+	if proc.Extraction != ExtractionParsedClean || proc.ExtractionPartial || !proc.InputPartial || len(proc.Skipped) != 2 {
+		t.Fatalf("skip-only result = %+v", proc)
+	}
+	if proc.Skipped[0].File != skipped || proc.Skipped[1].Category != "future-category" {
+		t.Errorf("visible skips = %+v", proc.Skipped)
+	}
+	partial := true
+	fp = &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, partial: true, extractionPartial: &partial, skipped: []InputSkip{{File: skipped, Reason: "incomplete", Category: "catalog-ambiguous"}}}
+	e.parser = fp
+	e.parseFileDiagnostics(context.Background(), &proc, parseTask("core", "schepherd"), root, []byte("report"), nil, 0, true)
+	if proc.Extraction != ExtractionTruncated || !proc.ExtractionPartial || len(proc.Skipped) != 1 {
+		t.Fatalf("skip plus extraction loss = %+v", proc)
+	}
+}
+
+func TestNoncanonicalSkipDoesNotCacheItsInput(t *testing.T) {
+	root := t.TempDir()
+	skipped := filepath.Join(root, "ambiguous.yaml")
+	validated := filepath.Join(root, "valid.yaml")
+	sep := string(os.PathSeparator)
+	fp := &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, extractionPartial: nil, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, skipped: []InputSkip{{
+		File: root + sep + "." + sep + "ambiguous.yaml", Reason: "multiple candidates", Category: "catalog-ambiguous",
+	}}}
+	e := &Executor{dryRun: false, failFast: false, appManager: nil, resultCallback: nil, taskStartCallback: nil, fileProgressCallback: nil, cache: nil, parserModules: nil, gate: nil, envObserver: nil, stepCallback: nil, steps: 0, capturePatches: false, limits: ParseLimits{InputBytes: 0, Findings: 0}, cmdInfos: atomic.Pointer[commandInfoMemo]{}, parser: fp, rootPath: root}
+	var proc ProcessResult
+	e.parseFileDiagnostics(context.Background(), &proc, parseTask("core", "schepherd"), root, []byte("report"), nil, 0, true)
+	passes := passesOf(proc, []string{skipped, validated})
+	if len(passes) != 1 || passes[0] != validated {
+		t.Fatalf("passes = %v, want only the validated input %q", passes, validated)
+	}
+}
+
 func TestParseFileDiagnostics_PassesTheOutputThrough(t *testing.T) {
-	fp := &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: []diagnostic.Diagnostic{{File: "", Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "a", Row: 1}}}
+	fp := &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: []diagnostic.Diagnostic{{File: "", Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "a", Row: 1}}}
 	e := &Executor{rootPath: "", dryRun: false, failFast: false, appManager: nil, resultCallback: nil, taskStartCallback: nil, fileProgressCallback: nil, cache: nil, parserModules: nil, gate: nil, envObserver: nil, stepCallback: nil, steps: 0, capturePatches: false, limits: ParseLimits{InputBytes: 0, Findings: 0}, cmdInfos: atomic.Pointer[commandInfoMemo]{}, parser: fp}
 	var proc ProcessResult
 
@@ -130,8 +176,8 @@ func TestParseFileDiagnostics_Paths(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			e := &Executor{rootPath: "", dryRun: false, failFast: false, appManager: nil, resultCallback: nil, taskStartCallback: nil, fileProgressCallback: nil, cache: nil, parserModules: nil, gate: nil, envObserver: nil, stepCallback: nil, steps: 0, capturePatches: false, limits: ParseLimits{InputBytes: 0, Findings: 0}, cmdInfos: atomic.Pointer[commandInfoMemo]{}, parser: &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: []diagnostic.Diagnostic{{Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "m", File: c.reported}}}}
-			proc := ProcessResult{ID: "", State: "", ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Files: c.files}
+			e := &Executor{rootPath: "", dryRun: false, failFast: false, appManager: nil, resultCallback: nil, taskStartCallback: nil, fileProgressCallback: nil, cache: nil, parserModules: nil, gate: nil, envObserver: nil, stepCallback: nil, steps: 0, capturePatches: false, limits: ParseLimits{InputBytes: 0, Findings: 0}, cmdInfos: atomic.Pointer[commandInfoMemo]{}, parser: &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: []diagnostic.Diagnostic{{Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "m", File: c.reported}}}}
+			proc := ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", State: "", ExitCode: nil, Success: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Files: c.files}
 			e.parseFileDiagnostics(context.Background(), &proc, parseTask("core", "tsc"), dir, nil, nil, 1, true)
 			if len(proc.Diagnostics) != 1 {
 				t.Fatalf("got %d diagnostics, want 1", len(proc.Diagnostics))
@@ -153,15 +199,15 @@ func TestParseFileDiagnostics_Extraction(t *testing.T) {
 		want      Extraction
 		wantError string
 	}{
-		{"no finding", &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil}, ExtractionParsedClean, ""},
-		{"a finding", &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: []diagnostic.Diagnostic{{File: "", Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "m"}}}, ExtractionParsedFindings, ""},
-		{"a parse error", &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, err: errors.New("boom")}, ExtractionParseFailed, "boom"},
-		{"an unavailable parser", &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, err: fmt.Errorf("parse: %w", unavailable)}, ExtractionParserUnavailable, "parse: module did not load"},
+		{"no finding", &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil}, ExtractionParsedClean, ""},
+		{"a finding", &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: []diagnostic.Diagnostic{{File: "", Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "m"}}}, ExtractionParsedFindings, ""},
+		{"a parse error", &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, err: errors.New("boom")}, ExtractionParseFailed, "boom"},
+		{"an unavailable parser", &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, err: fmt.Errorf("parse: %w", unavailable)}, ExtractionParserUnavailable, "parse: module did not load"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			e := &Executor{rootPath: "", dryRun: false, failFast: false, appManager: nil, resultCallback: nil, taskStartCallback: nil, fileProgressCallback: nil, cache: nil, parserModules: nil, gate: nil, envObserver: nil, stepCallback: nil, steps: 0, capturePatches: false, limits: ParseLimits{InputBytes: 0, Findings: 0}, cmdInfos: atomic.Pointer[commandInfoMemo]{}, parser: c.parser}
-			proc := ProcessResult{ID: "", State: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Files: []string{"/w/f.js"}, Extraction: ExtractionNone}
+			proc := ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", State: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Files: []string{"/w/f.js"}, Extraction: ExtractionNone}
 			e.parseFileDiagnostics(context.Background(), &proc, parseTask("core", "eslint"), "/w", nil, nil, 0, true)
 			if proc.Extraction != c.want {
 				t.Errorf("Extraction = %q, want %q", proc.Extraction, c.want)
@@ -200,7 +246,7 @@ func TestParseFileDiagnostics_Limits(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			fp := &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: c.diags}
+			fp := &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: c.diags}
 			e := &Executor{rootPath: "", dryRun: false, failFast: false, appManager: nil, resultCallback: nil, taskStartCallback: nil, fileProgressCallback: nil, cache: nil, parserModules: nil, gate: nil, envObserver: nil, stepCallback: nil, steps: 0, capturePatches: false, limits: ParseLimits{InputBytes: 0, Findings: 0}, cmdInfos: atomic.Pointer[commandInfoMemo]{}, parser: fp}
 			e.SetParseLimits(c.limits)
 			var proc ProcessResult
@@ -229,7 +275,7 @@ func TestExecutionResultParseFailed(t *testing.T) {
 	} {
 		var r ExecutionResult
 		for _, o := range c.outcomes {
-			r.addProcess(ProcessResult{ID: "", Files: nil, State: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Extraction: o})
+			r.addProcess(ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", Files: nil, State: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Extraction: o})
 		}
 		if r.ParseFailed != c.want {
 			t.Errorf("outcomes %v: ParseFailed = %v, want %v", c.outcomes, r.ParseFailed, c.want)
@@ -246,7 +292,7 @@ func TestExecutionResultParseFailed(t *testing.T) {
 // must reach the result so the runner prints them instead of raw JSON.
 func TestExecuteBatchChunkParses(t *testing.T) {
 	tmpDir := t.TempDir()
-	fp := &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: []diagnostic.Diagnostic{{Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "prefer replaceAll", Row: 91, File: "src/a.ts"}}}
+	fp := &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: []diagnostic.Diagnostic{{Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "prefer replaceAll", Row: 91, File: "src/a.ts"}}}
 
 	appManager := &mockAppManager{
 		binaries: nil,
@@ -330,7 +376,7 @@ func TestParserReadsOutputWithoutANSI(t *testing.T) {
 		t.Skip("the tool is an sh script")
 	}
 	tmpDir := t.TempDir()
-	fp := &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil}
+	fp := &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil}
 	executor := NewExecutor(tmpDir, false, false, &mockAppManager{
 		binaries: nil,
 		err:      nil, commands: map[string]*binmanager.CommandInfo{
@@ -376,7 +422,7 @@ func TestExecuteBatchStampsASingleFile(t *testing.T) {
 				},
 			}
 			executor := NewExecutor(tmpDir, false, false, appManager, nil)
-			executor.SetParser(&fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: []diagnostic.Diagnostic{{File: "", Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "m"}}})
+			executor.SetParser(&fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: []diagnostic.Diagnostic{{File: "", Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "m"}}})
 			result := executor.executeTask(context.Background(), Task{
 				perFileCache: "",
 				inherited:    zerovalue_toolenv.Inherited{},
@@ -577,6 +623,7 @@ type perCallParser struct{ calls atomic.Int32 }
 func (p *perCallParser) Parse(_ context.Context, _, parser, _ string, stdout, _ []byte, _ int32) (ParseAnswer, error) {
 	p.calls.Add(1)
 	return ParseAnswer{
+		Skipped: nil, ExtractionPartial: nil,
 		FormatParser: false,
 		Partial:      false,
 		Diagnostics:  []diagnostic.Diagnostic{{Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: strings.TrimSpace(string(stdout)), File: "x.js"}},
@@ -586,7 +633,7 @@ func (p *perCallParser) Parse(_ context.Context, _, parser, _ string, stdout, _ 
 }
 
 func (p *perCallParser) Fallback(context.Context, string, []byte, []byte, int32) (ParseAnswer, error) {
-	return ParseAnswer{Diagnostics: nil, Recognized: false, Format: "", FormatParser: false, Partial: false}, nil
+	return ParseAnswer{Skipped: nil, ExtractionPartial: nil, Diagnostics: nil, Recognized: false, Format: "", FormatParser: false, Partial: false}, nil
 }
 
 func (p *perCallParser) FellBack(string, config.OutputParser, string) {}

@@ -160,6 +160,7 @@ func Acquire(ctx context.Context, storeRoot, target, label string) (context.Cont
 			_ = writer.remove()
 			if emitted {
 				_ = provision.Progress(ctx, uievent.Event{
+					InputSkipped:    0,
 					TS:              0,
 					Status:          "",
 					ThrottleID:      "",
@@ -234,6 +235,7 @@ func waitStatus(ctx context.Context, path, label string) {
 	defer func() {
 		if last != "" {
 			_ = provision.Progress(ctx, uievent.Event{
+				InputSkipped:    0,
 				ThrottleID:      "",
 				Op:              "",
 				Tool:            "",
@@ -321,6 +323,7 @@ func waitStatus(ctx context.Context, path, label string) {
 			last, lastOwner = message, progress.WaitOwner
 			if workerProgress {
 				progress.Event = uievent.Event{
+					InputSkipped:    0,
 					ThrottleID:      "",
 					Op:              "",
 					Tool:            "",
@@ -419,6 +422,7 @@ func Progress(ctx context.Context, phase Phase, completed, total int64, unit str
 		return
 	}
 	event := uievent.Event{
+		InputSkipped:    0,
 		ThrottleID:      "",
 		Op:              "",
 		Tool:            "",

@@ -17,7 +17,7 @@ import (
 )
 
 func sniffedAs(format string, diags ...diagnostic.Diagnostic) *ParseAnswer {
-	return &ParseAnswer{Partial: false, Diagnostics: diags, Recognized: true, Format: format, FormatParser: true}
+	return &ParseAnswer{Skipped: nil, ExtractionPartial: nil, Partial: false, Diagnostics: diags, Recognized: true, Format: format, FormatParser: true}
 }
 
 // TestTheParsersReadAnOutputInTurn pins the orchestration of §2.6: which
@@ -49,7 +49,7 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 			readNothing:  nil,
 			fallbackRuns: 0,
 			name:         "a declared tool parser that recognized the output decides", declared: true,
-			parser: &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: []diagnostic.Diagnostic{finding}}, stdout: "x",
+			parser: &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: []diagnostic.Diagnostic{finding}}, stdout: "x",
 			want: ExtractionParsedFindings, provenance: ProvenanceParser, module: "core", findings: 1,
 		},
 		{
@@ -58,13 +58,13 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 			readNothing:  nil,
 			fallbackRuns: 0,
 			name:         "a declared format parser", declared: true,
-			parser: &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, format: true}, stdout: "x",
+			parser: &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, format: true}, stdout: "x",
 			want: ExtractionParsedClean, provenance: ProvenanceFormat, module: "core",
 		},
 		{
 			readNothing: nil,
 			name:        "the fallback reads what the declared parser did not", declared: true,
-			parser: &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, unrecognized: true, fallback: sniffedAs("sarif", finding)}, stdout: "{}",
+			parser: &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, unrecognized: true, fallback: sniffedAs("sarif", finding)}, stdout: "{}",
 			want: ExtractionParsedFindings, provenance: "fallback:sarif", module: EmbeddedParserModule, findings: 1,
 			fellBack: []string{"eslint/core/eslint->sarif"}, fallbackRuns: 1,
 		},
@@ -74,21 +74,21 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 			findings:   0,
 			fellBack:   nil,
 			name:       "neither recognizes the output of a declared parser", declared: true,
-			parser: &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, unrecognized: true}, stdout: "prose",
+			parser: &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, unrecognized: true}, stdout: "prose",
 			want: ExtractionParseFailed, readNothing: []string{"eslint/core/eslint"}, fallbackRuns: 1,
 		},
 		{
 			findings:    0,
 			readNothing: nil,
 			name:        "a parse error falls back and is reported by the parser alone", declared: true,
-			parser: &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, err: errors.New("boom"), fallback: sniffedAs("checkstyle-xml")}, stdout: "<checkstyle/>",
+			parser: &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, err: errors.New("boom"), fallback: sniffedAs("checkstyle-xml")}, stdout: "<checkstyle/>",
 			want: ExtractionParsedClean, provenance: "fallback:checkstyle-xml", module: EmbeddedParserModule,
 			fellBack: []string{"eslint/core/eslint->checkstyle-xml"}, fallbackRuns: 1,
 		},
 		{
 			readNothing: nil,
 			name:        "an unavailable parser stays unavailable with the fallback's findings", declared: true,
-			parser: &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, err: unavailable, fallback: sniffedAs("sarif", finding)}, stdout: "{}",
+			parser: &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, err: unavailable, fallback: sniffedAs("sarif", finding)}, stdout: "{}",
 			want: ExtractionParserUnavailable, provenance: "fallback:sarif", module: EmbeddedParserModule, findings: 1,
 			fellBack: []string{"eslint/core/eslint->sarif"}, fallbackRuns: 1,
 		},
@@ -97,7 +97,7 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 			fellBack:    nil,
 			readNothing: nil,
 			name:        "a tool without a parser, read by the fallback",
-			parser:      &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallback: sniffedAs("gcc", finding)}, stdout: "real.c:1:1: error: m",
+			parser:      &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallback: sniffedAs("gcc", finding)}, stdout: "real.c:1:1: error: m",
 			want: ExtractionParsedFindings, provenance: "fallback:gcc", module: EmbeddedParserModule, findings: 1,
 			fallbackRuns: 1,
 		},
@@ -109,7 +109,7 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 			fellBack:    nil,
 			readNothing: nil,
 			name:        "a tool without a parser whose output nothing recognizes",
-			parser:      &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil}, stdout: "All good", want: ExtractionNone, fallbackRuns: 1,
+			parser:      &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil}, stdout: "All good", want: ExtractionNone, fallbackRuns: 1,
 		},
 		{
 			declared:     false,
@@ -120,7 +120,7 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 			readNothing:  nil,
 			fallbackRuns: 0,
 			name:         "empty output is not sniffed",
-			parser:       &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallback: sniffedAs("gcc", finding)}, stdout: " \n", want: ExtractionNone,
+			parser:       &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallback: sniffedAs("gcc", finding)}, stdout: " \n", want: ExtractionNone,
 		},
 		{
 			declared:    false,
@@ -131,6 +131,7 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 			readNothing: nil,
 			name:        "a line format naming no file that exists is prose",
 			parser: &fakeParser{
+				skipped: nil, extractionPartial: nil,
 				gotModule:      "",
 				gotParser:      "",
 				gotTool:        "",
@@ -160,6 +161,7 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 			readNothing: nil,
 			name:        "a line format keeps the findings on files that exist",
 			parser: &fakeParser{
+				skipped: nil, extractionPartial: nil,
 				gotModule:      "",
 				gotParser:      "",
 				gotTool:        "",
@@ -189,7 +191,7 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 			readNothing:  nil,
 			fallbackRuns: 0,
 			name:         "a declared parser's partial answer is truncated", declared: true,
-			parser: &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: []diagnostic.Diagnostic{finding}, partial: true}, stdout: "[{",
+			parser: &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, err: nil, unrecognized: false, format: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, diags: []diagnostic.Diagnostic{finding}, partial: true}, stdout: "[{",
 			want: ExtractionTruncated, provenance: ProvenanceParser, module: "core", findings: 1,
 		},
 		{
@@ -197,7 +199,7 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 			fellBack:    nil,
 			readNothing: nil,
 			name:        "the fallback's findings in a partial output are truncated",
-			parser:      &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallback: &ParseAnswer{FormatParser: false, Diagnostics: []diagnostic.Diagnostic{finding}, Recognized: true, Format: "sarif", Partial: true}},
+			parser:      &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallback: &ParseAnswer{Skipped: nil, ExtractionPartial: nil, FormatParser: false, Diagnostics: []diagnostic.Diagnostic{finding}, Recognized: true, Format: "sarif", Partial: true}},
 			stdout:      "{}", want: ExtractionTruncated, provenance: "fallback:sarif", module: EmbeddedParserModule, findings: 1,
 			fallbackRuns: 1,
 		},
@@ -209,7 +211,7 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 			fellBack:    nil,
 			readNothing: nil,
 			name:        "a document cut off that nothing read leaves a tool without a parser truncated",
-			parser:      &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallback: &ParseAnswer{Diagnostics: nil, Recognized: false, FormatParser: false, Format: "fallback", Partial: true}}, stdout: `{"runs":[`,
+			parser:      &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallback: &ParseAnswer{Skipped: nil, ExtractionPartial: nil, Diagnostics: nil, Recognized: false, FormatParser: false, Format: "fallback", Partial: true}}, stdout: `{"runs":[`,
 			want: ExtractionTruncated, fallbackRuns: 1,
 		},
 		{
@@ -220,7 +222,7 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 			fellBack:    nil,
 			readNothing: nil,
 			name:        "a fallback that fails leaves a tool without a parser parse-failed",
-			parser:      &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallbackFails: errors.New("trap")}, stdout: "x",
+			parser:      &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallbackFails: errors.New("trap")}, stdout: "x",
 			want: ExtractionParseFailed, fallbackRuns: 1,
 		},
 		{
@@ -229,6 +231,7 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 			readNothing: nil,
 			name:        "a line format that named no file leaves the later ones their turn",
 			parser: &fakeParser{
+				skipped: nil, extractionPartial: nil,
 				gotModule:      "",
 				gotParser:      "",
 				gotTool:        "",
@@ -249,7 +252,7 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 				readNothing:    nil,
 				fallback:       sniffedAs("github-annotations", diagnostic.Diagnostic{Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "noise", File: "/no/such/source.xyz"}),
 				formats: map[string]ParseAnswer{
-					"gcc": {FormatParser: false, Partial: false, Diagnostics: []diagnostic.Diagnostic{finding}, Recognized: true, Format: "gcc"},
+					"gcc": {Skipped: nil, ExtractionPartial: nil, FormatParser: false, Partial: false, Diagnostics: []diagnostic.Diagnostic{finding}, Recognized: true, Format: "gcc"},
 				},
 			},
 			stdout: "::warning file=/no/such/source.xyz,line=1::noise\nreal.c:1:1: error: m",
@@ -262,6 +265,7 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 			readNothing: nil,
 			name:        "a structured format keeps a finding on a path that is not there",
 			parser: &fakeParser{
+				skipped: nil, extractionPartial: nil,
 				gotModule:      "",
 				gotParser:      "",
 				gotTool:        "",
@@ -316,7 +320,7 @@ func TestTheParsersReadAnOutputInTurn(t *testing.T) {
 // never recorded over what the cut left unread.
 func TestOutputCutShortIsTruncatedWhateverReadIt(t *testing.T) {
 	for _, declared := range []bool{false, true} {
-		fp := &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, unrecognized: true}
+		fp := &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, format: false, partial: false, fallback: nil, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, unrecognized: true}
 		e := &Executor{rootPath: "", dryRun: false, failFast: false, appManager: nil, resultCallback: nil, taskStartCallback: nil, fileProgressCallback: nil, cache: nil, parserModules: nil, gate: nil, envObserver: nil, stepCallback: nil, steps: 0, capturePatches: false, limits: ParseLimits{InputBytes: 0, Findings: 0}, cmdInfos: zerovalue_atomic.Pointer[commandInfoMemo]{}, parser: fp}
 		e.SetParseLimits(ParseLimits{InputBytes: 8, Findings: 10})
 		var proc ProcessResult
@@ -339,7 +343,7 @@ func TestAFormattersStdoutReachesNoParser(t *testing.T) {
 	if err := os.WriteFile(file, []byte("package x\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	fp := &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallback: sniffedAs("gcc", diagnostic.Diagnostic{Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "y", File: file})}
+	fp := &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallback: sniffedAs("gcc", diagnostic.Diagnostic{Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "y", File: file})}
 	e := NewExecutor(dir, false, false, &mockAppManager{
 		binaries: nil,
 		err:      nil, commands: map[string]*binmanager.CommandInfo{
@@ -390,8 +394,8 @@ func TestAFormattersStdoutReachesNoParser(t *testing.T) {
 // pass though it exited 0.
 func TestNoPassOverOutputTheFallbackCouldNotRead(t *testing.T) {
 	for name, fp := range map[string]*fakeParser{
-		"failed":  {gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallbackFails: errors.New("trap")},
-		"partial": {gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallback: &ParseAnswer{Diagnostics: nil, Recognized: false, FormatParser: false, Format: "fallback", Partial: true}},
+		"failed":  {skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallback: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallbackFails: errors.New("trap")},
+		"partial": {skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallback: &ParseAnswer{Skipped: nil, ExtractionPartial: nil, Diagnostics: nil, Recognized: false, FormatParser: false, Format: "fallback", Partial: true}},
 	} {
 		e := &Executor{rootPath: "", dryRun: false, failFast: false, appManager: nil, resultCallback: nil, taskStartCallback: nil, fileProgressCallback: nil, cache: nil, parserModules: nil, gate: nil, envObserver: nil, stepCallback: nil, steps: 0, capturePatches: false, limits: ParseLimits{InputBytes: 0, Findings: 0}, cmdInfos: zerovalue_atomic.Pointer[commandInfoMemo]{}, parser: fp}
 		var proc ProcessResult
@@ -405,7 +409,7 @@ func TestNoPassOverOutputTheFallbackCouldNotRead(t *testing.T) {
 // TestTheLaterLineFormatsRunInTheSniffersOrder: when the sniffer's line format
 // named no file, the core asks the ones after it, in order, until one does.
 func TestTheLaterLineFormatsRunInTheSniffersOrder(t *testing.T) {
-	fp := &fakeParser{gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallback: sniffedAs("azure-logissue", diagnostic.Diagnostic{Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "m", File: "/nowhere"})}
+	fp := &fakeParser{skipped: nil, extractionPartial: nil, gotModule: "", gotParser: "", gotTool: "", gotStdout: nil, gotStderr: nil, gotExit: 0, diags: nil, err: nil, unrecognized: false, format: false, partial: false, fallbackFails: nil, formats: nil, formatsAsked: nil, fallbackStdout: nil, fallbackErr: nil, fallbackCalls: 0, fellBack: nil, readNothing: nil, fallback: sniffedAs("azure-logissue", diagnostic.Diagnostic{Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: 0, Source: "", Code: "", URL: "", Reported: false, Gates: false, Baselined: false, Anchor: nil, Message: "m", File: "/nowhere"})}
 	e := &Executor{rootPath: "", dryRun: false, failFast: false, appManager: nil, resultCallback: nil, taskStartCallback: nil, fileProgressCallback: nil, cache: nil, parserModules: nil, gate: nil, envObserver: nil, stepCallback: nil, steps: 0, capturePatches: false, limits: ParseLimits{InputBytes: 0, Findings: 0}, cmdInfos: zerovalue_atomic.Pointer[commandInfoMemo]{}, parser: fp}
 	var proc ProcessResult
 	e.parseFileDiagnostics(context.Background(), &proc, parseTask("core", "eslint"), t.TempDir(), []byte("x"), nil, 0, false)

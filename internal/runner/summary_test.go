@@ -47,10 +47,12 @@ func TestPrintRunClosing(t *testing.T) {
 		{
 			name: "both ran",
 			summaries: []opSummary{{
+				inputSkips: 0,
 				incomplete: false,
 				unstarted:  false,
 				tools:      0, runs: 0, failed: 0, skipped: 0, cancelled: 0, partial: 0, op: config.OpFix, durationMs: 400,
 			}, {
+				inputSkips: 0,
 				incomplete: false,
 				unstarted:  false,
 				tools:      0, runs: 0, failed: 0, skipped: 0, cancelled: 0, partial: 0, op: config.OpLint, durationMs: 1500,
@@ -61,6 +63,7 @@ func TestPrintRunClosing(t *testing.T) {
 		{
 			name: "lint not run",
 			summaries: []opSummary{{
+				inputSkips: 0,
 				incomplete: false,
 				unstarted:  false,
 				tools:      0, runs: 0, failed: 0, skipped: 0, cancelled: 0, partial: 0, op: config.OpFix, durationMs: 400,
@@ -119,11 +122,13 @@ func TestEmitRunDone(t *testing.T) {
 			name:       "complete",
 			summaries: []opSummary{
 				{
+					inputSkips: 0,
 					incomplete: false,
 					unstarted:  false,
 					failed:     0, cancelled: 0, partial: 0, durationMs: 0, op: config.OpFix, tools: 1, runs: 2, skipped: 1,
 				},
 				{
+					inputSkips: 0,
 					incomplete: false,
 					unstarted:  false,
 					skipped:    0, cancelled: 0, partial: 0, durationMs: 0, op: config.OpLint, tools: 2, runs: 3, failed: 1,
@@ -137,6 +142,7 @@ func TestEmitRunDone(t *testing.T) {
 			wantCancel:   0,
 			name:         "an operation did not run",
 			summaries: []opSummary{{
+				inputSkips: 0,
 				incomplete: false,
 				unstarted:  false,
 				skipped:    0, cancelled: 0, partial: 0, durationMs: 0, op: config.OpFix, tools: 1, runs: 1, failed: 1,
@@ -150,11 +156,13 @@ func TestEmitRunDone(t *testing.T) {
 			name:         "a per-file task stopped at a failing file",
 			summaries: []opSummary{
 				{
+					inputSkips: 0,
 					incomplete: false,
 					unstarted:  false,
 					failed:     0, skipped: 0, cancelled: 0, partial: 0, durationMs: 0, op: config.OpFix, tools: 1, runs: 1,
 				},
 				{
+					inputSkips: 0,
 					incomplete: false,
 					unstarted:  false,
 					skipped:    0, cancelled: 0, durationMs: 0, op: config.OpLint, tools: 1, runs: 1, failed: 1, partial: 1,
@@ -168,11 +176,13 @@ func TestEmitRunDone(t *testing.T) {
 			name:         "a task was stopped",
 			summaries: []opSummary{
 				{
+					inputSkips: 0,
 					incomplete: false,
 					unstarted:  false,
 					failed:     0, skipped: 0, cancelled: 0, partial: 0, durationMs: 0, op: config.OpFix, tools: 1, runs: 1,
 				},
 				{
+					inputSkips: 0,
 					incomplete: false,
 					unstarted:  false,
 					failed:     0, skipped: 0, partial: 0, durationMs: 0, op: config.OpLint, tools: 1, runs: 1, cancelled: 2,

@@ -217,6 +217,7 @@ func TestFindingsOrder(t *testing.T) {
 				Incomplete:      nil,
 				RedactedReasons: nil,
 				Name:            "b", Invocations: []report.Invocation{{
+					Skipped:            nil,
 					ID:                 "",
 					TaskID:             "",
 					Dir:                "",
@@ -251,6 +252,7 @@ func TestFindingsOrder(t *testing.T) {
 				Incomplete:      nil,
 				RedactedReasons: nil,
 				Name:            "a", Invocations: []report.Invocation{{
+					Skipped:            nil,
 					ID:                 "",
 					TaskID:             "",
 					Dir:                "",
@@ -348,6 +350,7 @@ func TestCompanion(t *testing.T) {
 				Incomplete:      nil,
 				RedactedReasons: nil,
 				Name:            "eslint", Complete: true, Invocations: []report.Invocation{{
+					Skipped:            nil,
 					ID:                 "",
 					TaskID:             "",
 					Dir:                "",

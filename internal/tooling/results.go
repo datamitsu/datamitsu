@@ -10,7 +10,7 @@ import (
 
 func (r *ExecutionResult) addNotStarted(files []string) {
 	for _, file := range files {
-		r.addProcess(ProcessResult{ID: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Files: []string{filepath.Clean(file)}, State: ProcessNotStarted, Extraction: ExtractionNone})
+		r.addProcess(ProcessResult{Skipped: nil, InputPartial: false, ExtractionPartial: false, ID: "", ExitCode: nil, Success: false, ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, edits: nil, patch: "", Files: []string{filepath.Clean(file)}, State: ProcessNotStarted, Extraction: ExtractionNone})
 	}
 }
 

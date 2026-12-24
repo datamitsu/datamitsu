@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "f1662d5fd05a48ff0387dc9e16029dfe",
+  "pageSetHash": "7e570913100f112476d883b7a7c3196b",
   "pages": [
     {
       "slug": "about",
@@ -244,8 +244,8 @@
       "url": "https://datamitsu.com/docs/guides/architecture/parsers.md",
       "title": "WASM Output Parsers",
       "description": "How datamitsu declares, builds, delivers over two channels, verifies, and loads sandboxed Rust→WASM output parsers, and how the line-based diff-in-core powers formatting",
-      "bytes": 55859,
-      "contentHash": "ef1d3632984a39bc6180e97adf0151aa"
+      "bytes": 56297,
+      "contentHash": "de8ce877cb5d1225ec4ab6cb979ae864"
     },
     {
       "slug": "guides/architecture/planner",
@@ -406,8 +406,8 @@
       "url": "https://datamitsu.com/docs/how-to/maintain-wrapper.md",
       "title": "Maintaining Wrapper Packages",
       "description": "Workflows for keeping wrapper package tool versions, runtimes, and hashes up to date using devtools commands",
-      "bytes": 41220,
-      "contentHash": "12aca198bcf847d08a4266c0b9f53f02"
+      "bytes": 41753,
+      "contentHash": "2ba7a79d93e3ebcb32d93dad85adca37"
     },
     {
       "slug": "how-to/manage-cache",
@@ -478,8 +478,8 @@
       "url": "https://datamitsu.com/docs/reference/configuration-api.md",
       "title": "Configuration API",
       "description": "Complete reference for the datamitsu configuration API",
-      "bytes": 99629,
-      "contentHash": "befec8253c0cd347c1e5ecd9835a3449"
+      "bytes": 101196,
+      "contentHash": "9db77a6ebfe8087001f4d121c95f90a0"
     },
     {
       "slug": "reference/ignore-rules",
@@ -514,8 +514,8 @@
       "url": "https://datamitsu.com/docs/reference/template-placeholders.md",
       "title": "Template Placeholders",
       "description": "Reference for template placeholders in tool operation arguments and environment values",
-      "bytes": 12468,
-      "contentHash": "1ba8d04ecd05f8c574a45ecdff18a4f8"
+      "bytes": 12863,
+      "contentHash": "259a707e7cfe1305cacec0076ba17750"
     },
     {
       "slug": "reference/tool-environment",

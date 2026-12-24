@@ -241,6 +241,7 @@ func (o *OperationRecord) AddCoreFindings(tool string, diags []diagnostic.Diagno
 	tr := o.acc.newToolRun(o.name, tool)
 	gated := false
 	inv := Invocation{
+		Skipped:            nil,
 		Dir:                "",
 		Scope:              "",
 		Granularity:        "",
@@ -714,6 +715,7 @@ func (a *Accumulator) appRef(name string) AppRef {
 // that spawned nothing.
 func (a *Accumulator) invocations(task tooling.Task, result *tooling.ExecutionResult, taskDir func(tooling.Task) string, tr *ToolRun) []Invocation {
 	base := Invocation{
+		Skipped:            nil,
 		ID:                 "",
 		Dir:                "",
 		State:              "",
@@ -780,6 +782,9 @@ func (a *Accumulator) invocations(task tooling.Task, result *tooling.ExecutionRe
 		inv.Duration = Millis(proc.DurationMs)
 		inv.Extraction = string(proc.Extraction)
 		inv.Provenance = provenanceOf(proc)
+		for _, skip := range proc.Skipped {
+			inv.Skipped = append(inv.Skipped, InputSkip{File: a.rel(skip.File), Reason: skip.Reason, Category: skip.Category})
+		}
 		for _, file := range proc.Files {
 			if fr, ok := byFile[file]; ok && !claimed[file] {
 				claimed[file] = true

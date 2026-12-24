@@ -37,7 +37,7 @@ func ranFile(task tooling.Task, n int, file, patch string) tooling.ExecutionResu
 		WholeUnit:        false,
 		UnitDir:          "",
 		ToolName:         task.ToolName, TaskID: task.ID, Success: true,
-		Processes: []tooling.ProcessResult{{Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, ID: id, Files: []string{abs(file)}, State: tooling.ProcessRan, ExitCode: new(0), Success: true}},
+		Processes: []tooling.ProcessResult{{Skipped: nil, InputPartial: false, ExtractionPartial: false, Extraction: "", ParseError: "", Provenance: "", ParserModule: "", OutputTail: nil, Diagnostics: nil, DurationMs: 0, FailOn: "", GateActive: false, ThresholdFailed: false, ID: id, Files: []string{abs(file)}, State: tooling.ProcessRan, ExitCode: new(0), Success: true}},
 		Files:     []string{abs(file)},
 		FileResults: []tooling.FileResult{
 			{Edits: nil, File: abs(file), State: tooling.FileRan, ProcessID: id, Success: true, ExitCode: new(0), Patch: patch},
@@ -157,6 +157,7 @@ func TestAllChangesIsTheNetChange(t *testing.T) {
 			Complete:       false,
 			Incomplete:     nil,
 			mayHoldSecrets: false, Invocations: []Invocation{{
+				Skipped:            nil,
 				RedactedState:      0,
 				RedactedExtraction: 0,
 

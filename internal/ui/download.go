@@ -96,6 +96,7 @@ func wrapDownloadEvents(name string, total int64, rc io.ReadCloser) io.ReadClose
 	}
 	opID := uievent.NextOpID("dl")
 	Emit(uievent.Event{
+		InputSkipped:    0,
 		TS:              0,
 		ThrottleID:      "",
 		Op:              "",
@@ -171,6 +172,7 @@ func (m *meteredEmitter) Read(b []byte) (int, error) {
 		read := m.read
 		m.mu.Unlock()
 		Emit(uievent.Event{
+			InputSkipped:    0,
 			TS:              0,
 			ThrottleID:      "",
 			Op:              "",
@@ -246,7 +248,8 @@ func (m *meteredEmitter) emitTerminal(status string) {
 	read := m.read
 	m.mu.Unlock()
 	Emit(uievent.Event{
-		ThrottleID: "",
+		InputSkipped: 0,
+		ThrottleID:   "",
 
 		TS:              0,
 		Op:              "",

@@ -40,7 +40,7 @@ func TestCollectRequiredRuntimesDependencies(t *testing.T) {
 func TestDependsOnPreservesInstallIdentity(t *testing.T) {
 	t.Setenv("DATAMITSU_CACHE_DIR", t.TempDir())
 	rm := New(config.MapOfRuntimes{"uv": {Managed: nil, System: nil, Bun: nil, Node: nil, UV: nil, JVM: nil, Go: nil, PNPM: nil, Kind: config.RuntimeKindUV, Mode: config.RuntimeModeSystem}})
-	app := binmanager.App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &binmanager.AppConfigUV{RequiresPython: "", PackageName: "tool", Version: "1", LockFile: "lock", Runtime: "uv"}}
+	app := binmanager.App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Uv: &binmanager.AppConfigUV{Dependencies: nil, RequiresPython: "", PackageName: "tool", Version: "1", LockFile: "lock", Runtime: "uv"}}
 	before, err := rm.ComputeAppPath("tool", app)
 	if err != nil {
 		t.Fatal(err)

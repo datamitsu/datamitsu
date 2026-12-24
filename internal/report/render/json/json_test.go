@@ -53,6 +53,7 @@ func sampleRun() *report.Run {
 				},
 				Complete: true, Incomplete: []report.Reason{},
 				Invocations: []report.Invocation{{
+					Skipped:            nil,
 					TaskID:             "",
 					Dir:                "",
 					Scope:              "",

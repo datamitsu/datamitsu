@@ -125,6 +125,7 @@ func sampleRun() *report.Run {
 			{Success: false, Duration: 0, Skipped: nil, Cancelled: nil, ChangesObserved: false, ChangesReason: "", ChangesDetail: "", ChangesScope: nil, Changes: nil, Name: "fix", Ran: true, Tools: []report.ToolRun{{
 				RedactedReasons: nil,
 				App:             report.AppRef{Name: "", Kind: "", Version: "", OfficialURL: ""}, Parser: nil, FailOn: "", GateActive: false, Category: "", Complete: false, Incomplete: nil, Name: "prettier", Invocations: []report.Invocation{{
+					Skipped:            nil,
 					RedactedState:      0,
 					RedactedExtraction: 0,
 					ID:                 "", TaskID: "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", Findings: []report.Finding{accented},
@@ -143,6 +144,7 @@ func sampleRun() *report.Run {
 					{
 						RedactedReasons: nil,
 						Parser:          nil, FailOn: "", GateActive: false, Category: "", Incomplete: nil, Name: "eslint", Complete: true, App: report.AppRef{Name: "", Kind: "", Version: "", OfficialURL: "https://eslint.org"}, Invocations: []report.Invocation{{
+							Skipped:            nil,
 							RedactedState:      0,
 							RedactedExtraction: 0,
 							ID:                 "", TaskID: "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", Findings: []report.Finding{imprecise, accented, point},
@@ -151,6 +153,7 @@ func sampleRun() *report.Run {
 					{
 						RedactedReasons: nil,
 						App:             report.AppRef{Name: "", Kind: "", Version: "", OfficialURL: ""}, Parser: nil, FailOn: "", GateActive: false, Category: "", Complete: false, Name: "tsc", Incomplete: []report.Reason{"no-extraction"}, Invocations: []report.Invocation{{
+							Skipped:            nil,
 							RedactedState:      0,
 							RedactedExtraction: 0,
 							ID:                 "", TaskID: "", Dir: "", Scope: "", Granularity: "", Arity: "", Coverage: "", WholeUnit: false, State: "", ExitCode: nil, Success: false, FailureKind: "", Duration: 0, Extraction: "", Provenance: "", Files: nil, Step: 0, Changes: nil, OutputTail: "", Findings: []report.Finding{synthetic},

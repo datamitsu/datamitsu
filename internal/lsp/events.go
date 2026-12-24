@@ -20,8 +20,9 @@ const formatOp = "format"
 // editor finds out what the server decided.
 func emitLog(opID, level, msg string) {
 	ui.Emit(uievent.Event{
-		ThrottleID: "",
-		TS:         0, Status: "", Op: "", Tool: "", Dir: "", Name: "", BytesDone: 0, BytesTotal: 0, Percent: 0, Index: 0, Total: 0, Success: nil, DurationMs: 0, Tools: 0, Runs: 0, Failed: 0, Skipped: 0, Cancelled: nil, Complete: nil, Format: "", Path: "", File: "", Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: "", Code: "", Source: "", Fingerprint: "", Provenance: "", Reported: nil, Gates: nil, Baselined: false, FindingsError: nil, FindingsWarning: nil, FindingsInfo: nil, FindingsHint: nil, Cached: nil, Schema: "", Events: "", Annotations: "", Type: uievent.TypeLog, OpID: opID, Level: level, Msg: msg,
+		InputSkipped: 0,
+		ThrottleID:   "",
+		TS:           0, Status: "", Op: "", Tool: "", Dir: "", Name: "", BytesDone: 0, BytesTotal: 0, Percent: 0, Index: 0, Total: 0, Success: nil, DurationMs: 0, Tools: 0, Runs: 0, Failed: 0, Skipped: 0, Cancelled: nil, Complete: nil, Format: "", Path: "", File: "", Row: 0, Col: 0, EndRow: 0, EndCol: 0, Severity: "", Code: "", Source: "", Fingerprint: "", Provenance: "", Reported: nil, Gates: nil, Baselined: false, FindingsError: nil, FindingsWarning: nil, FindingsInfo: nil, FindingsHint: nil, Cached: nil, Schema: "", Events: "", Annotations: "", Type: uievent.TypeLog, OpID: opID, Level: level, Msg: msg,
 	})
 }
 
@@ -65,7 +66,8 @@ func emitFormatDone(opID string, started time.Time, tally formatTally, err error
 		msg = errRequestCancelled.Error()
 	}
 	ui.Emit(uievent.Event{
-		ThrottleID: "",
+		InputSkipped: 0,
+		ThrottleID:   "",
 
 		TS:              0,
 		Tool:            "",
