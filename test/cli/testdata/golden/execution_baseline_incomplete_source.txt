@@ -17,7 +17,7 @@ exit code: 0
     "complete": false,
     "incomplete": [
       "narrowed-selection",
-      "no-extraction"
+      "not-narrowable"
     ]
   },
   "fingerprints": [
@@ -26,4 +26,4 @@ exit code: 0
 }
 
 ===STDERR===
-WARN report baseline: the run of out/run.json is incomplete (narrowed-selection, no-extraction): the baseline holds only the fingerprints it found, and suppresses no finding it missed
+WARN report baseline: the run of out/run.json is incomplete (narrowed-selection, not-narrowable): the baseline holds only the fingerprints it found, and suppresses no finding it missed
