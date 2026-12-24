@@ -427,7 +427,7 @@ def main():
                 PREPARATION_ATTEMPT: os.environ["GITHUB_RUN_ATTEMPT"],
             }
         for index, (path, tag) in enumerate(sources):
-            source = f"oci-archive:{path}"
+            source = f"oci-archive:{path.resolve()}"
             if args.alias_policy == "legacy":
                 require(
                     metadata(source)[1:] == (None, None, None, None),
