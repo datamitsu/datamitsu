@@ -1,0 +1,27 @@
+jobs:
+  launcher-smoke:
+    name: Launcher Smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-environment
+      - name: Build native CLI for replay
+        run: go build -o "$RUNNER_TEMP/datamitsu" .
+      - name: Install launcher smoke tools
+        run: npm install --prefix "$RUNNER_TEMP/launcher-tools" --ignore-scripts --no-audit --no-fund yarn@1.22.22 @oven/bun-linux-x64@1.4.5
+      - name: Replay installed wrapper launchers
+        run: |
+          export DATAMITSU_TEST_NATIVE="$RUNNER_TEMP/datamitsu"
+          DATAMITSU_TEST_NPM=$(command -v npm)
+          DATAMITSU_TEST_PNPM=$(command -v pnpm)
+          export DATAMITSU_TEST_NPM DATAMITSU_TEST_PNPM
+          export DATAMITSU_TEST_YARN="$RUNNER_TEMP/launcher-tools/node_modules/.bin/yarn"
+          export DATAMITSU_TEST_BUN="$RUNNER_TEMP/launcher-tools/node_modules/@oven/bun-linux-x64/bin/bun"
+          pnpm test:packaging:launcher-smoke
+name: Launcher Smoke
+on:
+  pull_request:
+permissions:
+  contents: read

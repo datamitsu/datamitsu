@@ -41,9 +41,9 @@ export function getExePath() {
 export const binaryCommandApiVersion = 2;
 
 /**
- * Launchers recorded for a verified project-local install. Each runs the project's own
- * node_modules/.bin/<bin>: neither runs a package script of the same name, and neither installs a
- * package when the bin is missing.
+ * Launchers recorded for a verified project-local install. Normally these invoke the project's own
+ * node_modules/.bin/<bin>; a verified lifecycle script is replayed to preserve its arguments.
+ * Neither launcher installs a package when the bin is missing.
  */
 const localLaunchers = new Map([
   [
@@ -74,6 +74,8 @@ const shellExecPattern =
   /^exec\s+(?:"\$basedir\/node(?:\.exe)?"|node(?:\.exe)?)\s+"\$basedir\/([^"\\\r\n]+)"\s+"\$@"$/;
 const splitExecPattern =
   /^exec\s+(?:"\$basedir\/node(?:\.exe)?"|node(?:\.exe)?)\s+"\$basedir_(?:abs|win)"\/'([^'"\\\r\n]+)'\s+"\$@"$/;
+const quotedPnpmExecPattern =
+  /^exec\s+(?:"\$basedir\/node(?:\.exe)?"|node(?:\.exe)?)\s+"\$basedir_(?:abs|win)\/([^"\\$`\r\n]+)"\s+"\$@"$/;
 const npmCmdDispatchPrefix =
   /^endlocal\s*&\s*goto #_undefined_# 2>nul \|\| title %comspec%\s*&\s*/i;
 const cmdDispatchPattern =
@@ -101,6 +103,7 @@ const packageNamePattern = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~
  * @property {string | undefined} [userAgent] Defaults to `npm_config_user_agent`.
  * @property {string} [cwd] Test override for the working directory.
  * @property {string} [mainScript] Test override for the script Node runs (`process.argv[1]`).
+ * @property {string} [lifecycleEvent] Test override for `npm_lifecycle_event`.
  */
 
 /**
@@ -375,9 +378,11 @@ function shimRunsTarget(text, binDir, target, entry) {
     if (!shell && (!cmdForwardPattern.test(command) || cmdNonDispatchPattern.test(command))) {
       continue;
     }
-    const split = shell ? splitExecPattern.exec(command) : null;
+    const pnpm = shell
+      ? (splitExecPattern.exec(command) ?? quotedPnpmExecPattern.exec(command))
+      : null;
     const path =
-      split?.[1] ??
+      pnpm?.[1] ??
       (shell
         ? shellExecPattern.exec(command)?.[1]
         : cmdDispatchPattern.exec(
@@ -386,7 +391,7 @@ function shimRunsTarget(text, binDir, target, entry) {
     if (path === undefined || !runsEntry(path)) {
       return false;
     }
-    if (split ? !splitTargetMatches(path, target) : path !== target) {
+    if (pnpm ? !splitTargetMatches(path, target) : path !== target) {
       return false;
     }
     matched = true;
@@ -457,6 +462,12 @@ function verifiedLocalLauncher(settings, userAgent) {
     candidates.push({ nodeModules: join(workspace, "node_modules"), workspaceRoot: true });
   }
 
+  const lifecycleEvent = settings.lifecycleEvent ?? process.env.npm_lifecycle_event;
+  const scripts = readManifest(join(project, "package.json"))?.scripts;
+  const script =
+    scripts && typeof scripts === "object" && Object.hasOwn(scripts, binName)
+      ? Object.getOwnPropertyDescriptor(scripts, binName)?.value
+      : undefined;
   const binPath = (nodeModules) =>
     join(nodeModules, ".bin", process.platform === "win32" ? `${binName}.cmd` : binName);
   let leafBinExists = false;
@@ -497,7 +508,18 @@ function verifiedLocalLauncher(settings, userAgent) {
     }
 
     const manager = installingManager(nodeModules, owner.dir);
-    if (!manager || (workspaceRoot && manager !== "pnpm") || (agent !== "" && agent !== manager)) {
+    if (workspaceRoot && manager !== "pnpm") {
+      continue;
+    }
+    if (
+      lifecycleEvent === binName &&
+      typeof script === "string" &&
+      script.trimStart().split(/\s+/, 1)[0] === binName &&
+      (manager ? agent === manager : agent === "yarn" || agent === "bun")
+    ) {
+      return `${agent} run ${binName}${agent === "npm" ? " --" : ""}`;
+    }
+    if (!manager || (agent !== "" && agent !== manager)) {
       continue;
     }
     const launcher = localLaunchers.get(manager)?.(binName);
