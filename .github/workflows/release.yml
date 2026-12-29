@@ -644,7 +644,8 @@ jobs:
     steps: *manifest-steps
     strategy:
       matrix:
-        target: [winget]
+        target:
+          - winget
   delivered:
     if: "!cancelled()"
     needs:
@@ -706,7 +707,7 @@ jobs:
       - admit
       - delivered
       - install-winget
-    if: &nonverify-promotion "!cancelled() && needs.delivered.result == 'success' && needs.plan.outputs.mode != 'verify' && (needs.plan.outputs.mode != 'stable' || needs.install-winget.result == 'success')"
+    if: &channel-promotion "!cancelled() && needs.delivered.result == 'success' && needs.plan.outputs.mode != 'verify' && (needs.plan.outputs.mode != 'stable' || needs.install-winget.result == 'success')"
     runs-on: ubuntu-latest
     environment: release
     env: {REGISTRY: ghcr}
@@ -745,7 +746,7 @@ jobs:
       - *promote-images
   promote-parser:
     needs: *channel-promotion-prerequisites
-    if: *nonverify-promotion
+    if: *channel-promotion
     runs-on: ubuntu-latest
     environment: release
     permissions:
