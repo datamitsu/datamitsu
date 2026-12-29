@@ -596,6 +596,11 @@ pnpm build
 
 Tests use standard Go testing with stdlib `testing` only (no testify). Tests are table-driven and use `t.TempDir`/`t.Setenv`.
 
+macOS can return a symlinked temporary root (`/var` and `/private/var` name the same directory).
+Keep the original root in production-facing fixtures; resolve expected paths where the API returns
+a physical path. For store-relative paths, use `storelock.RelativeTarget` instead of comparing
+a resolved target with an unresolved store root. Still validate symlink containment before access.
+
 ```bash
 go test ./...                 # all unit + offline blackbox tests
 go test ./test/cli/ -count=2  # offline CLI golden suite (must be byte-stable)

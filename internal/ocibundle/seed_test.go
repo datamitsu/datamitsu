@@ -1055,6 +1055,35 @@ func TestSeedBundle_OfflineExplicitFails(t *testing.T) {
 	}
 }
 
+func TestExtractLayerWithAliasedStagingDirectory(t *testing.T) {
+	root := t.TempDir()
+	stage := filepath.Join(root, "stage")
+	if err := os.Mkdir(stage, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(root, "stage-alias")
+	if err := os.Symlink(stage, alias); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+
+	subtree := ".bin/tool/" + strings.Repeat("a", 32)
+	payload := []byte("tool binary")
+	blob := filepath.Join(root, "layer.tar.gz")
+	if err := os.WriteFile(blob, binaryLayer(t, subtree, payload), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := extractLayerSubtree(blob, compressionGzip, layerExtractOptions{
+		Subtree: subtree, BuilderStoreRoot: testBuilderRoot, ConsumerStoreRoot: root,
+	}, alias)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(result, testBinaryCommandRel(subtree)))
+	if err != nil || string(got) != string(payload) {
+		t.Fatalf("read staged binary: got %q, %v; want %q", got, err, payload)
+	}
+}
+
 func TestSeedFromLayout_EndToEnd(t *testing.T) {
 	storeRoot := testStore(t)
 	payload := []byte("layout payload")

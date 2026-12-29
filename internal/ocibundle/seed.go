@@ -401,14 +401,21 @@ func seedLayer(ctx context.Context, src blobSource, job layerJob, builderRoot, s
 		return false, nil
 	}
 
-	if _, err := storelock.ValidateTarget(storeRoot, filepath.FromSlash(job.subtree)); err != nil {
-		return false, fmt.Errorf("validate store subtree %q: %w", job.subtree, err)
-	}
 	storeAbs, err := filepath.Abs(storeRoot)
 	if err != nil {
 		return false, fmt.Errorf("absolutize store root: %w", err)
 	}
 	storeTarget := filepath.FromSlash(job.subtree)
+	if strings.HasPrefix(job.subtree, preparedSubtreeRoot) {
+		releaseEntry, err := storelock.LockEntry(ctx, storeAbs, storeTarget)
+		if err != nil {
+			return false, fmt.Errorf("lock prepared state entry %q: %w", job.subtree, err)
+		}
+		defer releaseEntry()
+	}
+	if _, err := storelock.ValidateTarget(storeAbs, storeTarget); err != nil {
+		return false, fmt.Errorf("validate store subtree %q: %w", job.subtree, err)
+	}
 	_, release, err := installstate.Acquire(ctx, storeAbs, storeTarget, "OCI layer "+job.subtree)
 	if err != nil {
 		return false, err
