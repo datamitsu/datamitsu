@@ -6,7 +6,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
-import { preparationOrder, promoteNonstableChannel } from "./push-parsers-oci.mjs";
+import {
+  preparationOrder,
+  promoteNonstableChannel,
+  promoteStableChannel,
+} from "./push-parsers-oci.mjs";
 
 const SCRIPT = resolve(".github/scripts/push-parsers-oci.mjs");
 const REGISTRY = process.env.PARSERS_REGISTRY || "ghcr.io";
@@ -153,6 +157,31 @@ function setup({ candidate, current, denied = false, missing = false } = {}) {
   if (missing && candidate) manifests.delete(candidate.tag);
   return { reads, registry, writes };
 }
+
+test("stable promotion accepts a verified legacy latest without a v prefix", async () => {
+  const candidate = record("v0.7.5", "0.7.5", 261);
+  for (const version of ["0.6.2", "v0.6.2"]) {
+    const current = { ...record(version, "0.6.2", 240), channel: "latest" };
+    const { registry, writes } = setup({ candidate, current });
+    await promoteStableChannel(registry, candidate.bytes, candidate);
+    assert.deepEqual(writes, ["latest"]);
+    assert.deepEqual(await registry.getManifest("latest"), candidate.bytes);
+  }
+});
+
+test("stable promotion refuses an incumbent that differs from its versioned manifest", async () => {
+  const candidate = record("v0.7.5", "0.7.5", 261);
+  const current = { ...record("0.6.2", "0.6.2", 240), channel: "latest" };
+  const { registry, writes } = setup({ candidate, current });
+  const read = registry.getManifest.bind(registry);
+  registry.getManifest = (tag, options) =>
+    tag === current.tag ? Promise.resolve(artifact("0.6.2", 239)) : read(tag, options);
+  await assert.rejects(
+    promoteStableChannel(registry, candidate.bytes, candidate),
+    /cannot verify the current parser latest pointer/,
+  );
+  assert.deepEqual(writes, []);
+});
 
 test("preview tags promote in the ordinary parser repository", async () => {
   const candidate = record("0.0.0-preview.202611251830.12.1", "preview-202611251830-12-1", 12);
