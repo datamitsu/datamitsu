@@ -286,7 +286,11 @@ globalThis.getConfig = input => ({ ...input, managedConfigs: {
 			if err := json.Unmarshal(data, &marker); err != nil {
 				t.Fatal(err)
 			}
-			if marker.Command != want || marker.BinaryPath != physical {
+			markedBinary, err := filepath.EvalSymlinks(marker.BinaryPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if marker.Command != want || markedBinary != physical {
 				t.Fatalf("launcher marker = %+v; want command %q and binary %q", marker, want, physical)
 			}
 			other := t.TempDir()

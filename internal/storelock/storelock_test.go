@@ -316,6 +316,32 @@ func TestTargetIdentityStableWhenMissingSuffixAppears(t *testing.T) {
 	}
 }
 
+func TestTargetIdentityAcceptsAbsoluteTargetWithStoreAlias(t *testing.T) {
+	dir := t.TempDir()
+	store := filepath.Join(dir, "store")
+	if err := os.Mkdir(store, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(dir, "alias")
+	if err := os.Symlink(store, alias); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	want, err := TargetIdentity(store, "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	physical, err := filepath.EvalSymlinks(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{filepath.Join(alias, "app"), filepath.Join(physical, "app")} {
+		got, err := TargetIdentity(alias, target)
+		if err != nil || got != want {
+			t.Fatalf("TargetIdentity(%q, %q) = %q, %v; want %q", alias, target, got, err, want)
+		}
+	}
+}
+
 func TestValidateTargetRejectsTraversalAndSymlinkEscape(t *testing.T) {
 	root := t.TempDir()
 	if _, err := ValidateTarget(root, "../outside"); err == nil {

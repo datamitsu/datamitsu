@@ -99,6 +99,21 @@ configuration. Never ship this guide to consumers.
   still apply. The command permits removal of customized internalized copies, respects
   `--tools` and `--dry-run`, and does not bypass hash verification.
 
+## Upgrading the core or an upstream configuration
+
+If the repository has a local configuration, review every `expectChainHash` after an
+upgrade, including pins that still match. Use the project's verified launcher to run
+`config chain-hash` and `config reconcile --dry-run`. Compare the incoming render
+against the local result in a disposable copy if needed. A matching pin alone does
+not prove the local override is still needed.
+
+- Remove an obsolete override together with its pin.
+- Prefer composing with `existingContent` when a local change can preserve the incoming
+  render. Verify that both the inherited changes and the intentional local settings survive.
+- Keep a pin where a full replacement still depends on the reviewed upstream template.
+  Update it only after comparing the new input and output. Never bypass hash verification
+  to apply an upgrade.
+
 ## Recent changes to review
 
 Entries are newest first. Each entry names the first version that has the change and

@@ -20,7 +20,11 @@ func TestLeaseStorageConflictsNeverAdmitOwnerOrLeakGate(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				t.Setenv("DATAMITSU_CACHE_DIR", t.TempDir())
 				store := t.TempDir()
-				gate, activity, err := leaseFiles(store)
+				root, err := canonicalRoot(store)
+				if err != nil {
+					t.Fatal(err)
+				}
+				gate, activity, err := leaseFiles(root)
 				if err != nil {
 					t.Fatal(err)
 				}

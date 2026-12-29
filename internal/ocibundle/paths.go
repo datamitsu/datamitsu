@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
-	"strings"
 
 	"github.com/datamitsu/datamitsu/internal/binmanager"
 	"github.com/datamitsu/datamitsu/internal/config"
 	"github.com/datamitsu/datamitsu/internal/parsermanager"
 	"github.com/datamitsu/datamitsu/internal/runtimemanager"
+	"github.com/datamitsu/datamitsu/internal/storelock"
 
 	"go.uber.org/zap"
 )
@@ -29,8 +29,8 @@ func newStoreManagers(cfg *config.Config) storeManagers {
 // subtreeRel converts an absolute store path into the store-relative subtree
 // string used by the com.datamitsu.subtree annotations.
 func subtreeRel(storeRoot, abs string) (string, error) {
-	rel, err := filepath.Rel(storeRoot, abs)
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+	rel, err := storelock.RelativeTarget(storeRoot, abs)
+	if err != nil {
 		return "", fmt.Errorf("path %q is outside the store root %q", abs, storeRoot)
 	}
 	return filepath.ToSlash(rel), nil
