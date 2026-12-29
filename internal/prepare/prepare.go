@@ -125,9 +125,9 @@ func Run(ctx context.Context, req Request) error {
 		return nil
 	}
 
-	_, releaseTarget, err := installstate.Acquire(storeCtx, req.Store, storeTarget, "prepared state "+req.App)
+	stateTarget, releaseTarget, err := lockStateTarget(storeCtx, req.Store, storeTarget, stateTarget, "prepared state "+req.App)
 	if err != nil {
-		return fmt.Errorf("lock prepared state target: %w", err)
+		return err
 	}
 	defer releaseTarget()
 
@@ -151,6 +151,25 @@ func Run(ctx context.Context, req Request) error {
 		return err
 	}
 	return placeState(lay.result, stateTarget, req.Store)
+}
+
+func lockStateTarget(ctx context.Context, store, logical, resolved, label string) (string, func(), error) {
+	for {
+		_, release, err := installstate.Acquire(ctx, store, resolved, label)
+		if err != nil {
+			return "", nil, fmt.Errorf("lock prepared state target: %w", err)
+		}
+		current, err := storelock.ValidateTarget(store, logical)
+		if err == nil && current == resolved {
+			return current, release, nil
+		}
+		// OCI seed can replace an incomplete entry while we wait for its old target.
+		release()
+		if err != nil {
+			return "", nil, fmt.Errorf("resolve prepared state target: %w", err)
+		}
+		resolved = current
+	}
 }
 
 // Request is everything the engine needs about one step. BinManager builds
