@@ -442,9 +442,10 @@ func TestPythonReadyRecordValidatesStoreAndPayloadPaths(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(python, pythonReadyFilename), marker, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	want := resolvedTestPath(t, executable)
 	got, err := resolvePythonReady(store, identity)
-	if err != nil || got != executable {
-		t.Fatalf("resolvePythonReady() = %q, %v; want %q", got, err, executable)
+	if err != nil || got != want {
+		t.Fatalf("resolvePythonReady() = %q, %v; want %q", got, err, want)
 	}
 	outside := filepath.Join(t.TempDir(), "python")
 	if err := os.WriteFile(outside, []byte("python"), 0o755); err != nil {
@@ -613,7 +614,7 @@ func TestEnsurePythonOfflineDoesNotAcquireOrMutate(t *testing.T) {
 	if err := os.WriteFile(executable, []byte("python"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	relative, err := filepath.Rel(storeRoot, executable)
+	relative, err := filepath.Rel(resolvedTestPath(t, storeRoot), executable)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -625,8 +626,9 @@ func TestEnsurePythonOfflineDoesNotAcquireOrMutate(t *testing.T) {
 	if err := os.WriteFile(markerPath, marker, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	want := resolvedTestPath(t, executable)
 	got, err := rm.EnsurePython(context.Background(), "isolated-uv")
-	if err != nil || got != executable {
+	if err != nil || got != want {
 		t.Fatalf("ready offline Python should bypass uv acquisition: got %q, %v", got, err)
 	}
 	if err := os.Remove(markerPath); err != nil {
@@ -707,9 +709,10 @@ func TestResolveExecutableWithinAcceptsExecutableSymlinkWithinPayload(t *testing
 	if err := os.Symlink(target, link); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
+	want := resolvedTestPath(t, target)
 	got, err := resolveExecutableWithin(root, link)
-	if err != nil || got != target {
-		t.Fatalf("resolveExecutableWithin() = %q, %v; want %q", got, err, target)
+	if err != nil || got != want {
+		t.Fatalf("resolveExecutableWithin() = %q, %v; want %q", got, err, want)
 	}
 }
 
@@ -810,5 +813,14 @@ func seedTestPythonReady(t *testing.T, rm *RuntimeManager, runtimeName, sourcePy
 	if err := os.WriteFile(filepath.Join(pythonRoot, pythonReadyFilename), marker, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return executable
+	return resolvedTestPath(t, executable)
+}
+
+func resolvedTestPath(t *testing.T, path string) string {
+	t.Helper()
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolved
 }

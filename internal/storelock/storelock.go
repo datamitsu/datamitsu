@@ -221,6 +221,27 @@ func ValidateTarget(storeRoot, target string) (string, error) {
 	return resolvedTarget, nil
 }
 
+// RelativeTarget expresses an absolute target relative to either spelling of
+// the store root. It does not validate target symlinks; use ValidateTarget
+// before accessing the filesystem.
+func RelativeTarget(storeRoot, target string) (string, error) {
+	if rel, err := filepath.Rel(storeRoot, target); err == nil && rel != "." && filepath.IsLocal(rel) {
+		return rel, nil
+	}
+	root, err := canonicalRoot(storeRoot)
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(root, target)
+	if err != nil {
+		return "", fmt.Errorf("relativize store target: %w", err)
+	}
+	if rel == "." || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("store target escapes store: %q", target)
+	}
+	return rel, nil
+}
+
 // TargetIdentity returns the canonical identity used by Lock for a store target.
 func TargetIdentity(storeRoot, subtree string) (string, error) {
 	root, err := canonicalRoot(storeRoot)
@@ -229,9 +250,9 @@ func TargetIdentity(storeRoot, subtree string) (string, error) {
 	}
 	target := subtree
 	if filepath.IsAbs(subtree) {
-		target, err = filepath.Rel(root, filepath.Clean(subtree))
+		target, err = RelativeTarget(storeRoot, subtree)
 		if err != nil {
-			return "", fmt.Errorf("relativize store target: %w", err)
+			return "", err
 		}
 	}
 	resolved, err := ValidateTarget(root, target)
@@ -261,18 +282,7 @@ func LockWithWait(ctx context.Context, storeRoot, subtree string, onWait func())
 }
 
 func lock(ctx context.Context, storeRoot, subtree string, onWait func()) (release func(), err error) {
-	root, err := canonicalRoot(storeRoot)
-	if err != nil {
-		return nil, err
-	}
-	target := subtree
-	if filepath.IsAbs(subtree) {
-		target, err = filepath.Rel(root, filepath.Clean(subtree))
-		if err != nil {
-			return nil, fmt.Errorf("relativize store target: %w", err)
-		}
-	}
-	resolved, err := ValidateTarget(root, target)
+	identity, err := TargetIdentity(storeRoot, subtree)
 	if err != nil {
 		return nil, err
 	}
@@ -280,6 +290,5 @@ func lock(ctx context.Context, storeRoot, subtree string, onWait func()) (releas
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("create store lock directory: %w", err)
 	}
-	name := filepath.Join(dir, digest.XXH3Multi([]byte(root), []byte(resolved)).Hex()+".lock")
-	return lockFileWithWait(ctx, name, onWait)
+	return lockFileWithWait(ctx, filepath.Join(dir, identity+".lock"), onWait)
 }

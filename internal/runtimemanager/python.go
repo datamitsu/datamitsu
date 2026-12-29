@@ -176,9 +176,9 @@ func (rm *RuntimeManager) EnsurePython(ctx context.Context, runtimeName string) 
 	if err != nil {
 		return "", err
 	}
-	relative, err := filepath.Rel(storeRoot, resolved)
-	if err != nil || filepath.IsAbs(relative) || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("python executable is not inside the store: %q", resolved)
+	relative, err := storelock.RelativeTarget(storeRoot, resolved)
+	if err != nil {
+		return "", fmt.Errorf("python executable is not inside the store: %w", err)
 	}
 	marker, err := json.Marshal(pythonReadyRecord{Schema: 1, Executable: filepath.ToSlash(relative)})
 	if err != nil {
@@ -250,12 +250,12 @@ func resolvePythonReady(storeRoot, identityRoot string) (string, error) {
 }
 
 func resolveExecutableWithin(root, executable string) (string, error) {
-	if !withinPath(root, executable) {
-		return "", fmt.Errorf("uv selected Python outside managed install directory: %q", executable)
-	}
 	resolvedRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return "", fmt.Errorf("resolve Python install directory: %w", err)
+	}
+	if !withinPath(root, executable) && !withinPath(resolvedRoot, executable) {
+		return "", fmt.Errorf("uv selected Python outside managed install directory: %q", executable)
 	}
 	resolvedExecutable, err := filepath.EvalSymlinks(executable)
 	if err != nil {

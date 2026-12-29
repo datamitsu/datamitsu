@@ -116,7 +116,8 @@ func Run(ctx context.Context, req Request) error {
 	}
 	defer releaseStore()
 
-	stateTarget, err := storelock.ValidateTarget(req.Store, filepath.Join(".prepared", req.App, req.Key))
+	storeTarget := filepath.Join(".prepared", req.App, req.Key)
+	stateTarget, err := storelock.ValidateTarget(req.Store, storeTarget)
 	if err != nil {
 		return fmt.Errorf("resolve prepared state target: %w", err)
 	}
@@ -124,10 +125,6 @@ func Run(ctx context.Context, req Request) error {
 		return nil
 	}
 
-	storeTarget, err := filepath.Rel(req.Store, stateTarget)
-	if err != nil {
-		return fmt.Errorf("resolve prepared state target: %w", err)
-	}
 	_, releaseTarget, err := installstate.Acquire(storeCtx, req.Store, storeTarget, "prepared state "+req.App)
 	if err != nil {
 		return fmt.Errorf("lock prepared state target: %w", err)

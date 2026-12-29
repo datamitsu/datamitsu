@@ -95,11 +95,11 @@ func extractLayerSubtree(blobPath string, comp layerCompression, opts layerExtra
 	builderPrefix := strings.TrimPrefix(path.Clean(opts.BuilderStoreRoot), "/")
 	subtreePrefix := builderPrefix + "/" + opts.Subtree
 
-	stagedRoot := filepath.Join(stagingDir, "content")
 	stagingResolved, err := filepath.EvalSymlinks(stagingDir)
 	if err != nil {
 		return "", fmt.Errorf("resolve staging directory: %w", err)
 	}
+	stagedRoot := filepath.Join(stagingResolved, "content")
 
 	stageRoot, err := os.OpenRoot(stagingResolved)
 	if err != nil {
