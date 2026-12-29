@@ -1,6 +1,13 @@
 import type { SpawnRaw } from "../types.js";
 
-import { spawn } from "../spawn.js";
+import { spawn, spawnWithBinaryStdout } from "../spawn.js";
+
+export type BinaryExecOptions = Omit<ExecOptions, "stdio"> & {
+  encoding: "buffer";
+  stdio?: "pipe";
+};
+
+export type BinaryExecResult = AppExecResult<Buffer>;
 
 export interface ExecOptions {
   args?: string[];
@@ -12,8 +19,7 @@ export interface ExecOptions {
 }
 
 export type ExecResult =
-  | { error: string; exitCode: number; raw: SpawnRaw; success: false }
-  | { exitCode: number; raw: SpawnRaw; stderr: string; stdout: string; success: true }
+  | AppExecResult<string>
   | { raw: SpawnRaw; success: true; tools: ToolInfo[] };
 
 export interface ToolInfo {
@@ -22,8 +28,28 @@ export interface ToolInfo {
   type: string;
 }
 
-export async function exec(appName?: string, options: ExecOptions = {}): Promise<ExecResult> {
+type AppExecResult<Output extends Buffer | string> =
+  | { error: string; exitCode: number; raw: SpawnRaw<Output>; success: false }
+  | { exitCode: number; raw: SpawnRaw<Output>; stderr: string; stdout: Output; success: true };
+
+export function exec(appName: string, options: BinaryExecOptions): Promise<BinaryExecResult>;
+export function exec(
+  appName?: string,
+  options?: ExecOptions & { encoding?: never },
+): Promise<ExecResult>;
+export async function exec(
+  appName?: string,
+  options: ExecOptions & { encoding?: "buffer" } = {},
+): Promise<BinaryExecResult | ExecResult> {
   const spawnArguments = buildArguments(appName, options);
+  if (options.encoding === "buffer") {
+    if (!appName || options.stdio === "inherit") {
+      throw new TypeError('encoding: "buffer" requires an app name and piped stdout');
+    }
+    const raw = await spawnWithBinaryStdout(spawnArguments, options.cwd);
+    return appResult(raw, raw.stderr || `Command failed with exit code ${raw.exitCode}`);
+  }
+
   const spawnOptions: { cwd?: string; stdio?: "inherit" | "pipe" } = {};
   if (options.cwd !== undefined) {
     spawnOptions.cwd = options.cwd;
@@ -46,13 +72,15 @@ export async function exec(appName?: string, options: ExecOptions = {}): Promise
     return { raw, success: true, tools };
   }
 
+  return appResult(raw, raw.stderr || raw.stdout);
+}
+
+function appResult<Output extends Buffer | string>(
+  raw: SpawnRaw<Output>,
+  error: string,
+): AppExecResult<Output> {
   if (raw.failed) {
-    return {
-      error: raw.stderr || raw.stdout,
-      exitCode: raw.exitCode,
-      raw,
-      success: false,
-    };
+    return { error, exitCode: raw.exitCode, raw, success: false };
   }
 
   return {

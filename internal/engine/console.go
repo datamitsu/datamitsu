@@ -73,10 +73,9 @@ func (e *Engine) initConsole() {
 	})
 }
 
-// consoleOut is where console.log and console.info write: stdout, unless an
-// agent's records own it (ui.Muted without a JSON-L stream), then stderr.
+// consoleOut keeps config messages off stdout when agent records or an app own it.
 func consoleOut() *os.File {
-	if ui.Muted() {
+	if ui.Muted() || ui.Current().AppOwnsStdout() {
 		return os.Stderr
 	}
 	return os.Stdout

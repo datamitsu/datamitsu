@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
+import { ChildProcess } from "node:child_process";
+import { PassThrough } from "node:stream";
 import { beforeEach, describe, it, mock } from "node:test";
 
 const mockX = mock.fn();
 const mockGetExePath = mock.fn();
+const mockSpawnProcess = mock.fn();
+
+mock.module("node:child_process", {
+  namedExports: { ChildProcess, spawn: mockSpawnProcess },
+});
 
 mock.module("tinyexec", {
   namedExports: {
@@ -16,7 +23,47 @@ mock.module("@datamitsu/datamitsu/get-exe.js", {
   },
 });
 
-const { spawn } = await import("./spawn.ts");
+const { spawn, spawnWithBinaryStdout } = await import("./spawn.ts");
+
+describe("binary stdout capture", () => {
+  function startCapture() {
+    const child = Object.assign(new ChildProcess(), {
+      stderr: new PassThrough(),
+      stdout: new PassThrough(),
+    });
+    mockGetExePath.mock.mockImplementation(() => "/usr/bin/datamitsu");
+    mockSpawnProcess.mock.mockImplementation(() => child);
+    const result = spawnWithBinaryStdout(["exec", "probe"]);
+    return { child, result };
+  }
+
+  it("clears intermediate chunks without changing the returned bytes", async () => {
+    const { child, result } = startCapture();
+    const first = Buffer.from([255, 0]);
+    const second = Buffer.from([128, 42]);
+    child.stdout.emit("data", first);
+    child.stdout.emit("data", second);
+    child.emit("close", 0);
+
+    assert.deepEqual((await result).stdout, Buffer.from([255, 0, 128, 42]));
+    assert.deepEqual(first, Buffer.alloc(2));
+    assert.deepEqual(second, Buffer.alloc(2));
+  });
+
+  it("clears captured and subsequent chunks after a capture error", async () => {
+    const { child, result } = startCapture();
+    const first = Buffer.from([255, 42]);
+    const late = Buffer.from([128]);
+    child.stdout.emit("data", first);
+    child.stderr.emit("error", new Error("read failed"));
+    child.stdout.emit("data", late);
+    child.emit("close", 1);
+
+    await assert.rejects(result, /read failed/);
+    assert.deepEqual(first, Buffer.alloc(2));
+    assert.deepEqual(late, Buffer.alloc(1));
+  });
+});
 
 describe("spawn", () => {
   beforeEach(() => {

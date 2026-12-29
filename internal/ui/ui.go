@@ -102,6 +102,18 @@ func New(mode term.Mode) *Display {
 	}
 }
 
+// NewAppDisplay sends Datamitsu status to stderr while the app owns stdout.
+func NewAppDisplay(mode term.Mode) *Display {
+	d := New(mode)
+	d.out = d.err
+	return d
+}
+
+// AppOwnsStdout reports whether the display reserves stdout for the app.
+func (d *Display) AppOwnsStdout() bool {
+	return d.out == d.err
+}
+
 // Mode reports the Display's render mode.
 func (d *Display) Mode() term.Mode { return d.mode }
 

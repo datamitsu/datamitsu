@@ -26,11 +26,11 @@ export interface SkippedToolJSON {
   toolName: string;
 }
 
-export interface SpawnRaw {
+export interface SpawnRaw<Output extends Buffer | string = string> {
   exitCode: number;
   failed: boolean;
   stderr: string;
-  stdout: string;
+  stdout: Output;
 }
 
 export interface TaskJSON {
