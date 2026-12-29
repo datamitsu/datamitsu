@@ -173,7 +173,7 @@ test("stable promotion refuses an incumbent that differs from its versioned mani
   const candidate = record("v0.7.5", "0.7.5", 261);
   const current = { ...record("0.6.2", "0.6.2", 240), channel: "latest" };
   const { registry, writes } = setup({ candidate, current });
-  const read = registry.getManifest;
+  const read = registry.getManifest.bind(registry);
   registry.getManifest = (tag, options) =>
     tag === current.tag ? Promise.resolve(artifact("0.6.2", 239)) : read(tag, options);
   await assert.rejects(

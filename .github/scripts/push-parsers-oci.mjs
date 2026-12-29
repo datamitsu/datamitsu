@@ -205,34 +205,7 @@ export async function promoteNonstableChannel(
   console.log(`Promoted parser ${channel} to ${expectedDigest}`);
 }
 
-function emitOutput(key, value) {
-  if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
-  }
-  console.log(`${key}=${value}`);
-}
-
-function immutableTag(version, stableChannel, suppliedTag) {
-  const tagged = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-rc\.(0|[1-9]\d*))?$/;
-  const manual =
-    /^0\.0\.0-(unstable\.(?:[1-9]\d{11}\.)?|preview\.[1-9]\d{11}\.)([1-9]\d*)\.([1-9]\d*)$/;
-  const match = tagged.exec(version ?? "");
-  let tag;
-  if (match && (stableChannel === "stable" || (match[4] && stableChannel !== "unstable"))) {
-    tag = version.replace(/^v/, "");
-  } else if (manual.test(version) && stableChannel !== "stable") {
-    tag = version.slice("0.0.0-".length).replaceAll(".", "-");
-    if (stableChannel && !tag.startsWith(`${stableChannel}-`))
-      throw new Error("incorrect parser channel");
-  } else {
-    throw new Error(`invalid parser version ${version}`);
-  }
-  if (suppliedTag && suppliedTag !== tag)
-    throw new Error("parser tag does not match version/channel");
-  return tag;
-}
-
-export async function promoteStableChannel(registry, prepared, { tag, digest }) {
+export async function promoteStableChannel(registry, prepared, { digest, tag }) {
   if (!(await registry.getManifest(tag)).equals(prepared)) {
     throw new Error("versioned parser manifest does not match the prepared bytes");
   }
@@ -270,6 +243,33 @@ export async function promoteStableChannel(registry, prepared, { tag, digest }) 
     throw new Error("latest does not resolve to the prepared manifest after promotion");
   }
   console.log(`Promoted parser latest to ${digest}`);
+}
+
+function emitOutput(key, value) {
+  if (process.env.GITHUB_OUTPUT) {
+    appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
+  }
+  console.log(`${key}=${value}`);
+}
+
+function immutableTag(version, stableChannel, suppliedTag) {
+  const tagged = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-rc\.(0|[1-9]\d*))?$/;
+  const manual =
+    /^0\.0\.0-(unstable\.(?:[1-9]\d{11}\.)?|preview\.[1-9]\d{11}\.)([1-9]\d*)\.([1-9]\d*)$/;
+  const match = tagged.exec(version ?? "");
+  let tag;
+  if (match && (stableChannel === "stable" || (match[4] && stableChannel !== "unstable"))) {
+    tag = version.replace(/^v/, "");
+  } else if (manual.test(version) && stableChannel !== "stable") {
+    tag = version.slice("0.0.0-".length).replaceAll(".", "-");
+    if (stableChannel && !tag.startsWith(`${stableChannel}-`))
+      throw new Error("incorrect parser channel");
+  } else {
+    throw new Error(`invalid parser version ${version}`);
+  }
+  if (suppliedTag && suppliedTag !== tag)
+    throw new Error("parser tag does not match version/channel");
+  return tag;
 }
 
 async function main() {
