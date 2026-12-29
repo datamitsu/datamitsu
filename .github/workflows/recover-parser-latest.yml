@@ -1,0 +1,73 @@
+name: Recover parser Latest for v0.7.5
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+cache-mode: none
+concurrency:
+  group: release-datamitsu
+  cancel-in-progress: false
+  queue: max
+jobs:
+  promote-parser:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    env:
+      PREPARATION_RUN_ID: "52422125913"
+      PREPARATION_RUN_NUMBER: "261"
+      PREPARATION_WORKFLOW_ID: "259678940"
+      PREPARATION_ATTEMPT: "1"
+      PREPARATION_SHA: dbbe0711a3ef354e7b768cb26b1675cc25f8dea0
+      PARSER_VERSION: "0.7.5"
+      VERSION: "0.7.5"
+      MODE: stable
+      IS_STABLE: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Verify the original release and stage its pinned bundle
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: "18103952896"
+          ARTIFACT_DIGEST: sha256:cb4b047d185b4f1d5a69b7f110f75ea5952a639748e32bdd64ba211680f1b051
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions/runs/$PREPARATION_RUN_ID"
+          gh api "$api/attempts/$PREPARATION_ATTEMPT" | jq -e '
+            (.id | tostring) == env.PREPARATION_RUN_ID and
+            (.run_number | tostring) == env.PREPARATION_RUN_NUMBER and
+            (.run_attempt | tostring) == env.PREPARATION_ATTEMPT and
+            (.workflow_id | tostring) == env.PREPARATION_WORKFLOW_ID and
+            .head_sha == env.PREPARATION_SHA and .head_branch == ("v" + env.VERSION) and
+            .event == "push" and .status == "completed" and .path == ".github/workflows/release.yml"
+          ' > /dev/null
+          gh api "$api/attempts/$PREPARATION_ATTEMPT/jobs?per_page=100" | jq -e '
+            .total_count == (.jobs | length) and
+            ([.jobs[] | select(.name == "parser" or .name == "delivered") | [.name, .conclusion]] | sort) ==
+              [["delivered", "success"], ["parser", "success"]]
+          ' > /dev/null
+          actual=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/v$VERSION" --jq .sha)
+          [[ "$actual" == "$PREPARATION_SHA" ]]
+          GITHUB_RUN_ID="$PREPARATION_RUN_ID" GITHUB_RUN_ATTEMPT="$PREPARATION_ATTEMPT" GITHUB_SHA="$PREPARATION_SHA" \
+            python3 -I .github/scripts/stage-release-payloads.py "$ARTIFACT_ID" "$ARTIFACT_DIGEST" "$VERSION"
+      - name: Authenticate parser publisher
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Update only the stable parser channel
+        shell: bash
+        working-directory: ${{ runner.temp }}/release-payload
+        run: node "$GITHUB_WORKSPACE/.github/scripts/push-parsers-oci.mjs" promote-stable

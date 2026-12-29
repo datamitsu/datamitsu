@@ -232,6 +232,46 @@ function immutableTag(version, stableChannel, suppliedTag) {
   return tag;
 }
 
+export async function promoteStableChannel(registry, prepared, { tag, digest }) {
+  if (!(await registry.getManifest(tag)).equals(prepared)) {
+    throw new Error("versioned parser manifest does not match the prepared bytes");
+  }
+  const current = await registry.getManifest("latest", { allowMissing: true });
+  if (current?.equals(prepared)) {
+    console.log(`Parser latest already points to ${digest}`);
+    return;
+  }
+  if (current) {
+    const version = JSON.parse(current.toString("utf8")).annotations?.[
+      "com.datamitsu.parsers-version"
+    ];
+    const currentTag = typeof version === "string" ? version.replace(/^v/, "") : "";
+    const stableTag = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+    if (!stableTag.test(currentTag) || !(await registry.getManifest(currentTag)).equals(current)) {
+      throw new Error("cannot verify the current parser latest pointer");
+    }
+    const currentParts = currentTag.split(".").map(BigInt);
+    const difference = tag
+      .split(".")
+      .map((part, i) => BigInt(part) - currentParts[i])
+      .find((part) => part !== 0n);
+    if (difference === undefined) {
+      throw new Error("same stable parser version has different manifest bytes");
+    }
+    if (difference < 0n) {
+      console.log(`Parser latest stays at ${version}`);
+      return;
+    }
+  }
+  if ((await registry.putManifest("latest", prepared)) !== digest) {
+    throw new Error(`registry did not promote the prepared digest ${digest}`);
+  }
+  if (!(await registry.getManifest("latest")).equals(prepared)) {
+    throw new Error("latest does not resolve to the prepared manifest after promotion");
+  }
+  console.log(`Promoted parser latest to ${digest}`);
+}
+
 async function main() {
   if (process.argv[2] === "lookup-image") {
     const tag = process.argv[3];
@@ -296,44 +336,7 @@ async function main() {
     return;
   }
   if (promote) {
-    if (!(await registry.getManifest(tag)).equals(prepared)) {
-      throw new Error("versioned parser manifest does not match the prepared bytes");
-    }
-    const current = await registry.getManifest("latest", { allowMissing: true });
-    if (current?.equals(prepared)) {
-      console.log(`Parser latest already points to ${digest}`);
-      return;
-    }
-    if (current) {
-      const annotations = JSON.parse(current.toString("utf8")).annotations;
-      const currentVersion = annotations?.["com.datamitsu.parsers-version"];
-      const stableTag = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-      if (
-        !stableTag.test(currentVersion ?? "") ||
-        !(await registry.getManifest(currentVersion.slice(1))).equals(current)
-      ) {
-        throw new Error("cannot verify the current parser latest pointer");
-      }
-      const currentParts = currentVersion.slice(1).split(".").map(BigInt);
-      const candidateParts = tag.split(".").map(BigInt);
-      const difference = candidateParts
-        .map((part, i) => part - currentParts[i])
-        .find((part) => part !== 0n);
-      if (difference === undefined) {
-        throw new Error("same stable parser version has different manifest bytes");
-      }
-      if (difference < 0n) {
-        console.log(`Parser latest stays at ${currentVersion}`);
-        return;
-      }
-    }
-    if ((await registry.putManifest("latest", prepared)) !== digest) {
-      throw new Error(`registry did not promote the prepared digest ${digest}`);
-    }
-    if (!(await registry.getManifest("latest")).equals(prepared)) {
-      throw new Error("latest does not resolve to the prepared manifest after promotion");
-    }
-    console.log(`Promoted parser latest to ${digest}`);
+    await promoteStableChannel(registry, prepared, record);
     return;
   }
   const existing = await registry.getManifest(tag, { allowMissing: true });
