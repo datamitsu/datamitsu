@@ -17,7 +17,7 @@ import (
 type Mode int
 
 const (
-	// Interactive means stdout is an animated terminal — progress bars, cursor
+	// Interactive means the output is an animated terminal — progress bars, cursor
 	// movement and live redraws are allowed.
 	Interactive Mode = iota
 	// Plain means CI or a non-TTY pipe — no ANSI cursor control, no
@@ -42,14 +42,23 @@ func IsCI() bool {
 
 // IsTTY reports whether stdout is an interactive terminal.
 func IsTTY() bool {
-	fd := os.Stdout.Fd()
+	return isTerminal(os.Stdout)
+}
+
+func isTerminal(output *os.File) bool {
+	fd := output.Fd()
 	return isatty.IsTerminal(fd) || isatty.IsCygwinTerminal(fd)
 }
 
 // DetectMode resolves the effective output mode: Plain under CI or when stdout
 // is not a terminal, Interactive otherwise.
 func DetectMode() Mode {
-	if IsCI() || !IsTTY() {
+	return DetectModeFor(os.Stdout)
+}
+
+// DetectModeFor resolves the rendering mode for the stream receiving output.
+func DetectModeFor(output *os.File) Mode {
+	if IsCI() || !isTerminal(output) {
 		return Plain
 	}
 	return Interactive

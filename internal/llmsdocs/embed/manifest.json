@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "f1662d5fd05a48ff0387dc9e16029dfe",
+  "pageSetHash": "a884c1e1a33ef3f643ea0166bb0ec8e6",
   "pages": [
     {
       "slug": "about",
@@ -460,8 +460,8 @@
       "url": "https://datamitsu.com/docs/reference/cli-commands.md",
       "title": "CLI Commands",
       "description": "Complete reference for all datamitsu CLI commands",
-      "bytes": 198978,
-      "contentHash": "1ed3c94294156197e511380eb9e132da"
+      "bytes": 199114,
+      "contentHash": "627268cb61f093617435c787e996e9b6"
     },
     {
       "slug": "reference/comparison",
@@ -496,8 +496,8 @@
       "url": "https://datamitsu.com/docs/reference/js-api.md",
       "title": "JavaScript API",
       "description": "Programmatic API reference for the @datamitsu/datamitsu npm package",
-      "bytes": 14638,
-      "contentHash": "8997ef88cab09cfbeef272fb6e44c8cc"
+      "bytes": 15098,
+      "contentHash": "a83a669667f69e93fc048a787661646b"
     },
     {
       "slug": "reference/parser-catalog",

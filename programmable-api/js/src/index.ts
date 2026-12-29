@@ -18,7 +18,13 @@ export type {
 export { check } from "./commands/check.js";
 export type { CheckOptions, CheckResult } from "./commands/check.js";
 export { exec, parseToolList } from "./commands/exec.js";
-export type { ExecOptions, ExecResult, ToolInfo } from "./commands/exec.js";
+export type {
+  BinaryExecOptions,
+  BinaryExecResult,
+  ExecOptions,
+  ExecResult,
+  ToolInfo,
+} from "./commands/exec.js";
 export { fix } from "./commands/fix.js";
 export type { FixOptions, FixResult } from "./commands/fix.js";
 export { lint } from "./commands/lint.js";

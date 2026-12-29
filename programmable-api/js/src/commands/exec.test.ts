@@ -6,6 +6,7 @@ const mockSpawn = mock.fn();
 mock.module("../spawn.js", {
   namedExports: {
     spawn: mockSpawn,
+    spawnWithBinaryStdout: mock.fn(),
   },
 });
 

@@ -151,6 +151,11 @@ func buildAppDetail(app binmanager.AppInfo) string {
 }
 
 func execApp(ctx context.Context, appName string, args []string) error {
+	d := ui.NewAppDisplay(term.DetectModeFor(os.Stderr))
+	restore := ui.Activate(d)
+	defer restore()
+	defer d.Close()
+
 	c, _, _, err := loadConfigWithPaths(ctx, BeforeConfigPaths, NoAutoConfig, ConfigPaths)
 	if err != nil {
 		return fmt.Errorf("failed to load config: %w", err)
@@ -184,11 +189,8 @@ func execApp(ctx context.Context, appName string, args []string) error {
 	// BEFORE handing the terminal to the executed tool. The tool may be
 	// long-running or interactive (a dev server, watch mode), so it must own a
 	// clean terminal with no progress container ticking underneath it.
-	d := ui.New(term.DetectMode())
-	restore := ui.Activate(d)
 	cmd, err := b.GetExecCmd(ctx, appName, args)
 	d.Close()
-	restore()
 	if err != nil {
 		return fmt.Errorf("failed to install %s: %w", appName, err)
 	}

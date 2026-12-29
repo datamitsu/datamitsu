@@ -277,6 +277,8 @@ await exec("prettier", {
 
 For `exec(appName, { args })`, the SDK inserts the CLI `--` separator after the app name, so app arguments such as `--help`, `--config`, and `--no-auto-config` are passed literally to the app. Arguments are preserved as supplied, including a leading `--`; do not prepend a CLI separator yourself. The app-less `exec()` tool-list mode is unchanged.
 
+Pass `encoding: "buffer"` to `exec(appName, options)` to capture stdout as bytes without decoding it. On success, `stdout` and `raw.stdout` refer to the same `Buffer`. On failure, stdout is available in `raw.stdout`; the error message uses stderr or the Datamitsu CLI exit code, not stdout. Stderr remains UTF-8 text. Binary capture requires an app name and does not support `stdio: "inherit"`. Without `encoding: "buffer"`, captured stdout remains a string.
+
 #### ToolInfo
 
 Returned when calling `exec()` without an app name:

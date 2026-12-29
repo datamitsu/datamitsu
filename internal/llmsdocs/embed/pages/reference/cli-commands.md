@@ -54,6 +54,8 @@ datamitsu exec <appName> [args...]
 
 When called without arguments, lists all available tools grouped by type (binary, uv, node, jvm, go, shell).
 
+When you name an app, stdout carries the app's output. Datamitsu sends its configuration messages and installation progress to stderr.
+
 `exec` hands the app the environment it was started with, unchanged: in a GitHub Actions job a tool run through `exec` sees `GITHUB_ACTIONS` and prints its own annotations. `fix`, `lint` and `check` do not — they strip the variables that switch a tool's output format and set `NO_COLOR=1` (see [Tool Environment](./tool-environment.md)).
 
 An app is installed on demand the first time you `exec` it. If that app declares `links`, its `.datamitsu/` symlinks are created at the same time — this is how a `lazy: true` link-app that `init` deferred gets its managed-config links on first use.

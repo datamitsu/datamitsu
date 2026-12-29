@@ -57,6 +57,8 @@ writeFileSync(
   [
     'globalThis.getMinVersion = () => "0.0.0";',
     "globalThis.getBeforeConfigs = () => [];",
+    'console.log("config log");',
+    'console.info("config info");',
     `globalThis.getConfig = () => ({ version: "argv", apps: { probe: { shell: { name: ${JSON.stringify(process.execPath)} } } }, tools: {}, runtimes: {}, managedConfigs: {} });`,
   ].join("\n"),
 );
@@ -142,6 +144,46 @@ describe("integration: version", () => {
       /^(datamitsu version )?\S+/.test(result.version),
       `unexpected version format: ${result.version}`,
     );
+  });
+});
+
+describe("integration: binary exec stdout", () => {
+  for (const exitCode of [0, 7]) {
+    it(`preserves non-UTF-8 stdout when the app exits with ${exitCode}`, async () => {
+      const result = await exec("probe", {
+        args: [
+          "-e",
+          `process.stdout.write(Buffer.from([0xff, 0x00, 0x80])); process.stderr.write("diagnostic"); process.exitCode = ${exitCode};`,
+        ],
+        config: [join(projectDirectory, "argv.config.js")],
+        cwd: projectDirectory,
+        encoding: "buffer",
+        noAutoConfig: true,
+      });
+      assert.deepEqual(result.raw.stdout, Buffer.from([0xff, 0x00, 0x80]));
+      assert.match(result.raw.stderr, /config log/);
+      assert.match(result.raw.stderr, /config info/);
+      assert.match(result.raw.stderr, /diagnostic/);
+      if (exitCode === 0) {
+        assert.ok(result.success);
+        assert.equal(result.exitCode, 0);
+        assert.strictEqual(result.stdout, result.raw.stdout);
+      } else {
+        assert.ok(!result.success);
+        assert.equal(result.exitCode, 1);
+        assert.equal(result.error, result.raw.stderr);
+      }
+    });
+  }
+
+  it("rejects tool listing and inherited stdout in binary mode", async () => {
+    for (const [app, options] of [
+      [undefined, { encoding: "buffer" }],
+      ["probe", { encoding: "buffer", stdio: "inherit" }],
+    ] as const) {
+      // @ts-expect-error Invalid options are also rejected at runtime for JS callers.
+      await assert.rejects(exec(app, options), /requires an app name and piped stdout/);
+    }
   });
 });
 
