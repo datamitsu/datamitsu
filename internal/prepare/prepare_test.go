@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/datamitsu/datamitsu/internal/storelock"
 )
 
 // fakeStep builds a small Go program as the step executable and returns its
@@ -43,45 +41,6 @@ func writeFile(t *testing.T, path, content string) {
 	}
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestLockStateTargetFollowsReplacedEntry(t *testing.T) {
-	store := t.TempDir()
-	t.Setenv("DATAMITSU_CACHE_DIR", t.TempDir())
-	logical := filepath.Join(".prepared", "probe", "key")
-	logicalPath := filepath.Join(store, logical)
-	old := filepath.Join(store, "previous")
-	for _, dir := range []string{old, filepath.Dir(logicalPath)} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.Symlink(old, logicalPath); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
-	}
-	stale, err := storelock.ValidateTarget(store, logical)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Model an OCI seed publishing its directory after prepare resolved the alias.
-	if err := os.Remove(logicalPath); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(logicalPath, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	want, err := storelock.ValidateTarget(store, logical)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, release, err := lockStateTarget(t.Context(), store, logical, stale, "prepared state probe")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	if got != want || got == stale {
-		t.Fatalf("locked %q, want current target %q, not stale %q", got, want, stale)
 	}
 }
 

@@ -281,11 +281,37 @@ func LockWithWait(ctx context.Context, storeRoot, subtree string, onWait func())
 	return lock(ctx, storeRoot, subtree, onWait)
 }
 
+// LockEntry serializes replacement of a directory entry without following its
+// final component. Writers that also lock the resolved target take this lock first.
+func LockEntry(ctx context.Context, storeRoot, target string) (func(), error) {
+	if !filepath.IsLocal(target) || filepath.Clean(target) == "." {
+		return nil, fmt.Errorf("store entry must be store-relative: %q", target)
+	}
+	root, err := canonicalRoot(storeRoot)
+	if err != nil {
+		return nil, err
+	}
+	target = filepath.Clean(target)
+	parent := root
+	if dir := filepath.Dir(target); dir != "." {
+		parent, err = ValidateTarget(root, dir)
+		if err != nil {
+			return nil, err
+		}
+	}
+	identity := digest.XXH3Multi([]byte(root), []byte(filepath.Join(parent, filepath.Base(target))), []byte("store-entry-v1")).Hex()
+	return lockIdentity(ctx, identity, nil)
+}
+
 func lock(ctx context.Context, storeRoot, subtree string, onWait func()) (release func(), err error) {
 	identity, err := TargetIdentity(storeRoot, subtree)
 	if err != nil {
 		return nil, err
 	}
+	return lockIdentity(ctx, identity, onWait)
+}
+
+func lockIdentity(ctx context.Context, identity string, onWait func()) (func(), error) {
 	dir := filepath.Join(env.GetCachePath(), "store-locks")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("create store lock directory: %w", err)

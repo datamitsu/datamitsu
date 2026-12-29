@@ -2,6 +2,7 @@ package ocibundle
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -341,6 +342,62 @@ func TestSeed_FullPullRepairsMarkerDeletion(t *testing.T) {
 	}
 	if !prepare.Ready(state) {
 		t.Fatal("second full pull did not restore the prepared state")
+	}
+}
+
+type preparedSeedSource struct {
+	*fakeSource
+
+	beforeBlob func()
+}
+
+func (s *preparedSeedSource) blob(ctx context.Context, desc ocispec.Descriptor, destDir, displayName string) (string, error) {
+	s.beforeBlob()
+	return s.fakeSource.blob(ctx, desc, destDir, displayName)
+}
+
+func TestPrepareWaitsDuringPreparedEntryReplacement(t *testing.T) {
+	storeRoot := testStore(t)
+	key := strings.Repeat("a", 32)
+	subtree := ".prepared/tool/" + key
+	dest := filepath.Join(storeRoot, filepath.FromSlash(subtree))
+	old := filepath.Join(storeRoot, "old-state")
+	for _, dir := range []string{old, filepath.Dir(dest)} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(old, dest); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	req := prepare.Request{
+		App: "tool", Key: key, Network: false, PreparedRoot: filepath.Join(storeRoot, ".prepared"),
+		Protocol: "", Store: storeRoot, Command: []string{filepath.Join(old, "unused-step")}, Env: nil, Stderr: nil, Timeout: 0,
+	}
+	src := &preparedSeedSource{fakeSource: newFakeSource(), beforeBlob: func() {
+		// Seed holds its placement locks here. Leave the logical entry absent
+		// until the blob is published, as between removal and rename.
+		if err := os.Remove(dest); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		err := prepare.Run(ctx, req)
+		if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "lock prepared state entry") {
+			t.Fatalf("prepare must wait at the entry lock while the destination is absent: %v", err)
+		}
+	}}
+	desc := src.addLayer(preparedStateLayer(t, subtree, []byte("seeded")), subtree)
+	job := layerJob{desc: desc, subtree: subtree, comp: compressionGzip}
+	if placed, err := seedLayer(t.Context(), src, job, testBuilderRoot, storeRoot, nil); err != nil || !placed {
+		t.Fatalf("seed did not publish the replacement: placed=%t, err=%v", placed, err)
+	}
+	if err := prepare.Run(t.Context(), req); err != nil {
+		t.Fatalf("prepare did not reuse the seeded state: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(dest, "out", "data.txt"))
+	if err != nil || string(data) != "seeded" {
+		t.Fatalf("prepared output = %q, %v; want seeded payload", data, err)
 	}
 }
 
