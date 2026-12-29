@@ -53,6 +53,8 @@ jobs:
           args: release --snapshot --clean --skip=sign
           distribution: goreleaser
           version: "v2.20.0"
+      - name: Package unsigned VS Code extension
+        run: bash .github/scripts/build-vsix.sh dist/checksums.txt dist/datamitsu.vsix "$(jq -er '.version' dist/metadata.json)"
       - name: Normalize binaries
         run: .github/scripts/normalize-binaries.sh "true"
       - name: Prepare npm packages

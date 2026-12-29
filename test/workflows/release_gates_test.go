@@ -270,7 +270,7 @@ func TestStableReleaseJobsIgnoreOnlySkippedPreviewBranch(t *testing.T) {
 	}
 	const wantIf = "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.admit.result == 'success' && needs.github-release.result == 'success' && needs.plan.outputs.mode == 'stable'"
 	wantNeeds := "plan,build,admit,github-release"
-	for _, name := range []string{"editor", "setup-action", "install-manifests"} {
+	for _, name := range []string{"editor", "setup-action", "install-manifests", "install-winget"} {
 		job := wf.Jobs[name]
 		var needs []string
 		switch value := job.Needs.(type) {

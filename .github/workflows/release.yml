@@ -601,20 +601,18 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
         run: APPROVED_DIST_DIR="$RUNNER_TEMP/release-payload/dist/setup-action" node packaging/action/scripts/publish.ts
   install-manifests:
-    needs:
+    needs: &manifest-needs
       - plan
       - build
       - admit
       - github-release
-    if: "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.admit.result == 'success' && needs.github-release.result == 'success' && needs.plan.outputs.mode == 'stable'"
+    if: &manifest-if "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.admit.result == 'success' && needs.github-release.result == 'success' && needs.plan.outputs.mode == 'stable'"
     runs-on: ubuntu-latest
     environment: ${{ matrix.target }}
-    outputs:
-      winget_receipt: ${{ steps.manifest.outputs.winget_receipt }}
-    permissions:
+    permissions: &manifest-permissions
       contents: read
       actions: read
-    steps:
+    steps: &manifest-steps
       - *checkout-control
       - *release-payload
       - name: Publish manifest for checked GitHub Release assets
@@ -635,7 +633,18 @@ jobs:
         target:
           - homebrew
           - scoop
-          - winget
+  install-winget:
+    needs: *manifest-needs
+    if: *manifest-if
+    runs-on: ubuntu-latest
+    environment: winget
+    outputs:
+      winget_receipt: ${{ steps.manifest.outputs.winget_receipt }}
+    permissions: *manifest-permissions
+    steps: *manifest-steps
+    strategy:
+      matrix:
+        target: [winget]
   delivered:
     if: "!cancelled()"
     needs:
@@ -691,12 +700,13 @@ jobs:
           TAG: ${{ needs.plan.outputs.source_tag }}
           SHA: ${{ needs.plan.outputs.sha }}
   promote-images:
-    needs: &image-promotion-prerequisites
+    needs: &channel-promotion-prerequisites
       - plan
       - build
       - admit
       - delivered
-    if: "!cancelled() && needs.delivered.result == 'success' && (needs.plan.outputs.mode != 'verify')"
+      - install-winget
+    if: &nonverify-promotion "!cancelled() && needs.delivered.result == 'success' && needs.plan.outputs.mode != 'verify' && (needs.plan.outputs.mode != 'stable' || needs.install-winget.result == 'success')"
     runs-on: ubuntu-latest
     environment: release
     env: {REGISTRY: ghcr}
@@ -721,8 +731,8 @@ jobs:
           MODE: ${{ needs.plan.outputs.mode }}
           GH_TOKEN: ${{ github.token }}
   promote-images-dockerhub:
-    needs: *image-promotion-prerequisites
-    if: "!cancelled() && needs.delivered.result == 'success' && (needs.plan.outputs.mode == 'stable' || needs.plan.outputs.mode == 'rc')"
+    needs: *channel-promotion-prerequisites
+    if: "!cancelled() && needs.delivered.result == 'success' && (needs.plan.outputs.mode == 'rc' || (needs.plan.outputs.mode == 'stable' && needs.install-winget.result == 'success'))"
     runs-on: ubuntu-latest
     environment: dockerhub
     env: {REGISTRY: dockerhub}
@@ -734,12 +744,8 @@ jobs:
       - *image-login-dockerhub
       - *promote-images
   promote-parser:
-    needs:
-      - plan
-      - build
-      - admit
-      - delivered
-    if: "!cancelled() && needs.delivered.result == 'success' && (needs.plan.outputs.mode != 'verify')"
+    needs: *channel-promotion-prerequisites
+    if: *nonverify-promotion
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -787,6 +793,7 @@ jobs:
       - editor
       - setup-action
       - install-manifests
+      - install-winget
       - delivered
       - promote-github
       - promote-images
@@ -848,4 +855,4 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
           DELIVERED: ${{ needs.delivered.result }}
           NPM: ${{ needs.npm.result }}
-          WINGET_RECEIPT: ${{ needs.install-manifests.outputs.winget_receipt }}
+          WINGET_RECEIPT: ${{ needs.install-winget.outputs.winget_receipt }}
