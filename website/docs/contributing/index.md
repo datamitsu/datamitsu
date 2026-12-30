@@ -65,8 +65,8 @@ Help other users:
 ### Prerequisites
 
 - Go 1.21 or later
-- Node.js 20 or later (for website development)
-- pnpm (for website dependencies)
+- The Node.js version pinned in the repository's [`.node-version`](https://github.com/datamitsu/datamitsu/blob/main/.node-version)
+- The pnpm version in the root `package.json`
 
 ### Building from Source
 

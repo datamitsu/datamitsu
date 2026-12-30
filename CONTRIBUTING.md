@@ -2,7 +2,8 @@
 
 ## Setup
 
-Use the Go version in [go.mod](go.mod) and the pnpm version in [package.json](package.json).
+Use the Go version in [go.mod](go.mod), the Node.js version in [.node-version](.node-version),
+and the pnpm version in [package.json](package.json).
 From the repository root:
 
 ```bash
