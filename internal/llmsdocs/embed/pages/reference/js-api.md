@@ -61,7 +61,7 @@ console.log(result.success); // true
 // Get a structured execution plan
 const plan = await fix({ explain: "json" });
 if (plan.success) {
-  console.log(plan.plan.groups); // PlanJSON structure
+  console.log(plan.plan.tasks); // Planned tasks and their prerequisites
 }
 ```
 
