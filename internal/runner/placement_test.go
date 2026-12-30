@@ -219,8 +219,8 @@ func TestConfigPlacementSilentInFixWithTasks(t *testing.T) {
 				OutputParser: nil,
 				Name:         "echo",
 				Operations: map[config.OperationType]config.ToolOperation{
-					config.OpFix:  {Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "echo", Args: []string{"fix"}, Scope: config.ToolScopeRepository},
-					config.OpLint: {Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "echo", Args: []string{"lint"}, Scope: config.ToolScopeRepository},
+					config.OpFix:  {Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "echo", Args: []string{"fix"}, Scope: config.ToolScopeRepository},
+					config.OpLint: {Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "echo", Args: []string{"lint"}, Scope: config.ToolScopeRepository},
 				},
 			},
 		},

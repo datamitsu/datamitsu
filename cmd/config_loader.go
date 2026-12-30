@@ -983,11 +983,41 @@ func configInputValue(vm *goja.Runtime, input *config.Config) (goja.Value, error
 	return value, nil
 }
 
+func rejectToolPriorities(vm *goja.Runtime, result *goja.Object) error {
+	tools := result.Get("tools")
+	if tools == nil || goja.IsUndefined(tools) || goja.IsNull(tools) {
+		return nil
+	}
+	toolObjects := tools.ToObject(vm)
+	for _, name := range toolObjects.Keys() {
+		tool, ok := toolObjects.Get(name).(*goja.Object)
+		if !ok {
+			continue
+		}
+		operations, ok := tool.Get("operations").(*goja.Object)
+		if !ok {
+			continue
+		}
+		for _, kind := range operations.Keys() {
+			if op, ok := operations.Get(kind).(*goja.Object); ok {
+				if priority := op.Get("priority"); priority != nil && !goja.IsUndefined(priority) {
+					return fmt.Errorf("tool %q operation %q: priority was removed; use dependsOn for required ordering", name, kind)
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // parseConfigResult converts getConfig result to config.Config struct
 func parseConfigResult(vm *goja.Runtime, resultVal goja.Value) (*config.Config, error) {
 	resultObj := resultVal.ToObject(vm)
 	managedConfigsVal := resultObj.Get("managedConfigs")
 	usesManagedConfigs := managedConfigsVal != nil && !goja.IsUndefined(managedConfigsVal)
+
+	if err := rejectToolPriorities(vm, resultObj); err != nil {
+		return nil, err
+	}
 
 	// dependsOn edges arrive as strings or {app, as} objects. goja's ExportTo
 	// converts by reflection and cannot turn a string into a struct, so the

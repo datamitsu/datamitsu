@@ -29,7 +29,6 @@ const data: Manifest = {
           excludeGlobs: [],
           globs: ["**/*.js"],
           kind: "lint",
-          priority: 1,
           scope: "repository",
         },
       ],

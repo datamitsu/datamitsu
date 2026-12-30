@@ -88,12 +88,12 @@ func memoPlanFixture(t *testing.T, n int) (*Executor, *countingAppManager, *Exec
 			ToolName:     fmt.Sprintf("tool%d", i),
 			Operation:    config.OpLint,
 			OpConfig: config.ToolOperation{
-				Args:              nil,
-				Arity:             "",
-				Granularity:       "",
-				Globs:             nil,
-				ExcludeGlobs:      nil,
-				Priority:          0,
+				Args:         nil,
+				Arity:        "",
+				Granularity:  "",
+				Globs:        nil,
+				ExcludeGlobs: nil,
+
 				Cache:             nil,
 				InvalidateOn:      nil,
 				Env:               nil,
@@ -110,7 +110,7 @@ func memoPlanFixture(t *testing.T, n int) (*Executor, *countingAppManager, *Exec
 			Files:       []string{file},
 		})
 	}
-	return e, mgr, &ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []TaskGroup{{Priority: 1, Tasks: tasks}}}
+	return e, mgr, &ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []TaskGroup{{Tasks: tasks}}}
 }
 
 // The plan's tools are already installed by EnsureTools before Execute runs, so

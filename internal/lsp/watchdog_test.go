@@ -33,11 +33,11 @@ func (shellApps) ResolveBindingPath(_ context.Context, _ string, alias string) (
 // ran.log in root, so the log is the order groups actually ran in.
 func recordingPlan(root string, names ...string) *tooling.ExecutionPlan {
 	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Groups: nil, Skipped: nil}
-	for i, name := range names {
-		plan.Groups = append(plan.Groups, tooling.TaskGroup{Priority: i, Tasks: []tooling.Task{{
+	for _, name := range names {
+		plan.Groups = append(plan.Groups, tooling.TaskGroup{Tasks: []tooling.Task{{
 			ID:          "",
 			Tool:        config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-			Operation:   "",
+			Operation:   config.OpFix,
 			Files:       nil,
 			UnitDir:     "",
 			UnitMembers: nil,
@@ -46,11 +46,11 @@ func recordingPlan(root string, names ...string) *tooling.ExecutionPlan {
 			ToolName:    name,
 			ProjectPath: root,
 			OpConfig: config.ToolOperation{
-				Arity:             "",
-				Granularity:       "",
-				Globs:             nil,
-				ExcludeGlobs:      nil,
-				Priority:          0,
+				Arity:        "",
+				Granularity:  "",
+				Globs:        nil,
+				ExcludeGlobs: nil,
+
 				Cache:             nil,
 				InvalidateOn:      nil,
 				Env:               nil,
@@ -130,12 +130,12 @@ func TestExecuteWithWatchdog(t *testing.T) {
 			}
 			plan := recordingPlan(root, "g1", "g2", "g3")
 
-			results, ran, _, err := s.executeGroups(context.Background(), plan, tt.limit, nil)
+			results, ran, _, err := s.executeTasks(context.Background(), plan, tt.limit, nil)
 			if err != nil {
-				t.Fatalf("executeGroups: %v", err)
+				t.Fatalf("executeTasks: %v", err)
 			}
-			if ran != len(tt.wantRan) || len(results) != len(tt.wantRan) {
-				t.Errorf("ran = %d with %d results, want %d", ran, len(results), len(tt.wantRan))
+			if ran != len(tt.wantRan) || len(results[0].Results) != len(tt.wantRan) {
+				t.Errorf("ran = %d with %d results, want %d", ran, len(results[0].Results), len(tt.wantRan))
 			}
 			if got := ranLog(t, root); !slices.Equal(got, tt.wantRan) {
 				t.Errorf("groups that ran = %v, want %v", got, tt.wantRan)
@@ -153,7 +153,7 @@ func TestExecuteGroupsStopsWhenCancelled(t *testing.T) {
 		after    int // groups that have run when the cancel arrives
 		limit    time.Duration
 		wantRan  []string
-		wantStop groupsStop
+		wantStop dispatchStop
 	}{
 		{limit: 0, wantRan: nil, name: "before the first group", after: 0, wantStop: stoppedByCancel},
 		{limit: 0, name: "after the first group", after: 1, wantRan: []string{"g1"}, wantStop: stoppedByCancel},
@@ -192,9 +192,9 @@ func TestExecuteGroupsStopsWhenCancelled(t *testing.T) {
 			}
 			cancelled := func() bool { return len(ranLog(t, root)) >= tt.after }
 
-			_, ran, stop, err := s.executeGroups(context.Background(), recordingPlan(root, "g1", "g2", "g3"), tt.limit, cancelled)
+			_, ran, stop, err := s.executeTasks(context.Background(), recordingPlan(root, "g1", "g2", "g3"), tt.limit, cancelled)
 			if err != nil {
-				t.Fatalf("executeGroups: %v", err)
+				t.Fatalf("executeTasks: %v", err)
 			}
 			if got := ranLog(t, root); !slices.Equal(got, tt.wantRan) || ran != len(tt.wantRan) {
 				t.Errorf("groups that ran = %v (ran %d), want %v", got, ran, tt.wantRan)
@@ -208,8 +208,8 @@ func TestExecuteGroupsStopsWhenCancelled(t *testing.T) {
 
 func TestWatchdogNotice(t *testing.T) {
 	notRun := []tooling.TaskGroup{
-		{Priority: 0, Tasks: []tooling.Task{{ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "prettier"}, {ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "eslint"}}},
-		{Priority: 0, Tasks: []tooling.Task{{ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "prettier"}}},
+		{Tasks: []tooling.Task{{ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "prettier"}, {ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "eslint"}}},
+		{Tasks: []tooling.Task{{ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "prettier"}}},
 	}
 	got := watchdogNotice("src/a.ts", 1, 3, 3000, notRun)
 	for _, want := range []string{

@@ -25,7 +25,7 @@ func reportProject(t *testing.T, extra ...string) *execProject {
 	spec := fixtureSpec
 	spec.Parsers = clitest.SeedParserModule(t, e.cache, currentParserModule)
 	tools := append([]string{
-		clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
+		clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
 		parsedTool(hadolintFinding, 0),
 	}, extra...)
 	e.p.WriteFile("exec.config.js", clitest.ShellConfig(spec, tools...))
@@ -83,7 +83,7 @@ func TestReportJSON(t *testing.T) {
 
 	// check writes one document for both of its operations.
 	t.Run("check", func(t *testing.T) {
-		e := reportProject(t, clitest.ShellTool("gamma", passScript, clitest.ToolOpSpec{Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Operation: "fix"}))
+		e := reportProject(t, clitest.ShellTool("gamma", passScript, clitest.ToolOpSpec{Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Operation: "fix"}))
 		res := e.run("", nil, "check", "--report", "json=run.json")
 		e.wantExit(res, 0)
 		doc, decoded := e.report("run.json")
@@ -96,7 +96,7 @@ func TestReportJSON(t *testing.T) {
 
 	// The run that fails is the one a pipeline uploads.
 	t.Run("tool_failed", func(t *testing.T) {
-		e := reportProject(t, clitest.ShellTool("beta", failScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}))
+		e := reportProject(t, clitest.ShellTool("beta", failScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}))
 		res := e.run("", nil, "lint", "--report", "json=run.json")
 		e.wantExit(res, 1)
 		doc, decoded := e.report("run.json")
@@ -149,10 +149,10 @@ func TestReportBundledFixChanges(t *testing.T) {
 		map[string]string{"fixture.marker": "", ".datamitsuignore": "*.go:cspell  \n"},
 		fixtureSpec,
 		clitest.ShellTool("fixer", passScript, clitest.ToolOpSpec{
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Scope: "",
+			Args:  nil,
+			Globs: nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",
@@ -200,7 +200,7 @@ func TestReportNotWritten(t *testing.T) {
 	})
 
 	t.Run("tool_failure_wins", func(t *testing.T) {
-		e := reportProject(t, clitest.ShellTool("beta", failScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}))
+		e := reportProject(t, clitest.ShellTool("beta", failScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}))
 		e.p.WriteFile("blocker", "a file, not a directory\n")
 		res := e.run("", []string{"DATAMITSU_REPORT=json=ok.json"}, "lint", "--report", "json=blocker/run.json")
 		e.wantExit(res, 1)
@@ -322,8 +322,8 @@ func TestReportNarrowedRun(t *testing.T) {
 func TestReportKeepsGoing(t *testing.T) {
 	files := map[string]string{"fixture.marker": ""}
 	tools := []string{
-		clitest.ShellTool("alpha", failScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Priority: 10}),
-		clitest.ShellTool("beta", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Priority: 20}),
+		clitest.ShellTool("alpha", failScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
+		clitest.ShellTool("beta", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
 	}
 
 	t.Run("fail_fast_off", func(t *testing.T) {
@@ -376,12 +376,12 @@ func TestReportMasksSecrets(t *testing.T) {
 	leakyFinding := `[{"file":"Dockerfile","line":1,"column":1,"level":"warning","code":"DL3006",` +
 		`"message":"token '"$DATAMITSU_TEST_TOKEN"' in the image"}]`
 	e.p.WriteFile("exec.config.js", clitest.ShellConfig(spec,
-		clitest.ShellTool("leaky", settle+clitest.RecordRun+`; echo "using $DATAMITSU_TEST_TOKEN"; exit 3`, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
+		clitest.ShellTool("leaky", settle+clitest.RecordRun+`; echo "using $DATAMITSU_TEST_TOKEN"; exit 3`, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
 		parsedTool(leakyFinding, 0),
 		// The operation's env names a secret whose value exists only once
 		// {root} is expanded.
 		clitest.ShellTool("creds", settle+clitest.RecordRun+`; echo "reading $SERVICE_CREDENTIALS"; exit 4`,
-			clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", InheritEnv: nil, FailOn: "", Input: "", Output: "", Env: map[string]string{"SERVICE_CREDENTIALS": "{root}/private/credentials.json"}}),
+			clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", InheritEnv: nil, FailOn: "", Input: "", Output: "", Env: map[string]string{"SERVICE_CREDENTIALS": "{root}/private/credentials.json"}}),
 	))
 	res := e.run("", []string{"DATAMITSU_TEST_TOKEN=" + secret}, "lint", "--report", "json=run.json")
 	e.wantExit(res, 1)
@@ -412,7 +412,7 @@ func TestReportSecurityTool(t *testing.T) {
 	spec.Parsers = clitest.SeedParserModule(t, e.cache, currentParserModule)
 	e.p.WriteFile("exec.config.js", clitest.ShellConfig(spec, clitest.ShellTool("gitleaks",
 		settle+clitest.RecordRun+`; echo "leak: found-secret-value"; exit 1`,
-		clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Parser: "gitleaks"})))
+		clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Parser: "gitleaks"})))
 	res := e.run("", nil, "lint", "--report", "json=run.json")
 	e.wantExit(res, 1)
 	doc, _ := e.report("run.json")

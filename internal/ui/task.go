@@ -43,21 +43,17 @@ func (d *Display) Task(label string, total int64) *Task {
 	t.label.Store(label)
 
 	if prog != nil {
-		t.bar = prog.AddBar(total,
+		t.bar = prog.New(total, mpb.BarStyle(),
 			// Remove the bar once complete so a finished "tool [N/N]" line does not
 			// linger above the results summary (matches download bars).
 			mpb.BarRemoveOnComplete(),
 			mpb.PrependDecorators(
 				decor.Any(func(decor.Statistics) string {
-					if s, ok := t.label.Load().(string); ok {
-						return s
-					}
-					return ""
+					s, _ := t.label.Load().(string)
+					return s
 				}, decor.WC{W: 40, C: decor.DSyncWidthR}),
 			),
-			mpb.AppendDecorators(
-				decor.CountersNoUnit(" %d / %d", decor.WCSyncSpace),
-			),
+			mpb.AppendDecorators(decor.CountersNoUnit(" %d / %d", decor.WCSyncSpace)),
 		)
 	}
 	return t

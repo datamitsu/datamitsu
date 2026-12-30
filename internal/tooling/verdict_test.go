@@ -81,11 +81,11 @@ func TestVerdictIdentityIgnoresAbsolutePaths(t *testing.T) {
 		ToolName:     "tsc",
 		Operation:    config.OpLint,
 		OpConfig: config.ToolOperation{
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -141,10 +141,10 @@ func TestCoverageIsPartialForANarrowedRun(t *testing.T) {
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[config.OperationType]config.ToolOperation{
 					config.OpLint: {
-						Arity:             "",
-						Granularity:       "",
-						ExcludeGlobs:      nil,
-						Priority:          0,
+						Arity:        "",
+						Granularity:  "",
+						ExcludeGlobs: nil,
+
 						Cache:             nil,
 						InvalidateOn:      nil,
 						Env:               nil,
@@ -215,10 +215,10 @@ func TestCoverageIsCompleteWhenArgvIgnoresTheSelection(t *testing.T) {
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[config.OperationType]config.ToolOperation{
 					config.OpLint: {
-						Arity:             "",
-						Granularity:       "",
-						ExcludeGlobs:      nil,
-						Priority:          0,
+						Arity:        "",
+						Granularity:  "",
+						ExcludeGlobs: nil,
+
 						Cache:             nil,
 						InvalidateOn:      nil,
 						Env:               nil,

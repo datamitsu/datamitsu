@@ -1,6 +1,5 @@
-// Package tooling plans and executes managed tool operations: it groups tasks
-// by priority, runs them through a bounded worker pool, and classifies their
-// results for fail-fast reporting.
+// Package tooling plans managed tool operations and dispatches ready tasks under
+// a shared process limit.
 package tooling
 
 import (
@@ -8,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/rand"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -92,6 +90,7 @@ type Executor struct {
 	envObserver          func(environ []string)
 	stepCallback         StepCallback
 	steps                int
+	processSlots         chan struct{} //exhaustruct:optional
 	capturePatches       bool
 	limits               ParseLimits
 
@@ -157,12 +156,8 @@ type TaskStartCallback func(taskID, toolName, relativeDir string)
 // the task taskID is processed.
 type FileProgressCallback func(taskID, toolName string, fileIndex, totalFiles int, success bool)
 
-// StepCallback is called after each step of an execution: the tasks of one
-// parallel group, which ran together — alone, or at once over disjoint file
-// sets — and after every earlier step had ended. step counts the steps of one
-// Execute from 1. It is called after the step's result callbacks, also when a
-// task of the step failed or was cancelled; a step the run never reached is
-// not reported.
+// StepCallback observes a completed fix writer before a conflicting writer can
+// start. An empty task slice requests a final sweep after all writers drain.
 type StepCallback func(step int, tasks []Task)
 
 // NewExecutor creates a new tool executor
@@ -272,93 +267,6 @@ func (e *Executor) SetParserModules(parsers config.MapOfParsers) {
 	e.parserModules = parsers
 }
 
-// Execute runs an execution plan
-func (e *Executor) Execute(ctx context.Context, plan *ExecutionPlan) ([]GroupExecutionResult, error) {
-	log.Debug("starting execution plan", zap.Int("groupCount", len(plan.Groups)))
-	var results []GroupExecutionResult
-
-	// A fresh memo per Execute: an app installed between two runs must be
-	// re-resolved, and only within one run is the answer constant.
-	e.cmdInfos.Store(newCommandInfoMemo())
-	defer e.cmdInfos.Store(nil)
-	e.steps = 0
-
-	e.assignTaskIDs(plan)
-
-	execCtx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	failFast := func() { cancel(errFailFast) }
-
-	for _, group := range plan.Groups {
-		// Check if already cancelled before starting next group
-		if execCtx.Err() != nil {
-			log.Debug("skipping group due to cancellation", zap.Int("priority", group.Priority))
-			break
-		}
-
-		log.Debug("executing group", zap.Int("priority", group.Priority), zap.Int("taskCount", len(group.Tasks)))
-		groupResult := e.executeGroup(execCtx, group, failFast)
-		results = append(results, groupResult)
-
-		log.Debug("group execution completed",
-			zap.Int("priority", group.Priority),
-			zap.Bool("success", groupResult.Success),
-			zap.Int("resultCount", len(groupResult.Results)))
-
-		// Fail-fast: stop on first group failure
-		if e.failFast && !groupResult.Success {
-			log.Debug("fail-fast triggered", zap.Int("priority", group.Priority))
-			failFast()
-			// Collect failed tool errors, skip cancelled tasks (noise from fail-fast)
-			var errorMessages []string
-			for _, r := range groupResult.Results {
-				if !r.Success && !errors.Is(r.Error, errCancelled) && !r.IsCancelled() {
-					// Create identifier with directory for clarity in monorepos
-					toolIdentifier := r.ToolName
-					if r.RelativeDir != "" {
-						toolIdentifier = fmt.Sprintf("%s [%s]", r.ToolName, r.RelativeDir)
-					}
-
-					var msg strings.Builder
-					msg.WriteString(toolIdentifier)
-					msg.WriteString(":")
-
-					// Include error message if present
-					if r.Error != nil {
-						msg.WriteString(" ")
-						msg.WriteString(r.Error.Error())
-					}
-
-					// Include full stdout/stderr output if present
-					if r.Output != "" {
-						if r.Error != nil {
-							msg.WriteString("\n")
-						} else {
-							msg.WriteString(" ")
-						}
-						msg.WriteString(r.Output)
-					}
-
-					// If no error and no output, just mark as failed
-					if r.Error == nil && r.Output == "" {
-						msg.WriteString(" execution failed")
-					}
-
-					errorMessages = append(errorMessages, msg.String())
-				}
-			}
-			if len(errorMessages) > 0 {
-				return results, fmt.Errorf("execution failed:\n%s", strings.Join(errorMessages, "\n"))
-			}
-			// This should not happen, but just in case
-			return results, fmt.Errorf("group with priority %d failed (no failed tools found)", group.Priority)
-		}
-	}
-
-	log.Debug("execution plan completed", zap.Int("totalGroups", len(results)))
-	return results, nil
-}
-
 // SetEnvObserver wires a function handed the environment of every tool process
 // the executor builds, as the process gets it — placeholders expanded, app and
 // operation env layered. It is called concurrently.
@@ -379,7 +287,7 @@ func (e *Executor) TaskDir(task Task) string {
 	return e.getRelativeDir(e.getWorkingDir(task))
 }
 
-// endStep reports that the tasks of one parallel group have ended.
+// endStep numbers the observations recorded during a fix operation.
 func (e *Executor) endStep(tasks []Task) {
 	e.steps++
 	if e.stepCallback != nil {
@@ -401,215 +309,6 @@ func (e *Executor) assignTaskIDs(plan *ExecutionPlan) {
 			task.ID = fmt.Sprintf("%s:%s:%d", task.ToolName, e.TaskDir(*task), seq)
 		}
 	}
-}
-
-// executeGroup executes a task group. failFast cancels the whole run; it is
-// called only when the executor runs with fail-fast.
-func (e *Executor) executeGroup(ctx context.Context, group TaskGroup, failFast func()) (result GroupExecutionResult) {
-	startTime := time.Now()
-	log.Debug("executeGroup start", zap.Int("priority", group.Priority), zap.Int("tasks", len(group.Tasks)))
-	result = GroupExecutionResult{
-		Results:           nil,
-		WallClockDuration: 0,
-		Priority:          group.Priority,
-		Success:           true,
-	}
-
-	// Recorded in a defer, not at the bottom of the function: the two fail-fast
-	// branches below return early, and they used to skip the assignment
-	// entirely. A group that failed fast therefore reported a wall-clock time of
-	// zero, and the run footer showed "done in 0ms" for a run that had just spent
-	// seconds spawning processes — with several groups, it silently reported the
-	// sum of only the groups that did not fail.
-	defer func() {
-		result.WallClockDuration = time.Since(startTime).Milliseconds()
-	}()
-
-	// Detect overlaps within the group to determine parallelization strategy
-	parallelGroups := e.detectParallelGroups(group.Tasks)
-	log.Debug("parallel groups detected", zap.Int("parallelGroupCount", len(parallelGroups)))
-
-	// Execute each parallel group sequentially
-	for i, parallelTasks := range parallelGroups {
-		// Check if context is cancelled before starting next parallel group
-		if ctx.Err() != nil {
-			log.Debug("skipping parallel group due to cancellation", zap.Int("groupIndex", i))
-			break
-		}
-
-		log.Debug("processing parallel group", zap.Int("groupIndex", i), zap.Int("taskCount", len(parallelTasks)))
-		if len(parallelTasks) == 1 {
-			// Single task - execute directly
-			log.Debug("executing single task", zap.String("toolName", parallelTasks[0].ToolName))
-			taskResult := e.executeTask(ctx, parallelTasks[0])
-			result.Results = append(result.Results, taskResult)
-
-			// Call callback if set
-			if e.resultCallback != nil {
-				e.resultCallback(taskResult)
-			}
-			e.endStep(parallelTasks)
-
-			if !taskResult.Success {
-				result.Success = false
-				if e.failFast {
-					failFast()
-					return result
-				}
-			}
-		} else {
-			// Multiple non-overlapping tasks - execute in parallel
-			log.Debug("executing tasks in parallel", zap.Int("parallelTaskCount", len(parallelTasks)))
-			taskResults := e.executeTasksParallel(ctx, parallelTasks, failFast)
-			result.Results = append(result.Results, taskResults...)
-			log.Debug("parallel execution completed", zap.Int("resultCount", len(taskResults)))
-
-			// Call callback for each result if set
-			if e.resultCallback != nil {
-				for _, tr := range taskResults {
-					e.resultCallback(tr)
-				}
-			}
-			e.endStep(parallelTasks)
-
-			for _, tr := range taskResults {
-				if !tr.Success {
-					result.Success = false
-					if e.failFast {
-						failFast()
-						return result
-					}
-				}
-			}
-		}
-	}
-
-	return result
-}
-
-// detectParallelGroups detects which tasks can run in parallel
-func (e *Executor) detectParallelGroups(tasks []Task) [][]Task {
-	log.Debug("detectParallelGroups start", zap.Int("taskCount", len(tasks)))
-	var groups [][]Task
-	used := make(map[int]bool)
-
-	for i, task1 := range tasks {
-		if used[i] {
-			continue
-		}
-
-		// Start a new parallel group with this task
-		parallelGroup := []Task{task1}
-		used[i] = true
-
-		// Find other tasks that don't overlap with any task in this group
-		for j, task2 := range tasks {
-			if used[j] {
-				continue
-			}
-
-			hasOverlapWithGroup := false
-			for _, groupTask := range parallelGroup {
-				if HasOverlap(groupTask, task2) {
-					log.Debug("overlap detected",
-						zap.String("task1", groupTask.ToolName),
-						zap.String("task2", task2.ToolName))
-					hasOverlapWithGroup = true
-					break
-				}
-			}
-
-			if !hasOverlapWithGroup {
-				log.Debug("adding task to parallel group",
-					zap.String("toolName", task2.ToolName),
-					zap.Int("groupSize", len(parallelGroup)))
-				parallelGroup = append(parallelGroup, task2)
-				used[j] = true
-			}
-		}
-
-		log.Debug("parallel group formed", zap.Int("groupIndex", len(groups)), zap.Int("groupSize", len(parallelGroup)))
-		groups = append(groups, parallelGroup)
-	}
-
-	log.Debug("detectParallelGroups completed", zap.Int("parallelGroupCount", len(groups)))
-	return groups
-}
-
-// executeTasksParallel executes multiple tasks in parallel with worker pool limiting.
-// failFast is called on first failure when fail-fast is enabled, so that sibling tasks
-// waiting for the semaphore (or running via exec.CommandContext) are stopped promptly.
-func (e *Executor) executeTasksParallel(ctx context.Context, tasks []Task, failFast func()) []ExecutionResult {
-	maxWorkers := env.GetMaxParallelWorkers()
-	log.Debug("executeTasksParallel start",
-		zap.Int("taskCount", len(tasks)),
-		zap.Int("maxWorkers", maxWorkers))
-
-	results := make([]ExecutionResult, len(tasks))
-	var wg sync.WaitGroup
-
-	// Shuffle tasks to improve load balancing with random distribution.
-	// This helps avoid worst-case scenario where slow tasks all start late,
-	// leaving workers idle. On average, slow tasks will be distributed
-	// throughout the execution, keeping workers busy.
-	taskIndices := make([]int, len(tasks))
-	for i := range taskIndices {
-		taskIndices[i] = i
-	}
-	rng := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // G404: non-cryptographic use (task shuffling for load balancing); math/rand is intentional
-	rng.Shuffle(len(taskIndices), func(i, j int) {
-		taskIndices[i], taskIndices[j] = taskIndices[j], taskIndices[i]
-	})
-
-	// Create a semaphore to limit concurrent workers
-	semaphore := make(chan struct{}, maxWorkers)
-
-	for _, origIdx := range taskIndices {
-		task := tasks[origIdx]
-		i := origIdx
-		wg.Add(1)
-		log.Debug("spawning parallel task", zap.Int("index", i), zap.String("toolName", task.ToolName))
-		go func(idx int, t Task) {
-			defer wg.Done()
-
-			// Check if context is cancelled before acquiring semaphore
-			select {
-			case <-ctx.Done():
-				log.Debug("parallel task skipped due to cancellation",
-					zap.Int("index", idx), zap.String("toolName", t.ToolName))
-				results[idx] = e.unstartedResult(ctx, t)
-				return
-			case semaphore <- struct{}{}:
-				// Acquired semaphore slot
-			}
-			defer func() { <-semaphore }() // Release slot when done
-
-			// Check again after acquiring semaphore in case context was cancelled while waiting
-			if ctx.Err() != nil {
-				log.Debug("parallel task skipped after semaphore due to cancellation",
-					zap.Int("index", idx), zap.String("toolName", t.ToolName))
-				results[idx] = e.unstartedResult(ctx, t)
-				return
-			}
-
-			log.Debug("parallel task started", zap.Int("index", idx), zap.String("toolName", t.ToolName))
-			results[idx] = e.executeTask(ctx, t)
-			log.Debug("parallel task completed",
-				zap.Int("index", idx),
-				zap.String("toolName", t.ToolName),
-				zap.Bool("success", results[idx].Success))
-
-			if e.failFast && !results[idx].Success {
-				log.Debug("fail-fast: cancelling sibling parallel tasks",
-					zap.Int("index", idx), zap.String("toolName", t.ToolName))
-				failFast()
-			}
-		}(i, task)
-	}
-
-	wg.Wait()
-	log.Debug("executeTasksParallel completed", zap.Int("taskCount", len(tasks)))
-	return results
 }
 
 // unstartedResult is the result of a task cancelled while it waited for a
@@ -1467,7 +1166,7 @@ func (e *Executor) executePerFile(ctx context.Context, task Task, cmdInfo *binma
 		}
 
 		procStart := time.Now()
-		stdoutBytes, stderrBytes, err := e.runCommandIO(cmd, stdinContent, separate)
+		stdoutBytes, stderrBytes, err := e.runToolCommand(ctx, cmd, stdinContent, separate)
 		procDuration := time.Since(procStart).Milliseconds()
 
 		var output []byte
@@ -1888,7 +1587,7 @@ func (e *Executor) executeBatchChunk(ctx context.Context, task Task, cmdInfo *bi
 	declared := e.parser != nil && task.Tool.OutputParser != nil && !formatMode
 	parseMode := e.parser != nil && !formatMode
 	procStart := time.Now()
-	stdoutBytes, stderrBytes, err := e.runCommandIO(cmd, nil, parseMode)
+	stdoutBytes, stderrBytes, err := e.runToolCommand(ctx, cmd, nil, parseMode)
 	procDuration := time.Since(procStart).Milliseconds()
 
 	output := stdoutBytes
@@ -2466,6 +2165,21 @@ func getExitCode(err error) int {
 
 	// If we can't determine the exit code, return -1
 	return -1
+}
+
+func (e *Executor) runToolCommand(ctx context.Context, cmd *exec.Cmd, stdinContent []byte, separate bool) ([]byte, []byte, error) {
+	if slots := e.processSlots; slots != nil {
+		select {
+		case <-ctx.Done():
+			return nil, nil, fmt.Errorf("wait for a process slot: %w", ctx.Err())
+		case slots <- struct{}{}:
+		}
+		defer func() { <-slots }()
+		if err := ctx.Err(); err != nil {
+			return nil, nil, fmt.Errorf("wait for a process slot: %w", err)
+		}
+	}
+	return e.runCommandIO(cmd, stdinContent, separate)
 }
 
 // runCommandIO runs cmd with optional stdin content and either combined or

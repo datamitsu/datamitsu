@@ -5,7 +5,6 @@ exit code: 1
 ╰<RULE>╯ ╰<RULE>╯
 
 ┏━ lint <RULE>
-┃ fixture
 ::stop-commands::<TOKEN>
 ┃
 ┃ ✗ beta      <DUR> (1 failed)
@@ -29,7 +28,7 @@ exit code: 1
   │  ::error::injected [DL3006]
   └<RULE>
 
-┗━ 2 tools · 2 runs · done in <DUR> · 2 failed · cache 0% <RULE>
+┗━ 2 tools · 2 runs · done in <DUR> · 2 failed · cache 0% (0 hits) <RULE>
 ::<TOKEN>::
 ::error file=Dockerfile,line=1,col=1,title=hadolint(DL3006)::Always tag the version of an image explicitly%0A::error::injected
 ::error title=beta::beta exited 1 without parsable findings

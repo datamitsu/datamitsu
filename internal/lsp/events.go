@@ -39,6 +39,7 @@ func (t *formatTally) addResults(groups []tooling.GroupExecutionResult) {
 	for _, group := range groups {
 		for _, result := range group.Results {
 			if cancelled(result) {
+				t.skipped++
 				continue
 			}
 			if t.tools == nil {
@@ -137,21 +138,21 @@ func leftOutNotice(file string, left []leftOut) string {
 // watchdogNotice explains a save the watchdog cut short and how to avoid it.
 func watchdogNotice(file string, ran, total, limitMs int, notRun []tooling.TaskGroup) string {
 	return fmt.Sprintf(
-		"format %s: stopped after %d of %d tool groups: the %dms format timeout elapsed; did not run: %s. "+
+		"format %s: stopped after %d of %d tool tasks: the %dms format timeout elapsed; did not run: %s. "+
 			"Raise datamitsu.format.timeoutMs / DATAMITSU_LSP_FORMAT_TIMEOUT_MS, or narrow format.widenTo",
 		file, ran, total, limitMs, strings.Join(groupTools(notRun), ", "))
 }
 
-// cancelNotice says how far a cancelled save got. Every group that started ran
+// cancelNotice says how far a cancelled save got. Every task that started ran
 // to completion: a running tool is never interrupted.
 func cancelNotice(file string, ran, total int, notRun []tooling.TaskGroup) string {
 	switch {
 	case ran == 0:
 		return fmt.Sprintf("format %s: cancelled before any tool ran", file)
 	case len(notRun) == 0:
-		return fmt.Sprintf("format %s: cancelled after %d of %d tool groups; every group ran", file, ran, total)
+		return fmt.Sprintf("format %s: cancelled after %d of %d tool tasks; every task ran", file, ran, total)
 	}
-	return fmt.Sprintf("format %s: cancelled after %d of %d tool groups; did not run: %s",
+	return fmt.Sprintf("format %s: cancelled after %d of %d tool tasks; did not run: %s",
 		file, ran, total, strings.Join(groupTools(notRun), ", "))
 }
 

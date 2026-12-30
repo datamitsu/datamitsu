@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { readLocation, viewURL } from "./embedding.ts";
 import { type Manifest, readRoute, type Route } from "./model.ts";
-import { select } from "./selection.ts";
+import { operationGraph, select } from "./selection.ts";
 
 const data: Manifest = {
   apps: [
@@ -46,7 +46,6 @@ const data: Manifest = {
           excludeGlobs: [],
           globs: ["**/*.js"],
           kind: "lint",
-          priority: 1,
           scope: "project",
         },
       ],
@@ -63,7 +62,6 @@ const data: Manifest = {
           excludeGlobs: [],
           globs: ["**/*"],
           kind: "fix",
-          priority: 2,
           scope: "project",
         },
       ],
@@ -80,7 +78,6 @@ const data: Manifest = {
           excludeGlobs: [],
           globs: ["**/*.py"],
           kind: "lint",
-          priority: 3,
           scope: "project",
         },
         {
@@ -88,7 +85,6 @@ const data: Manifest = {
           excludeGlobs: [],
           globs: ["**/*.py"],
           kind: "fix",
-          priority: 4,
           scope: "project",
         },
       ],
@@ -105,7 +101,6 @@ const data: Manifest = {
           excludeGlobs: [],
           globs: ["**/*.py"],
           kind: "lint",
-          priority: 5,
           scope: "repository",
         },
       ],
@@ -118,6 +113,32 @@ const data: Manifest = {
 };
 
 const route = (query: string): Route => readRoute(`#/universe?${query}`, data);
+
+test("the project graph retains only applicable tools and same-operation edges", () => {
+  const snapshot = structuredClone(data);
+  snapshot.currentProjectTypes = ["python-package"];
+  const ruff = snapshot.tools.find((tool) => tool.id === "ruff")!;
+  ruff.operations.find((op) => op.kind === "lint")!.dependsOn = ["mypy", "prettier"];
+  const global = readRoute("#/operations?list=graph&project=npm", snapshot);
+  const local = readRoute("#/operations?list=graph&graphScope=current&operation=lint", snapshot);
+  assert.deepEqual(
+    select(snapshot, global).tools.map((tool) => tool.id),
+    ["eslint", "prettier", "ruff", "mypy"],
+  );
+  const graph = operationGraph(select(snapshot, local).tools, local.operation);
+  assert.deepEqual(
+    graph.nodes.map((node) => node.id),
+    ["lint:ruff", "lint:mypy"],
+  );
+  assert.deepEqual(
+    graph.dependencies.map(({ prerequisites, target }) => [
+      target.id,
+      prerequisites.map((node) => node.id),
+    ]),
+    [["lint:ruff", ["lint:mypy"]]],
+  );
+  assert.equal(readRoute("#/operations?list=graph&graphScope=current", data).graphScope, undefined);
+});
 
 test("one selection answers for every view and every counter", () => {
   // What each view renders, named the way the components read it: if a view were

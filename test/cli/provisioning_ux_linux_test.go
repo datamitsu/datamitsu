@@ -229,7 +229,7 @@ func assertProvisioningTTY(t *testing.T, dir string, width uint16) {
 		t.Fatalf("TTY preparation has no live byte progress:\n%s", preparation)
 	}
 	clean := regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`).ReplaceAllString(preparation, "")
-	if !strings.Contains(clean, "queued 1: pending-c") {
+	if !strings.Contains(clean, "pending: pending-c") {
 		t.Fatalf("missing pending tools while workers are busy:\n%s", clean)
 	}
 	if width == 104 && !regexp.MustCompile(`[KM]iB/s ~[0-9]+s`).MatchString(clean) {

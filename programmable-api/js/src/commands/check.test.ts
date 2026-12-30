@@ -19,15 +19,19 @@ describe("check", () => {
   it("check with explain='json' parses and returns PlanJSON", async () => {
     const fixPlan = {
       cwdPath: "/root",
-      groups: [],
+      maxWorkers: 4,
       operation: "fix",
       rootPath: "/root",
+      skipped: [],
+      tasks: [],
     };
     const lintPlan = {
       cwdPath: "/root",
-      groups: [],
+      maxWorkers: 4,
       operation: "lint",
       rootPath: "/root",
+      skipped: [],
+      tasks: [],
     };
     mockSpawn.mock.mockImplementation(() =>
       Promise.resolve({
@@ -52,9 +56,11 @@ describe("check", () => {
   it("check with explain='json' handles single JSON object", async () => {
     const plan = {
       cwdPath: "/root",
-      groups: [],
+      maxWorkers: 4,
       operation: "fix",
       rootPath: "/root",
+      skipped: [],
+      tasks: [],
     };
     mockSpawn.mock.mockImplementation(() =>
       Promise.resolve({

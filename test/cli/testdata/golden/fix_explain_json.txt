@@ -3,32 +3,24 @@
   "operation": "fix",
   "rootPath": "<TMP>",
   "cwdPath": "<TMP>",
-  "groups": [
+  "tasks": [
     {
-      "priority": 0,
-      "parallelGroups": [
-        {
-          "canRunInParallel": false,
-          "tasks": [
-            {
-              "toolName": "alpha",
-              "app": "alpha-bin",
-              "args": [
-                "--write"
-              ],
-              "scope": "repository",
-              "granularity": "repo",
-              "arity": "none",
-              "coverage": "complete",
-              "workingDir": "<TMP>",
-              "files": [],
-              "fileCount": 0,
-              "failOn": "error"
-            }
-          ]
-        }
-      ]
+      "id": 1,
+      "toolName": "alpha",
+      "app": "alpha-bin",
+      "args": [
+        "--write"
+      ],
+      "scope": "repository",
+      "granularity": "repo",
+      "arity": "none",
+      "coverage": "complete",
+      "workingDir": "<TMP>",
+      "files": [],
+      "fileCount": 0,
+      "failOn": "error"
     }
   ],
-  "skipped": []
+  "skipped": [],
+  "maxWorkers": 2
 }

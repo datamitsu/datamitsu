@@ -68,7 +68,7 @@ console.log(result.success); // true
 // Get a structured execution plan
 const plan = await fix({ explain: "json" });
 if (plan.success) {
-  console.log(plan.plan.groups); // PlanJSON structure
+  console.log(plan.plan.tasks); // Planned tasks and their prerequisites
 }
 ```
 
@@ -153,12 +153,8 @@ await fix({ files: ["src/app.ts", "src/utils.ts"] });
 // Get execution plan as JSON
 const plan = await fix({ explain: "json" });
 if (plan.success) {
-  for (const group of plan.plan.groups) {
-    for (const pg of group.parallelGroups) {
-      for (const task of pg.tasks) {
-        console.log(`${task.toolName}: ${task.fileCount} files`);
-      }
-    }
+  for (const task of plan.plan.tasks) {
+    console.log(`${task.toolName}: ${task.fileCount} files`);
   }
 }
 
@@ -476,10 +472,12 @@ Returned by fix/lint/check when using `explain: "json"`. Represents the full exe
 
 ```typescript
 interface PlanJSON {
-  operation: string; // "fix", "lint", or "check"
+  configuration?: string; // Configuration name
+  operation: string; // "fix" or "lint"
   rootPath: string; // Git repository root
   cwdPath: string; // Current working directory
-  groups: GroupJSON[]; // Ordered execution groups
+  tasks: TaskJSON[]; // Tasks and their declared prerequisites
+  maxWorkers: number; // Maximum concurrent workers
   skipped: SkippedToolJSON[]; // Tools that will not run; empty when none
 }
 
@@ -490,17 +488,10 @@ interface SkippedToolJSON {
   detail?: string; // Configured skipReason, or the unsupported platform
 }
 
-interface GroupJSON {
-  priority: number; // Execution priority
-  parallelGroups: ParallelGroupJSON[]; // Groups within this priority
-}
-
-interface ParallelGroupJSON {
-  canRunInParallel: boolean; // Whether tasks can run concurrently
-  tasks: TaskJSON[]; // Tasks in this parallel group
-}
-
 interface TaskJSON {
+  id: number; // Unique within the plan
+  dependsOn?: number[]; // IDs of prerequisite tasks
+  failOn: string; // Finding severity threshold
   toolName: string; // Tool identifier
   app: string; // Binary/application name
   args: string[]; // Command arguments

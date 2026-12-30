@@ -80,7 +80,7 @@ func TestCollectTasksEmptySelectionPlansNothing(t *testing.T) {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[config.OperationType]config.ToolOperation{
-					config.OpFix: {Arity: "", Granularity: "", ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "fmt", Args: []string{"{files}"}, Scope: config.ToolScopeRepository, Globs: []string{"**/*.go"}},
+					config.OpFix: {Arity: "", Granularity: "", ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "fmt", Args: []string{"{files}"}, Scope: config.ToolScopeRepository, Globs: []string{"**/*.go"}},
 				},
 			},
 			"whole-project": {
@@ -89,7 +89,7 @@ func TestCollectTasksEmptySelectionPlansNothing(t *testing.T) {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[config.OperationType]config.ToolOperation{
-					config.OpFix: {Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tidy", Args: []string{"run"}, Scope: config.ToolScopeRepository},
+					config.OpFix: {Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tidy", Args: []string{"run"}, Scope: config.ToolScopeRepository},
 				},
 			},
 		},
@@ -147,10 +147,10 @@ func TestCollectTasksNarrowableRepositoryToolRunsFromSubdirectory(t *testing.T) 
 					SkipReason:   "",
 					OutputParser: nil, Operations: map[config.OperationType]config.ToolOperation{
 						config.OpFix: {
-							Arity:             "",
-							Granularity:       "",
-							ExcludeGlobs:      nil,
-							Priority:          0,
+							Arity:        "",
+							Granularity:  "",
+							ExcludeGlobs: nil,
+
 							Cache:             nil,
 							InvalidateOn:      nil,
 							Env:               nil,
@@ -173,10 +173,10 @@ func TestCollectTasksNarrowableRepositoryToolRunsFromSubdirectory(t *testing.T) 
 					SkipReason:   "",
 					OutputParser: nil, Operations: map[config.OperationType]config.ToolOperation{
 						config.OpFix: {
-							Arity:             "",
-							Granularity:       "",
-							ExcludeGlobs:      nil,
-							Priority:          0,
+							Arity:        "",
+							Granularity:  "",
+							ExcludeGlobs: nil,
+
 							Cache:             nil,
 							InvalidateOn:      nil,
 							Env:               nil,
@@ -253,10 +253,10 @@ func TestCollectTasksWidenToRepoRunsNonNarrowableTools(t *testing.T) {
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[config.OperationType]config.ToolOperation{
 					config.OpFix: {
-						Arity:             "",
-						Granularity:       "",
-						ExcludeGlobs:      nil,
-						Priority:          0,
+						Arity:        "",
+						Granularity:  "",
+						ExcludeGlobs: nil,
+
 						Cache:             nil,
 						InvalidateOn:      nil,
 						Env:               nil,
@@ -318,10 +318,10 @@ func TestCollectTasksWidenToRepoWidensAnExplicitPathSelection(t *testing.T) {
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[config.OperationType]config.ToolOperation{
 					config.OpFix: {
-						Arity:             "",
-						Granularity:       "",
-						ExcludeGlobs:      nil,
-						Priority:          0,
+						Arity:        "",
+						Granularity:  "",
+						ExcludeGlobs: nil,
+
 						Cache:             nil,
 						InvalidateOn:      nil,
 						Env:               nil,
@@ -384,10 +384,10 @@ func TestCollectTasksKeepsExplicitPathsOutsideCwd(t *testing.T) {
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[config.OperationType]config.ToolOperation{
 					config.OpFix: {
-						Arity:             "",
-						Granularity:       "",
-						ExcludeGlobs:      nil,
-						Priority:          0,
+						Arity:        "",
+						Granularity:  "",
+						ExcludeGlobs: nil,
+
 						Cache:             nil,
 						InvalidateOn:      nil,
 						Env:               nil,
@@ -448,10 +448,10 @@ func TestCollectTasksFromBelowAProjectRoot(t *testing.T) {
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[config.OperationType]config.ToolOperation{
 					config.OpFix: {
-						Arity:             "",
-						Granularity:       "",
-						ExcludeGlobs:      nil,
-						Priority:          0,
+						Arity:        "",
+						Granularity:  "",
+						ExcludeGlobs: nil,
+
 						Cache:             nil,
 						InvalidateOn:      nil,
 						Env:               nil,

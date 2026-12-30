@@ -18,7 +18,6 @@ const data: Manifest = {
           excludeGlobs: [],
           globs: ["**/*.ts"],
           kind: "fix",
-          priority: 3,
           scope: "per-project",
         },
       ],

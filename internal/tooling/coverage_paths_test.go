@@ -59,9 +59,9 @@ func TestFilterTasksBySelectedTools(t *testing.T) {
 	planner := NewPlanner("/repo", "/repo", nil, tools, config.MapOfProjectTypes{}, nil)
 
 	tasks := []Task{
-		{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "eslint"},
-		{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "gofmt"},
-		{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "shellcheck"},
+		{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "eslint"},
+		{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "gofmt"},
+		{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "shellcheck"},
 	}
 
 	t.Run("filters to selected subset", func(t *testing.T) {
@@ -221,7 +221,7 @@ func TestCreatePerProjectTasksWithFiles(t *testing.T) {
 			inherited:    zerovalue_toolenv.Inherited{},
 			ID:           "",
 			Operation:    "",
-			OpConfig:     config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil},
+			OpConfig:     config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil},
 			Files:        nil,
 			ProjectPath:  "",
 			UnitDir:      "",
@@ -276,7 +276,7 @@ func TestCreatePerProjectTasksWithFiles(t *testing.T) {
 			inherited:    zerovalue_toolenv.Inherited{},
 			ID:           "",
 			Operation:    "",
-			OpConfig:     config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil},
+			OpConfig:     config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil},
 			Files:        nil,
 			ProjectPath:  "",
 			UnitDir:      "",
@@ -322,7 +322,7 @@ func TestCreatePerProjectTasksWithFiles(t *testing.T) {
 			cachedProjects:     projects,
 			cacheInitialized:   true,
 		}
-		base := Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "any", Tool: config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil, Name: "any"}}
+		base := Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "any", Tool: config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil, Name: "any"}}
 		tasks := planner.createPerProjectTasksWithFiles(context.Background(), base, nil)
 		if len(tasks) != 3 {
 			t.Fatalf("expected 3 tasks (all projects), got %d", len(tasks))
@@ -333,55 +333,6 @@ func TestCreatePerProjectTasksWithFiles(t *testing.T) {
 // TestFormatParallelizationInfo covers the three rendering branches: a single
 // sequential task, all-parallel (with and without exceeding the worker pool),
 // and multiple parallel groups.
-func TestFormatParallelizationInfo(t *testing.T) {
-	f := NewDetailedFormatter()
-
-	mkTasks := func(n int) []Task {
-		tasks := make([]Task, n)
-		for i := range tasks {
-			tasks[i] = Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "tool"}
-		}
-		return tasks
-	}
-
-	t.Run("single task is sequential", func(t *testing.T) {
-		got := f.formatParallelizationInfo(mkTasks(1), [][]Task{mkTasks(1)})
-		if !strings.Contains(got, "Single task (sequential)") {
-			t.Errorf("got %q, want single-task message", got)
-		}
-	})
-
-	t.Run("all tasks parallel, within worker pool", func(t *testing.T) {
-		t.Setenv("DATAMITSU_MAX_PARALLEL_WORKERS", "8")
-		tasks := mkTasks(3)
-		got := f.formatParallelizationInfo(tasks, [][]Task{tasks})
-		if !strings.Contains(got, "All 3 tasks can run in parallel") {
-			t.Errorf("got %q, want all-parallel message", got)
-		}
-		if strings.Contains(got, "Worker Pool Limit") {
-			t.Errorf("got %q, did not expect worker-pool note under the limit", got)
-		}
-	})
-
-	t.Run("all tasks parallel, exceeding worker pool", func(t *testing.T) {
-		t.Setenv("DATAMITSU_MAX_PARALLEL_WORKERS", "2")
-		tasks := mkTasks(5)
-		got := f.formatParallelizationInfo(tasks, [][]Task{tasks})
-		if !strings.Contains(got, "Worker Pool Limit: max 2 concurrent workers") {
-			t.Errorf("got %q, want worker-pool limit note", got)
-		}
-	})
-
-	t.Run("multiple parallel groups", func(t *testing.T) {
-		tasks := mkTasks(4)
-		groups := [][]Task{mkTasks(2), mkTasks(2)}
-		got := f.formatParallelizationInfo(tasks, groups)
-		if !strings.Contains(got, "2 parallel groups") {
-			t.Errorf("got %q, want multi-group message", got)
-		}
-	})
-}
-
 // TestExecuteBatchDryRun drives executeBatch through its branches in dry-run
 // mode (no real command execution): whole-project mode, a single chunk, and
 // the multi-chunk parallel fan-out.
@@ -403,7 +354,7 @@ func TestExecuteBatchDryRun(t *testing.T) {
 			UnitGuards:   nil,
 			Coverage:     "",
 			ToolName:     "gofmt",
-			OpConfig:     config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopeRepository, Args: []string{"-l"}},
+			OpConfig:     config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopeRepository, Args: []string{"-l"}},
 		}
 		res := e.executeBatch(context.Background(), task, cmdInfo, "/repo", time.Now())
 		if !res.Success {
@@ -428,7 +379,7 @@ func TestExecuteBatchDryRun(t *testing.T) {
 			Coverage:     "",
 			ToolName:     "eslint",
 			Files:        []string{"/repo/a.js", "/repo/b.js"},
-			OpConfig:     config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile, Args: []string{"--fix", "{files}"}},
+			OpConfig:     config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile, Args: []string{"--fix", "{files}"}},
 		}
 		res := e.executeBatch(context.Background(), task, cmdInfo, "/repo", time.Now())
 		if !res.Success {
@@ -455,7 +406,7 @@ func TestExecuteBatchDryRun(t *testing.T) {
 			Coverage:     "",
 			ToolName:     "prettier",
 			Files:        []string{"/repo/long-name-file-1.ts", "/repo/long-name-file-2.ts", "/repo/long-name-file-3.ts"},
-			OpConfig:     config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile, Args: []string{"--write", "{files}"}},
+			OpConfig:     config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile, Args: []string{"--write", "{files}"}},
 		}
 		res := e.executeBatch(context.Background(), task, cmdInfo, "/repo", time.Now())
 		if !res.Success {
@@ -490,7 +441,7 @@ func TestExecuteBatchChunksParallelCancelled(t *testing.T) {
 		UnitGuards:   nil,
 		Coverage:     "",
 		ToolName:     "prettier",
-		OpConfig:     config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile, Args: []string{"--write", "{files}"}},
+		OpConfig:     config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile, Args: []string{"--write", "{files}"}},
 	}
 	chunks := [][]string{{"a.ts"}, {"b.ts"}, {"c.ts"}}
 	res := e.executeBatchChunksParallel(ctx, task, cmdInfo, "/repo", chunks, time.Now())

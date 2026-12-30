@@ -113,7 +113,9 @@ type ToolOperation struct {
 	Granularity  ToolGranularity `json:"granularity,omitempty"`
 	Globs        []string        `json:"globs,omitempty"`
 	ExcludeGlobs []string        `json:"excludeGlobs,omitempty"`
-	Priority     int             `json:"priority,omitempty"`
+	DependsOn    []string        `json:"dependsOn,omitempty"` //exhaustruct:optional
+	// AllowFailedDependencies keeps the ordering edges without requiring success.
+	AllowFailedDependencies bool `json:"allowFailedDependencies,omitempty"` //exhaustruct:optional
 	// Cache defaults on for file/unit granularity and off for repository verdicts.
 	Cache *bool `json:"cache,omitempty"`
 	// InvalidateOn adds unit/repository verdict guards resolved through ancestors.

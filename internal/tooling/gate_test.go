@@ -164,7 +164,7 @@ func TestThresholdGate(t *testing.T) {
 				Coverage:     "",
 				ToolName:     "tool",
 				Tool:         config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, Name: "tool", OutputParser: &config.OutputParser{Module: "core", Parser: "tool"}},
-				OpConfig:     config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, FailOn: c.own},
+				OpConfig:     config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, FailOn: c.own},
 			}
 			extraction := c.extraction
 			if extraction == "" {
@@ -250,7 +250,7 @@ func TestThresholdGateAsksTheModuleThatParsed(t *testing.T) {
 			asked = append(asked, module)
 			return module == EmbeddedParserModule
 		}, nil)
-		task := Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "ruff", Tool: config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil, Name: "ruff"}}
+		task := Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "ruff", Tool: config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil, Name: "ruff"}}
 		proc := ProcessResult{
 			ID:              "",
 			Files:           nil,

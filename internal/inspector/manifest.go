@@ -14,12 +14,13 @@ type Manifest struct {
 	SchemaVersion int `json:"schemaVersion"`
 	// Name is the configuration's own name, already defaulted, so every consumer
 	// of a snapshot shows the same label without repeating the fallback.
-	Name           string          `json:"name"`
-	Version        string          `json:"version"`
-	Apps           []App           `json:"apps"`
-	Tools          []Tool          `json:"tools"`
-	ProjectTypes   []ProjectType   `json:"projectTypes"`
-	ManagedConfigs []ManagedConfig `json:"managedConfigs"`
+	Name                string          `json:"name"`
+	Version             string          `json:"version"`
+	Apps                []App           `json:"apps"`
+	Tools               []Tool          `json:"tools"`
+	ProjectTypes        []ProjectType   `json:"projectTypes"`
+	CurrentProjectTypes []string        `json:"currentProjectTypes,omitempty"`
+	ManagedConfigs      []ManagedConfig `json:"managedConfigs"`
 }
 
 // App identifies an executable without its installation payload or environment.
@@ -54,7 +55,7 @@ type Operation struct {
 	Kind         config.OperationType `json:"kind"`
 	App          string               `json:"app"`
 	Scope        config.ToolScope     `json:"scope"`
-	Priority     int                  `json:"priority"`
+	DependsOn    []string             `json:"dependsOn,omitempty"`
 	Globs        []string             `json:"globs"`
 	ExcludeGlobs []string             `json:"excludeGlobs"`
 }
@@ -93,7 +94,7 @@ type ManagedConfig struct {
 // Snapshot omits executable content, environment values, arguments and download
 // credentials so the artifact contains display metadata rather than a runnable config.
 func Snapshot(cfg *config.Config, version string) Manifest {
-	m := Manifest{SchemaVersion: protocol.SchemaVersion, Name: cfg.DisplayName(), Version: version, Apps: []App{}, Tools: []Tool{}, ProjectTypes: []ProjectType{}, ManagedConfigs: []ManagedConfig{}}
+	m := Manifest{SchemaVersion: protocol.SchemaVersion, Name: cfg.DisplayName(), Version: version, Apps: []App{}, Tools: []Tool{}, ProjectTypes: []ProjectType{}, CurrentProjectTypes: nil, ManagedConfigs: []ManagedConfig{}}
 	for name, app := range cfg.Apps {
 		kind, version := appKind(app)
 		deps := make([]Dependency, 0, len(app.DependsOn))
@@ -110,7 +111,7 @@ func Snapshot(cfg *config.Config, version string) Manifest {
 				if scope == "" {
 					scope = config.ToolScopePerProject
 				}
-				t.Operations = append(t.Operations, Operation{Kind: kind, App: op.App, Scope: scope, Priority: op.Priority, Globs: list(op.Globs), ExcludeGlobs: list(op.ExcludeGlobs)})
+				t.Operations = append(t.Operations, Operation{Kind: kind, App: op.App, Scope: scope, DependsOn: list(op.DependsOn), Globs: list(op.Globs), ExcludeGlobs: list(op.ExcludeGlobs)})
 			}
 		}
 		m.Tools = append(m.Tools, t)

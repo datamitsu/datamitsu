@@ -46,18 +46,12 @@ globalThis.getMinVersion = () => "0.0.0";
 type planShape struct {
 	Operation string `json:"operation"`
 	RootPath  string `json:"rootPath"`
-	Groups    []struct {
-		Priority       int `json:"priority"`
-		ParallelGroups []struct {
-			CanRunInParallel bool `json:"canRunInParallel"`
-			Tasks            []struct {
-				ToolName string   `json:"toolName"`
-				App      string   `json:"app"`
-				Args     []string `json:"args"`
-				Scope    string   `json:"scope"`
-			} `json:"tasks"`
-		} `json:"parallelGroups"`
-	} `json:"groups"`
+	Tasks     []struct {
+		ToolName string   `json:"toolName"`
+		App      string   `json:"app"`
+		Args     []string `json:"args"`
+		Scope    string   `json:"scope"`
+	} `json:"tasks"`
 	Skipped []any `json:"skipped"`
 }
 
@@ -70,7 +64,7 @@ func runExplain(t *testing.T, cmd, mode string) string {
 	cfg := p.WriteFile("tools.config.js", explainToolsConfigJS)
 	norm := clitest.NewNormalizer().MaskPath(p.Dir, "<TMP>")
 
-	res := clitest.Run(t, clitest.RunOptions{CacheDir: "", Env: nil, Stdin: "", Timeout: 0, Dir: p.Dir},
+	res := clitest.Run(t, clitest.RunOptions{Dir: p.Dir, CacheDir: "", Stdin: "", Timeout: 0, Env: []string{"DATAMITSU_MAX_PARALLEL_WORKERS=2"}},
 		"--no-auto-config", "--config", cfg, cmd, "--explain="+mode)
 	if res.ExitCode != 0 {
 		t.Fatalf("`%s --explain=%s` exit = %d, want 0\nstderr:\n%s", cmd, mode, res.ExitCode, res.Stderr)
@@ -176,20 +170,16 @@ func TestExplainPlanGolden(t *testing.T) {
 					if plan.RootPath != "<TMP>" {
 						t.Errorf("rootPath = %q, want masked <TMP>", plan.RootPath)
 					}
-					if len(plan.Groups) == 0 {
-						t.Fatalf("`%s --explain=json` has no groups:\n%s", cmd, got)
+					if len(plan.Tasks) == 0 {
+						t.Fatalf("`%s --explain=json` has no tasks:\n%s", cmd, got)
 					}
 					if plan.Skipped == nil {
 						t.Errorf("`%s --explain=json` skipped should be an array, not null", cmd)
 					}
 					// Every planned task must name a tool, its backing app, and a scope.
-					for _, g := range plan.Groups {
-						for _, pg := range g.ParallelGroups {
-							for _, task := range pg.Tasks {
-								if task.ToolName == "" || task.App == "" || task.Scope == "" {
-									t.Errorf("incomplete task in plan: %+v", task)
-								}
-							}
+					for _, task := range plan.Tasks {
+						if task.ToolName == "" || task.App == "" || task.Scope == "" {
+							t.Errorf("incomplete task in plan: %+v", task)
 						}
 					}
 				}
@@ -217,12 +207,8 @@ func TestExplainToolsSelection(t *testing.T) {
 		t.Fatalf("not valid JSON: %v\n%s", err, res.Stdout)
 	}
 	names := map[string]bool{}
-	for _, g := range plan.Groups {
-		for _, pg := range g.ParallelGroups {
-			for _, task := range pg.Tasks {
-				names[task.ToolName] = true
-			}
-		}
+	for _, task := range plan.Tasks {
+		names[task.ToolName] = true
 	}
 	if !names["alpha"] || names["beta"] {
 		t.Errorf("`--tools alpha` should plan only alpha, got tools: %v", names)

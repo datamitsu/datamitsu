@@ -5,9 +5,8 @@ exit code: 0
 ╰<RULE>╯ ╰<RULE>╯
 
 ┏━ lint <RULE>
-┃ fixture
 ┃
 ┃ ✓ hadolint  <DUR> · 1 error
-┗━ 1 tools · 1 runs · done in <DUR> · 1 error hidden · cache 0% <RULE>
+┗━ 1 tools · 1 runs · done in <DUR> · 1 error hidden · cache 0% (0 hits) <RULE>
 
 ===STDERR===

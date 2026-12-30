@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,7 +39,7 @@ type entry struct {
 }
 
 // Len is how many dirty files the snapshot holds.
-func (s Snapshot) Len() int { return len(s.entries) }
+func (s *Snapshot) Len() int { return len(s.entries) }
 
 // Environ is the environment a snapshot runs git with: the process's, without
 // the variables that bind git to a hook's repository, but with the index a hook
@@ -58,40 +59,87 @@ func Environ() []string {
 // environment (Environ). An index git cannot read is a failed snapshot, never
 // a reason to read another: snapshots of one run compare against one index.
 func Take(ctx context.Context, root string, env []string) (Snapshot, error) {
-	out, err := status(ctx, root, env)
-	if err != nil {
-		return Snapshot{
-			entries: nil,
-		}, err
-	}
-	paths, err := parse(out)
-	if err != nil {
-		return Snapshot{
-			entries: nil,
-		}, err
-	}
-	s := Snapshot{entries: make(map[string]entry, len(paths))}
-	for path, tracked := range paths {
-		if err := ctx.Err(); err != nil {
-			return Snapshot{
-				entries: nil,
-			}, fmt.Errorf("hash dirty files: %w", err)
-		}
-		e, err := entryOf(ctx, filepath.Join(root, filepath.FromSlash(path)))
-		if err != nil {
-			return Snapshot{
-				entries: nil,
-			}, fmt.Errorf("hash %s: %w", path, err)
-		}
-		e.tracked = tracked
-		s.entries[path] = e
-	}
-	return s, nil
+	return TakePaths(ctx, root, env, nil)
 }
 
-func status(ctx context.Context, root string, env []string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "git", "--no-optional-locks", "status", "--porcelain=v2", "-z",
-		"--untracked-files=all", "--ignore-submodules=all", "--no-renames")
+// TakePaths observes the given repository-relative files or directories.
+func TakePaths(ctx context.Context, root string, env, selected []string) (Snapshot, error) {
+	s := Snapshot{entries: make(map[string]entry)}
+	for {
+		n := len(selected)
+		var size int
+		for i, path := range selected {
+			size += len(path) + 1
+			if i != 0 && size > 16*1024 {
+				n = i
+				break
+			}
+		}
+		out, err := status(ctx, root, env, selected[:n])
+		if err != nil {
+			return Snapshot{}, err
+		}
+		paths, err := parse(out)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		for path, tracked := range paths {
+			if err := ctx.Err(); err != nil {
+				return Snapshot{}, fmt.Errorf("hash dirty files: %w", err)
+			}
+			e, err := entryOf(ctx, filepath.Join(root, filepath.FromSlash(path)))
+			if err != nil {
+				return Snapshot{}, fmt.Errorf("hash %s: %w", path, err)
+			}
+			e.tracked = tracked
+			s.entries[path] = e
+		}
+		if n == len(selected) {
+			return s, nil
+		}
+		selected = selected[n:]
+	}
+}
+
+// Advance compares a scoped snapshot and updates only the part it observed.
+func (s *Snapshot) Advance(after Snapshot, selected []string) []Change {
+	if len(selected) == 0 {
+		changes := s.Diff(after)
+		*s = after
+		return changes
+	}
+	paths := make(map[string]struct{}, len(selected))
+	for _, path := range selected {
+		paths[path] = struct{}{}
+	}
+	old := Snapshot{entries: make(map[string]entry)}
+	for path, prior := range s.entries {
+		for parent := path; parent != "."; parent = filepath.ToSlash(filepath.Dir(parent)) {
+			if _, ok := paths[parent]; ok {
+				old.entries[path] = prior
+				delete(s.entries, path)
+				break
+			}
+		}
+	}
+	if s.entries == nil {
+		s.entries = after.entries
+	} else {
+		maps.Copy(s.entries, after.entries)
+	}
+	return old.Diff(after)
+}
+
+func status(ctx context.Context, root string, env, selected []string) ([]byte, error) {
+	// cspell:ignore pathspecs
+	args := []string{
+		"--no-optional-locks", "--literal-pathspecs", "status", "--porcelain=v2", "-z",
+		"--untracked-files=all", "--ignore-submodules=all", "--no-renames",
+	}
+	if len(selected) > 0 {
+		args = append(append(args, "--"), selected...)
+	}
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = root
 	cmd.Env = env
 	cmd.WaitDelay = time.Second
@@ -248,7 +296,7 @@ type Change struct {
 
 // Diff lists what changed from s to after, over the union of the paths either
 // holds, sorted by path.
-func (s Snapshot) Diff(after Snapshot) []Change {
+func (s *Snapshot) Diff(after Snapshot) []Change {
 	var out []Change
 	for path, a := range after.entries {
 		b, dirtyBefore := s.entries[path]

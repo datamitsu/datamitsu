@@ -61,9 +61,10 @@
       {#each tool.operations as op, index (index)}
         <article class="operation-card">
           <div class="row">
-            <span class="badge {op.kind}">{op.kind}</span><span class="mono muted">
-              Priority {op.priority}
-            </span>
+            <span class="badge {op.kind}">{op.kind}</span>
+            {#if op.dependsOn?.length}
+              <span class="mono muted">After {op.dependsOn.join(", ")}</span>
+            {/if}
           </div>
           <p class="operation-chain">
             <button class="text-button" onclick={() => showApp(op.app)}>{op.app}</button><span>

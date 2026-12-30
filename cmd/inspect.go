@@ -1,19 +1,60 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 
+	"github.com/datamitsu/datamitsu/internal/config"
 	"github.com/datamitsu/datamitsu/internal/exitcode"
+	"github.com/datamitsu/datamitsu/internal/facts"
 	"github.com/datamitsu/datamitsu/internal/inspector"
 	"github.com/datamitsu/datamitsu/internal/inspectortheme"
 	"github.com/datamitsu/datamitsu/internal/ldflags"
+	"github.com/datamitsu/datamitsu/internal/project"
 	"github.com/spf13/cobra"
 )
+
+func inspectorProjectTypes(ctx context.Context, types config.MapOfProjectTypes) []string {
+	if len(types) == 0 {
+		return nil
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return nil
+	}
+	repo, err := facts.GetRepoContextAt(ctx, cwd)
+	if err != nil || repo.Root == "" {
+		return nil
+	}
+	cwd, err = filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return nil
+	}
+	locations, err := project.NewDetector(repo.Root, types).DetectAllWithLocations(ctx)
+	if err != nil {
+		return nil
+	}
+	within := func(root, path string) bool {
+		rel, err := filepath.Rel(root, path)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	}
+	var current []string
+	for _, loc := range locations {
+		if (within(loc.Path, cwd) || within(cwd, loc.Path)) && !slices.Contains(current, loc.Type) {
+			current = append(current, loc.Type)
+		}
+	}
+	slices.Sort(current)
+	return current
+}
 
 func newInspectCommand() *cobra.Command {
 	var output string
@@ -92,7 +133,9 @@ an execution plan. Restart the command to refresh the snapshot.`,
 			if err != nil {
 				return fmt.Errorf("load inspector config: %w", err)
 			}
-			html, err := inspector.Render(inspector.Snapshot(cfg, ldflags.Version), theme)
+			snapshot := inspector.Snapshot(cfg, ldflags.Version)
+			snapshot.CurrentProjectTypes = inspectorProjectTypes(commandContext(cmd), cfg.ProjectTypes)
+			html, err := inspector.Render(snapshot, theme)
 			if err != nil {
 				return err
 			}

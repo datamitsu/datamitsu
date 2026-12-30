@@ -186,7 +186,7 @@ func (s *Server) FormatFile(ctx context.Context, absPath string, content []byte)
 			notRun = plan.Groups
 		}
 		tally.skipped += countTasks(notRun)
-		emitLog(opID, uievent.LevelInfo, cancelNotice(display, 0, len(notRun), notRun))
+		emitLog(opID, uievent.LevelInfo, cancelNotice(display, 0, countTasks(notRun), notRun))
 		return errRequestCancelled
 	}
 	if err := checkpoint(); err != nil {
@@ -254,12 +254,10 @@ func (s *Server) FormatFile(ctx context.Context, absPath string, content []byte)
 		}
 	}
 
-	// failFast is off, so each group runs to completion and returns a nil error
-	// even when individual tools fail; we surface whatever ended up on disk.
 	s.wireToolEvents(opID)
-	results, ran, stop, err := s.executeGroups(ctx, plan, time.Duration(s.policy.TimeoutMs)*time.Millisecond, s.stopRequested)
+	results, ran, stop, err := s.executeTasks(ctx, plan, time.Duration(s.policy.TimeoutMs)*time.Millisecond, s.stopRequested)
 	tally.addResults(results)
-	notRun := plan.Groups[ran:]
+	notRun := unstartedTasks(plan, results)
 	tally.skipped += countTasks(notRun)
 	if err != nil {
 		return nil, fmt.Errorf("fix %s: %w", absPath, err)
@@ -273,11 +271,11 @@ func (s *Server) FormatFile(ctx context.Context, absPath string, content []byte)
 	// A cancel that arrived while the last group ran found no checkpoint after
 	// it, but the request is still answered as cancelled, so the stream says so.
 	if stop == stoppedByCancel || !s.settle() {
-		emitLog(opID, uievent.LevelInfo, cancelNotice(display, ran, len(plan.Groups), notRun))
+		emitLog(opID, uievent.LevelInfo, cancelNotice(display, ran, countTasks(plan.Groups), notRun))
 		return nil, errRequestCancelled
 	}
 	if stop == stoppedByWatchdog {
-		emitLog(opID, uievent.LevelWarn, watchdogNotice(display, ran, len(plan.Groups), s.policy.TimeoutMs, notRun))
+		emitLog(opID, uievent.LevelWarn, watchdogNotice(display, ran, countTasks(plan.Groups), s.policy.TimeoutMs, notRun))
 	}
 
 	if clean {
@@ -293,50 +291,61 @@ func (s *Server) FormatFile(ctx context.Context, absPath string, content []byte)
 	return toTextEdits(textdiff.ComputeEdits(string(content), string(fixed)))
 }
 
-// groupsStop is why executeGroups started no further group.
-type groupsStop int
+// dispatchStop is why executeTasks started no further group.
+type dispatchStop int
 
 const (
-	ranAll groupsStop = iota
+	ranAll dispatchStop = iota
 	stoppedByWatchdog
 	stoppedByCancel
 )
 
-// executeGroups runs the plan one priority group at a time. Before each group,
-// the first included, it stops when cancelled reports true; before each later
-// group, once limit has elapsed. A running tool is never cancelled: a chain cut
-// mid-way leaves a file with one formatter's edits and not the next one's, so
-// the same save would produce different bytes depending on machine load, and
-// killing an in-place formatter can truncate the file. limit <= 0 disables the
-// watchdog. ran is how many groups started.
-func (s *Server) executeGroups(
+// executeTasks stops dispatch at an editor checkpoint and lets running
+// formatters complete, since interrupting one can truncate an in-place write.
+func (s *Server) executeTasks(
 	ctx context.Context, plan *tooling.ExecutionPlan, limit time.Duration, cancelled func() bool,
-) (results []tooling.GroupExecutionResult, ran int, stop groupsStop, err error) {
+) (results []tooling.GroupExecutionResult, ran int, stop dispatchStop, err error) {
 	now := s.now
 	if now == nil {
 		now = time.Now
 	}
 	start := now()
-	for i, group := range plan.Groups {
+	dispatched := false
+	results, err = s.loaded.executor.ExecuteWhile(ctx, plan, func() bool {
 		if cancelled != nil && cancelled() {
-			return results, ran, stoppedByCancel, nil
+			stop = stoppedByCancel
+			return false
 		}
-		if i > 0 && limit > 0 && now().Sub(start) >= limit {
-			return results, ran, stoppedByWatchdog, nil
+		if dispatched && limit > 0 && now().Sub(start) >= limit {
+			stop = stoppedByWatchdog
+			return false
 		}
-		groupResults, execErr := s.loaded.executor.Execute(ctx, &tooling.ExecutionPlan{
-			FailOn:     "",
-			Skipped:    nil,
-			ConfigName: plan.ConfigName,
-			Groups:     []tooling.TaskGroup{group},
-		})
-		results = append(results, groupResults...)
-		ran++
-		if execErr != nil {
-			return results, ran, ranAll, fmt.Errorf("execute priority group %d: %w", group.Priority, execErr)
+		dispatched = true
+		return true
+	})
+	ran = countTasks(plan.Groups) - countTasks(unstartedTasks(plan, results))
+	return results, ran, stop, err
+}
+
+func unstartedTasks(plan *tooling.ExecutionPlan, results []tooling.GroupExecutionResult) []tooling.TaskGroup {
+	seen := make(map[string]bool)
+	for _, result := range results {
+		for _, task := range result.Results {
+			seen[task.TaskID] = true
 		}
 	}
-	return results, ran, ranAll, nil
+	var tasks []tooling.Task
+	for _, group := range plan.Groups {
+		for _, task := range group.Tasks {
+			if !seen[task.ID] {
+				tasks = append(tasks, task)
+			}
+		}
+	}
+	if len(tasks) == 0 {
+		return nil
+	}
+	return []tooling.TaskGroup{{Tasks: tasks}}
 }
 
 // wireToolEvents points the executor's callbacks at this request's op id. The

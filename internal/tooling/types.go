@@ -58,10 +58,9 @@ const (
 	CoveragePartial  Coverage = "partial"
 )
 
-// TaskGroup represents a group of tasks that can run in parallel
+// TaskGroup holds tasks selected together by the planner.
 type TaskGroup struct {
-	Priority int
-	Tasks    []Task
+	Tasks []Task
 }
 
 // ExecutionPlan represents the full execution plan with ordered task groups
@@ -165,6 +164,7 @@ const (
 	FailureReasonCancelled                        // Tool terminated by fail-fast cascade
 	FailureReasonInterrupted                      // Tool terminated because the caller cancelled the run (a signal, a withdrawn request)
 	FailureReasonThreshold                        // Tool exited 0, but a finding at or above its operation's failOn failed it
+	FailureReasonDependency                       // A prerequisite did not succeed
 )
 
 // Extraction is what became of one process's output: whether findings were
@@ -417,7 +417,6 @@ func (r *ExecutionResult) recordTiming(start time.Time) {
 
 // GroupExecutionResult represents the result of a task group execution
 type GroupExecutionResult struct {
-	Priority          int
 	Results           []ExecutionResult
 	Success           bool
 	WallClockDuration int64 // Wall-clock time in milliseconds (real time elapsed)

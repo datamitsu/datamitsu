@@ -32,7 +32,7 @@ func ejectFixture() *Config {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: nil, Name: "gitleaks", Operations: map[OperationType]ToolOperation{
-					OpLint: {Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "gitleaks", Args: []string{"--config", "{managedConfig:.gitleaks.toml}", "{target}"}},
+					OpLint: {Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "gitleaks", Args: []string{"--config", "{managedConfig:.gitleaks.toml}", "{target}"}},
 				},
 			},
 			"yamlfmt": {
@@ -40,8 +40,8 @@ func ejectFixture() *Config {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: nil, Name: "yamlfmt", Operations: map[OperationType]ToolOperation{
-					OpFix:  {Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "yamlfmt", Args: []string{"-conf={managedConfig:.yamlfmt.yaml}", "{files}"}},
-					OpLint: {Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "yamlfmt", Args: []string{"-lint", "{files}"}, Env: map[string]string{"YAMLFMT_CONF": "{managedConfig:.yamlfmt.yaml}"}},
+					OpFix:  {Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "yamlfmt", Args: []string{"-conf={managedConfig:.yamlfmt.yaml}", "{files}"}},
+					OpLint: {Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "yamlfmt", Args: []string{"-lint", "{files}"}, Env: map[string]string{"YAMLFMT_CONF": "{managedConfig:.yamlfmt.yaml}"}},
 				},
 			},
 			"eslint": {
@@ -49,7 +49,7 @@ func ejectFixture() *Config {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: nil, Name: "eslint", Operations: map[OperationType]ToolOperation{
-					OpLint: {Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "eslint", Args: []string{"-c", "{managedConfig:eslint.config.mjs}", "{files}"}},
+					OpLint: {Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "eslint", Args: []string{"-c", "{managedConfig:eslint.config.mjs}", "{files}"}},
 				},
 			},
 		},

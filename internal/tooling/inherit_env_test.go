@@ -32,11 +32,11 @@ func inheritingTask(root string, files ...string) Task {
 		ToolName:     "probe",
 		Operation:    config.OpLint,
 		OpConfig: config.ToolOperation{
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,

@@ -36,12 +36,12 @@ func TestFailureReasonIndependent_GetCommandInfoError(t *testing.T) {
 		ToolName:     "missing-tool",
 		Operation:    config.OpLint,
 		OpConfig: config.ToolOperation{
-			Args:              nil,
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Args:         nil,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -98,11 +98,11 @@ func TestFailureReasonIndependent_ToolExitError(t *testing.T) {
 		ToolName:     "failing-tool",
 		Operation:    config.OpLint,
 		OpConfig: config.ToolOperation{
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -132,91 +132,6 @@ func TestFailureReasonIndependent_ToolExitError(t *testing.T) {
 // cancellation: fail-fast when the executor stopped the run, an interruption when
 // the caller did. It carries its directory, so a caller can match it to the
 // planned task, and no timing, because nothing ran.
-func TestFailureReasonCancelled_ParallelTaskSkipped(t *testing.T) {
-	tests := []struct {
-		name  string
-		cause error
-		want  FailureReason
-	}{
-		{name: "fail-fast", cause: errFailFast, want: FailureReasonCancelled},
-		{name: "interrupted", cause: errors.New("interrupt signal received"), want: FailureReasonInterrupted},
-		{name: "plain cancel", cause: nil, want: FailureReasonInterrupted},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx, cancel := context.WithCancelCause(context.Background())
-			cancel(tt.cause)
-
-			appManager := &mockAppManager{
-				err:      nil,
-				commands: nil,
-				binaries: map[string]string{
-					"tool1": "/bin/true",
-				},
-			}
-			executor := NewExecutor("/root", false, true, appManager, nil)
-
-			tasks := []Task{
-				{
-					perFileCache: "",
-					inherited:    zerovalue_toolenv.Inherited{},
-					ID:           "",
-					Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-					Files:        nil,
-					UnitDir:      "",
-					UnitMembers:  nil,
-					UnitGuards:   nil,
-					Coverage:     "",
-					ToolName:     "tool1",
-					Operation:    config.OpLint,
-					ProjectPath:  filepath.Join("/root", "pkg", "a"),
-					OpConfig: config.ToolOperation{
-						Args:              nil,
-						Arity:             "",
-						Granularity:       "",
-						Globs:             nil,
-						ExcludeGlobs:      nil,
-						Priority:          0,
-						Cache:             nil,
-						InvalidateOn:      nil,
-						Env:               nil,
-						InheritEnv:        nil,
-						FailOn:            "",
-						Input:             "",
-						LSP:               nil,
-						Output:            "",
-						ManagedConfigRefs: nil,
-						App:               "tool1",
-						Scope:             config.ToolScopePerProject,
-					},
-				},
-			}
-
-			results := executor.executeTasksParallel(ctx, tasks, func() { t.Error("a cancelled task triggered fail-fast") })
-
-			if len(results) != 1 {
-				t.Fatalf("expected 1 result, got %d", len(results))
-			}
-			r := results[0]
-			if r.Success {
-				t.Fatal("expected failure")
-			}
-			if !r.Cancelled || !r.IsCancelled() {
-				t.Error("expected the result to be cancelled")
-			}
-			if r.FailureReason != tt.want {
-				t.Errorf("FailureReason = %d, want %d", r.FailureReason, tt.want)
-			}
-			if r.Started() {
-				t.Error("a task that never got a worker reports that it started")
-			}
-			if want := filepath.Join("pkg", "a"); r.RelativeDir != want || r.RelativeDir != executor.TaskDir(tasks[0]) {
-				t.Errorf("RelativeDir = %q, want %q, the task's directory", r.RelativeDir, want)
-			}
-		})
-	}
-}
-
 func TestFailureReasonCancelled_PerFileCancellation(t *testing.T) {
 	tmpDir := t.TempDir()
 
@@ -262,11 +177,11 @@ func TestFailureReasonCancelled_PerFileCancellation(t *testing.T) {
 		ToolName:     "slow-tool",
 		Operation:    config.OpLint,
 		OpConfig: config.ToolOperation{
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -332,11 +247,11 @@ func TestFailureReasonNone_Success(t *testing.T) {
 		ToolName:     "good-tool",
 		Operation:    config.OpLint,
 		OpConfig: config.ToolOperation{
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -394,7 +309,6 @@ func TestFailureReasonCancelled_ExecuteFailFast(t *testing.T) {
 		Skipped:    nil,
 		Groups: []TaskGroup{
 			{
-				Priority: 10,
 				Tasks: []Task{
 					{
 						perFileCache: "",
@@ -409,10 +323,10 @@ func TestFailureReasonCancelled_ExecuteFailFast(t *testing.T) {
 						ToolName:     "fail-tool",
 						Operation:    config.OpLint,
 						OpConfig: config.ToolOperation{
-							Arity:             "",
-							Granularity:       "",
-							ExcludeGlobs:      nil,
-							Priority:          0,
+							Arity:        "",
+							Granularity:  "",
+							ExcludeGlobs: nil,
+
 							Cache:             nil,
 							InvalidateOn:      nil,
 							Env:               nil,
@@ -442,10 +356,10 @@ func TestFailureReasonCancelled_ExecuteFailFast(t *testing.T) {
 						ToolName:     "slow-tool",
 						Operation:    config.OpLint,
 						OpConfig: config.ToolOperation{
-							Arity:             "",
-							Granularity:       "",
-							ExcludeGlobs:      nil,
-							Priority:          0,
+							Arity:        "",
+							Granularity:  "",
+							ExcludeGlobs: nil,
+
 							Cache:             nil,
 							InvalidateOn:      nil,
 							Env:               nil,

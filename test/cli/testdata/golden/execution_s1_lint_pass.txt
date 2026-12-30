@@ -5,7 +5,6 @@ exit code: 0
 ╰<RULE>╯ ╰<RULE>╯
 
 ┏━ lint <RULE>
-┃ fixture
 ┃
 ┃ ✓ alpha  <DUR>
 ┃ ✓ beta   <DUR>

@@ -40,7 +40,7 @@ func TestPlanOrderIsDeterministic(t *testing.T) {
 			OutputParser: nil,
 			Name:         "tsc",
 			Operations: map[config.OperationType]config.ToolOperation{
-				config.OpLint: {Args: nil, Arity: "", Granularity: "", ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tsc", Scope: config.ToolScopePerProject, Globs: []string{"**/*.ts"}},
+				config.OpLint: {Args: nil, Arity: "", Granularity: "", ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tsc", Scope: config.ToolScopePerProject, Globs: []string{"**/*.ts"}},
 			},
 		},
 	}

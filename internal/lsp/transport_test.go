@@ -221,9 +221,9 @@ func gatedConfig(g *gate) *config.Config {
 			"append-3": shellApp(`printf 3 >> "$1"`),
 		},
 		Tools: config.MapOfTools{
-			"first":  {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "first", Operations: fixOp("append-1", 0)},
-			"second": {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "second", Operations: fixOp("append-2", 1)},
-			"third":  {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "third", Operations: fixOp("append-3", 2)},
+			"first":  {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "first", Operations: fixOp("append-1")},
+			"second": {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "second", Operations: fixOp("append-2", "first")},
+			"third":  {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "third", Operations: fixOp("append-3", "second")},
 		},
 	}
 }
@@ -324,7 +324,7 @@ func TestCancelRequest(t *testing.T) {
 			notice = e.Msg
 		}
 	}
-	if want := "format gate.txt: cancelled after 1 of 3 tool groups; did not run: second, third"; notice != want {
+	if want := "format gate.txt: cancelled after 1 of 3 tool tasks; did not run: second, third"; notice != want {
 		t.Errorf("cancel notice = %q, want %q", notice, want)
 	}
 	done := sink.ofType(uievent.TypeDone)
@@ -357,7 +357,7 @@ func TestCancelDuringTheLastGroup(t *testing.T) {
 			Parsers:        nil,
 			Lsp:            nil,
 			Apps:           binmanager.MapOfApps{"append-1": shellApp(`printf 1 >> "$1"; cat '` + g.path + `' > /dev/null`)},
-			Tools:          config.MapOfTools{"only": {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "only", Operations: fixOp("append-1", 0)}},
+			Tools:          config.MapOfTools{"only": {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "only", Operations: fixOp("append-1")}},
 		}
 	})
 
@@ -372,7 +372,7 @@ func TestCancelDuringTheLastGroup(t *testing.T) {
 	if got := readFile(t, files["gate.txt"]); got != "x1" {
 		t.Errorf("gate.txt = %q, want the group that ran applied", got)
 	}
-	if n := countContaining(logsAt(sink, uievent.LevelInfo), "format gate.txt: cancelled after 1 of 1 tool groups; every group ran"); n != 1 {
+	if n := countContaining(logsAt(sink, uievent.LevelInfo), "format gate.txt: cancelled after 1 of 1 tool tasks; every task ran"); n != 1 {
 		t.Errorf("%d cancel notices, want 1: %q", n, logsAt(sink, uievent.LevelInfo))
 	}
 	done := sink.ofType(uievent.TypeDone)

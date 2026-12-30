@@ -4707,13 +4707,13 @@ func TestValidateTools(t *testing.T) {
 				Name:         "golangci-lint",
 				Operations: map[OperationType]ToolOperation{
 					OpFix: {
-						App:               "",
-						Scope:             "",
-						Arity:             "",
-						Granularity:       "",
-						Globs:             nil,
-						ExcludeGlobs:      nil,
-						Priority:          0,
+						App:          "",
+						Scope:        "",
+						Arity:        "",
+						Granularity:  "",
+						Globs:        nil,
+						ExcludeGlobs: nil,
+
 						Cache:             nil,
 						InvalidateOn:      nil,
 						InheritEnv:        nil,
@@ -4741,7 +4741,7 @@ func TestValidateTools(t *testing.T) {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[OperationType]ToolOperation{
-					OpLint: {App: "", Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Args: []string{"--cache={toolcache}"}}, // wrong case
+					OpLint: {App: "", Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Args: []string{"--cache={toolcache}"}}, // wrong case
 				},
 			},
 		}
@@ -4762,7 +4762,7 @@ func TestValidateTools(t *testing.T) {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[OperationType]ToolOperation{
-					OpFix: {App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Env: map[string]string{"CACHE": "{cache}"}},
+					OpFix: {App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Env: map[string]string{"CACHE": "{cache}"}},
 				},
 			},
 		}
@@ -4780,7 +4780,7 @@ func TestValidateTools(t *testing.T) {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[OperationType]ToolOperation{
-					OpFix: {App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Env: map[string]string{"F": "{file}"}},
+					OpFix: {App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Env: map[string]string{"F": "{file}"}},
 				},
 			},
 		}
@@ -4799,13 +4799,13 @@ func TestValidateTools(t *testing.T) {
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[OperationType]ToolOperation{
 					OpLint: {
-						App:               "",
-						Scope:             "",
-						Arity:             "",
-						Granularity:       "",
-						Globs:             nil,
-						ExcludeGlobs:      nil,
-						Priority:          0,
+						App:          "",
+						Scope:        "",
+						Arity:        "",
+						Granularity:  "",
+						Globs:        nil,
+						ExcludeGlobs: nil,
+
 						Cache:             nil,
 						InvalidateOn:      nil,
 						InheritEnv:        nil,
@@ -4833,7 +4833,7 @@ func TestValidateTools(t *testing.T) {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[OperationType]ToolOperation{
-					OpFix: {App: "", Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", LSP: nil, ManagedConfigRefs: nil, Input: ToolInputStdin, Output: ToolOutputStdout, Scope: ToolScopePerFile},
+					OpFix: {App: "", Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", LSP: nil, ManagedConfigRefs: nil, Input: ToolInputStdin, Output: ToolOutputStdout, Scope: ToolScopePerFile},
 				},
 			},
 			"lint": {
@@ -4842,7 +4842,7 @@ func TestValidateTools(t *testing.T) {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[OperationType]ToolOperation{
-					OpLint: {App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", LSP: nil, ManagedConfigRefs: nil, Input: ToolInputFile, Output: ToolOutputInplace},
+					OpLint: {App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", LSP: nil, ManagedConfigRefs: nil, Input: ToolInputFile, Output: ToolOutputInplace},
 				},
 			},
 		}
@@ -4860,7 +4860,7 @@ func TestValidateTools(t *testing.T) {
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[OperationType]ToolOperation{
 					// No scope → batched → formatting would silently no-op.
-					OpFix: {App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", LSP: nil, ManagedConfigRefs: nil, Input: ToolInputStdin, Output: ToolOutputStdout},
+					OpFix: {App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", LSP: nil, ManagedConfigRefs: nil, Input: ToolInputStdin, Output: ToolOutputStdout},
 				},
 			},
 		}
@@ -4878,7 +4878,7 @@ func TestValidateTools(t *testing.T) {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[OperationType]ToolOperation{
-					OpFix: {App: "", Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, ManagedConfigRefs: nil, Output: ToolOutputStdout, Scope: ToolScopeRepository},
+					OpFix: {App: "", Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, ManagedConfigRefs: nil, Output: ToolOutputStdout, Scope: ToolScopeRepository},
 				},
 			},
 		}
@@ -4898,7 +4898,7 @@ func TestValidateTools(t *testing.T) {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[OperationType]ToolOperation{
-					OpFix: {App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, ManagedConfigRefs: nil, Output: ToolOutputStdout, Scope: ToolScopePerFile, Args: []string{"{files}"}},
+					OpFix: {App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, ManagedConfigRefs: nil, Output: ToolOutputStdout, Scope: ToolScopePerFile, Args: []string{"{files}"}},
 				},
 			},
 		}
@@ -4917,7 +4917,7 @@ func TestValidateTools(t *testing.T) {
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[OperationType]ToolOperation{
 					// output:stdout rewrites files; never allowed on read-only lint.
-					OpLint: {App: "", Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, ManagedConfigRefs: nil, Output: ToolOutputStdout, Scope: ToolScopePerFile},
+					OpLint: {App: "", Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, ManagedConfigRefs: nil, Output: ToolOutputStdout, Scope: ToolScopePerFile},
 				},
 			},
 		}
@@ -4935,7 +4935,7 @@ func TestValidateTools(t *testing.T) {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[OperationType]ToolOperation{
-					OpFix: {App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Input: ToolInputMode("pipe")},
+					OpFix: {App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Input: ToolInputMode("pipe")},
 				},
 			},
 		}
@@ -4953,7 +4953,7 @@ func TestValidateTools(t *testing.T) {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[OperationType]ToolOperation{
-					OpLint: {App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, ManagedConfigRefs: nil, Output: ToolOutputMode("file")},
+					OpLint: {App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, ManagedConfigRefs: nil, Output: ToolOutputMode("file")},
 				},
 			},
 		}
@@ -4972,7 +4972,7 @@ func TestValidateTools(t *testing.T) {
 				Name:         "hadolint",
 				OutputParser: &OutputParser{Module: "hadolint", Parser: "hadolint"},
 				Operations: map[OperationType]ToolOperation{
-					OpLint: {App: "", Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Args: []string{"{file}"}},
+					OpLint: {App: "", Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Args: []string{"{file}"}},
 				},
 			},
 		}
@@ -4993,7 +4993,7 @@ func TestValidateTools(t *testing.T) {
 				Name:         "hadolint",
 				OutputParser: &OutputParser{Module: "missing", Parser: "missing"},
 				Operations: map[OperationType]ToolOperation{
-					OpLint: {App: "", Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Args: []string{"{file}"}},
+					OpLint: {App: "", Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Args: []string{"{file}"}},
 				},
 			},
 		}
@@ -5014,7 +5014,7 @@ func TestValidateTools(t *testing.T) {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[OperationType]ToolOperation{
-					OpFix: {App: "", Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Args: []string{"{file}"}},
+					OpFix: {App: "", Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Args: []string{"{file}"}},
 				},
 			},
 		}

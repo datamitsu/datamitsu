@@ -39,6 +39,11 @@ const MINIMAL_CONFIG = [
   '        fix: { app: "hello-shell", args: ["{file}"], globs: ["**/*.txt"], scope: "per-file" },',
   "      },",
   "    },",
+  "    world: {",
+  "      operations: {",
+  '        fix: { app: "hello-shell", args: ["{file}"], globs: ["**/*.txt"], scope: "per-file", dependsOn: ["hello"] },',
+  "      },",
+  "    },",
   "  },",
   "});",
 ].join("\n");
@@ -79,23 +84,14 @@ describe("integration: fix --explain=json", () => {
     assert.equal(result.plan.operation, "fix");
     assert.ok(typeof result.plan.rootPath === "string");
     assert.ok(typeof result.plan.cwdPath === "string");
-    assert.ok(Array.isArray(result.plan.groups));
-
-    for (const group of result.plan.groups) {
-      assert.ok(typeof group.priority === "number");
-      assert.ok(Array.isArray(group.parallelGroups));
-
-      for (const pg of group.parallelGroups) {
-        assert.ok(typeof pg.canRunInParallel === "boolean");
-        assert.ok(Array.isArray(pg.tasks));
-
-        for (const task of pg.tasks) {
-          assert.ok(typeof task.toolName === "string");
-          assert.ok(typeof task.app === "string");
-          assert.ok(Array.isArray(task.args));
-        }
-      }
-    }
+    assert.ok(result.plan.maxWorkers > 0);
+    assert.deepEqual(result.plan.skipped, []);
+    const { tasks } = result.plan;
+    assert.deepEqual(
+      tasks.map((task) => task.toolName),
+      ["hello", "world"],
+    );
+    assert.deepEqual(tasks[1]?.dependsOn, [tasks[0]?.id]);
   });
 });
 

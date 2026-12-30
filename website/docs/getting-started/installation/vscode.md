@@ -146,15 +146,14 @@ the file actually needs. The output channel names such a tool with the reason
 
 ### The watchdog
 
-A save must not hang the editor. Tools run in
-[priority groups](../../guides/architecture/execution.md#two-layer-execution-model),
-and once `datamitsu.format.timeoutMs` (default `15000`) has elapsed no further
-group starts. The first group always runs, a running tool is never interrupted —
+A save must not hang the editor. Once `datamitsu.format.timeoutMs` (default
+`15000`) has elapsed, the executor starts no further tasks. The first task
+always runs. A running tool is never interrupted —
 a formatter killed halfway would leave a file carrying some tools' edits but not
 others' — and time spent downloading or installing a tool does not count. When
 the watchdog stops a save, a warning names the tools that did not run. `0`
 disables it. A cancelled format, unlike the watchdog, can stop before the first
-group: see [When a format is cancelled](#when-a-format-is-cancelled).
+task: see [When a format is cancelled](#when-a-format-is-cancelled).
 
 ### When a format is cancelled
 
@@ -167,14 +166,13 @@ completes, so the next save does not repeat it. What is on disk afterwards
 depends on when the cancel arrived:
 
 - **Before your unsaved changes were written** — the file is unchanged.
-- **Before the first tool group** — the file holds your unsaved text,
-  unformatted.
-- **While a tool group runs** — that group and the ones before it have fixed the
-  file; the later ones did not run.
+- **Before the first task** — the file holds your unsaved text, unformatted.
+- **While a task runs** — the tasks that started can finish, but no other task
+  starts.
 
-The output channel logs `format: cancelled`. Once a tool group has run, the
+The output channel logs `format: cancelled`. Once a task has run, the
 server's notice also names the tools that did not; a cancel before the first
-group only says that no tool ran. **datamitsu: Restart Language Server**, or
+task only says that no tool ran. **datamitsu: Restart Language Server**, or
 closing the window, cancels a running format the same way: the running tool
 finishes and nothing after it starts. A restart after a settings change waits
 for the format to finish instead.

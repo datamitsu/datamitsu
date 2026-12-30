@@ -36,12 +36,12 @@ func task(tool, projectPath string) tooling.Task {
 		ToolName:    tool,
 		ProjectPath: projectPath,
 		OpConfig: config.ToolOperation{
-			Args:              nil,
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Args:         nil,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -75,17 +75,14 @@ func TestUnreachedTasks(t *testing.T) {
 		Skipped:    nil,
 		Groups: []tooling.TaskGroup{
 			{
-				Priority: 0,
-				Tasks:    []tooling.Task{named("fmt", "", "fmt::1"), named("fmt", "", "fmt::2"), named("tsc", "pkg/a", "tsc:pkg/a:3")},
+				Tasks: []tooling.Task{named("fmt", "", "fmt::1"), named("fmt", "", "fmt::2"), named("tsc", "pkg/a", "tsc:pkg/a:3")},
 			},
 			{
-				Priority: 0,
-				Tasks:    []tooling.Task{named("lint", "", "lint::4")},
+				Tasks: []tooling.Task{named("lint", "", "lint::4")},
 			},
 		},
 	}
 	results := []tooling.GroupExecutionResult{{
-		Priority:          0,
 		Success:           false,
 		WallClockDuration: 0,
 		Results: []tooling.ExecutionResult{
@@ -177,7 +174,6 @@ func TestUnreachedTasks(t *testing.T) {
 func TestPartialTasks(t *testing.T) {
 	results := []tooling.GroupExecutionResult{
 		{
-			Priority:          0,
 			Success:           false,
 			WallClockDuration: 0,
 			Results: []tooling.ExecutionResult{{
@@ -240,7 +236,6 @@ func TestPartialTasks(t *testing.T) {
 			}},
 		},
 		{
-			Priority:          0,
 			Success:           false,
 			WallClockDuration: 0,
 			Results: []tooling.ExecutionResult{{
@@ -472,7 +467,6 @@ func TestPrintUnrunFiles(t *testing.T) {
 		return out
 	}
 	results := []tooling.GroupExecutionResult{{
-		Priority:          0,
 		Success:           false,
 		WallClockDuration: 0,
 		Results: []tooling.ExecutionResult{
@@ -757,8 +751,8 @@ func TestInterruptedOperationFails(t *testing.T) {
 		FailOn:     "",
 		Skipped:    nil,
 		Groups: []tooling.TaskGroup{
-			{Priority: 10, Tasks: []tooling.Task{task("alpha", "")}},
-			{Priority: 20, Tasks: []tooling.Task{task("beta", "")}},
+			{Tasks: []tooling.Task{task("alpha", "")}},
+			{Tasks: []tooling.Task{task("beta", "")}},
 		},
 	}
 	executor := &fakeExecutor{
@@ -767,7 +761,7 @@ func TestInterruptedOperationFails(t *testing.T) {
 		order:    &order, results: []tooling.GroupExecutionResult{
 			{
 				WallClockDuration: 0,
-				Priority:          10, Success: true, Results: []tooling.ExecutionResult{{
+				Success:           true, Results: []tooling.ExecutionResult{{
 					Output:           "",
 					Error:            nil,
 					Duration:         0,
@@ -1034,8 +1028,8 @@ func TestRunSingleOperationReportsStoppedTasks(t *testing.T) {
 		FailOn:     "",
 		Skipped:    nil,
 		Groups: []tooling.TaskGroup{
-			{Priority: 10, Tasks: []tooling.Task{task("alpha", ""), task("beta", "")}},
-			{Priority: 20, Tasks: []tooling.Task{task("gamma", "")}},
+			{Tasks: []tooling.Task{task("alpha", ""), task("beta", "")}},
+			{Tasks: []tooling.Task{task("gamma", "")}},
 		},
 	}
 	executor := &fakeExecutor{
@@ -1044,7 +1038,7 @@ func TestRunSingleOperationReportsStoppedTasks(t *testing.T) {
 		order:    &order, results: []tooling.GroupExecutionResult{{
 			Success:           false,
 			WallClockDuration: 0,
-			Priority:          10, Results: []tooling.ExecutionResult{
+			Results: []tooling.ExecutionResult{
 				{
 					Output:           "",
 					Error:            nil,

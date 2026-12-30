@@ -86,6 +86,7 @@ type Display struct {
 	hiddenWaits   map[string]provision.InstallProgress
 	waitSnapshots map[string]provision.InstallProgress
 	provisionNext int
+	activity      *executionActivity //exhaustruct:optional
 	out           io.Writer
 	err           io.Writer
 }
@@ -198,6 +199,7 @@ func (d *Display) Errorln(a ...any) { d.Diagnosticf("%s\n", fmt.Sprint(a...)) }
 func (d *Display) Close() {
 	d.mu.Lock()
 	d.closing = true
+	d.clearActivityLocked()
 	for id := range d.provision {
 		d.detachProvisionRowLocked(id, false)
 	}
@@ -253,6 +255,7 @@ func (d *Display) ensureProg() *mpb.Progress {
 		return nil
 	}
 	if d.prog == nil {
+		d.clearActivityLocked()
 		d.prog = mpb.New(mpb.WithWidth(60), mpb.WithOutput(d.out))
 	}
 	return d.prog
@@ -279,6 +282,7 @@ func (d *Display) drainIdleProgressLocked() {
 }
 
 func (d *Display) lineWriterLocked(w io.Writer) io.Writer {
+	d.clearActivityLocked()
 	d.drainIdleProgressLocked()
 	if d.prog != nil {
 		return d.prog

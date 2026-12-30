@@ -1,6 +1,6 @@
 # Task Planning
 
-> How datamitsu groups files into prioritized task batches with overlap detection and CWD-subtree restriction
+> How datamitsu selects tasks and resolves their dependencies
 
 The planner is the second stage of datamitsu's execution pipeline. It takes the list of discovered files and transforms them into an ordered execution plan — deciding what runs when, what can run in parallel, and what must wait.
 
@@ -19,7 +19,7 @@ inventory is never silently reused.
 ## Skip Detection
 
 As it enumerates tools in stable name order, the planner records three kinds of
-**skipped tools** alongside the runnable task groups. A tool is reported as
+**skipped tools** alongside the runnable tasks. A tool is reported as
 skipped when, after it is found applicable to the project and operation:
 
 - it sets `skip: true` in config, or
@@ -34,169 +34,25 @@ disabled by `.datamitsuignore`) remain silent. A not-narrowable skip counts
 against `--require-coverage`; only platform skips participate in
 `--fail-on-skip`.
 
-## Priority-Based Chunking
+## Task Dependencies
 
-Every tool operation has a `priority` value (a number). The planner groups all tasks by priority and creates one **TaskGroup** per unique priority level:
-
-```mermaid
-graph TD
-    subgraph "Input: All Tasks"
-        T1["prettier (priority: 10)"]
-        T2["eslint (priority: 20)"]
-        T3["tsc (priority: 20)"]
-        T4["custom-lint (priority: 30)"]
-    end
-
-    subgraph "Group 1 (priority: 10)"
-        G1T1["prettier"]
-    end
-
-    subgraph "Group 2 (priority: 20)"
-        G2T1["eslint"]
-        G2T2["tsc"]
-    end
-
-    subgraph "Group 3 (priority: 30)"
-        G3T1["custom-lint"]
-    end
-
-    T1 --> G1T1
-    T2 --> G2T1
-    T3 --> G2T2
-    T4 --> G3T1
-
-    G1T1 -->|"completes"| G2T1
-    G1T1 -->|"completes"| G2T2
-    G2T1 -->|"completes"| G3T1
-    G2T2 -->|"completes"| G3T1
-
-    style G1T1 fill:#e8f5e9,stroke:#4caf50
-    style G2T1 fill:#fff3e0,stroke:#ff9800
-    style G2T2 fill:#fff3e0,stroke:#ff9800
-    style G3T1 fill:#f3e5f5,stroke:#9c27b0
-```
-
-**Execution behavior:**
-
-- Groups execute **sequentially** — Group 1 must finish before Group 2 starts.
-- Tasks **within** a group execute **in parallel** across available CPU cores.
-- Lower priority numbers run first (priority 10 before priority 20).
-
-This design lets you express ordering constraints. Formatters should run before linters because formatters may change files that linters need to check:
-
-```javascript
-export function getConfig(input) {
-  return {
-    ...input,
-    tools: {
-      prettier: {
-        name: "prettier",
-        operations: {
-          fix: {
-            app: "prettier",
-            args: ["--write", "{files}"],
-            priority: 10, // Runs first — formats files
-            globs: ["**/*.{js,ts,tsx,css,json,md}"],
-          },
-        },
-      },
-      eslint: {
-        name: "eslint",
-        operations: {
-          lint: {
-            app: "eslint",
-            args: ["{files}"],
-            priority: 20, // Runs after formatters finish
-            globs: ["**/*.{js,ts,tsx}"],
-          },
-        },
-      },
-      tsc: {
-        name: "tsc",
-        operations: {
-          lint: {
-            app: "tsc",
-            args: ["--noEmit"],
-            priority: 20, // Same priority as eslint — runs in parallel with it
-            globs: ["**/*.{ts,tsx}"],
-            scope: "per-project",
-          },
-        },
-      },
-    },
-  };
-}
-```
-
-All tasks at the same priority level are placed in one group. Within each group, the executor forms parallel sub-groups of non-overlapping tasks (see next section). Sub-groups run sequentially, but tasks within each sub-group run in parallel. This ensures overlapping tasks never execute concurrently while maximizing parallelism for non-overlapping tasks.
-
-## Overlap Detection
-
-Before running tasks in parallel, the planner checks whether two tasks might operate on the same files. This prevents race conditions where two tools write to the same file simultaneously.
-
-The overlap detection algorithm uses a multi-level approach:
+The planner first selects tasks for the requested operation, files and projects.
+It then resolves each operation's `dependsOn` against those selected tasks.
+The selection does not widen to include missing prerequisites.
 
 ```mermaid
-graph TD
-    Start["Two tasks to compare"] --> RepoScope{"Either task hasrepository scope?"}
-    RepoScope -->|Yes| Overlap["OVERLAP ⚠️"]
-    RepoScope -->|No| DiffProject{"Differentproject paths?"}
-    DiffProject -->|Yes| NoOverlap["NO OVERLAP ✓"]
-    DiffProject -->|No| PerFile{"Both per-file scopewith different files?"}
-    PerFile -->|Yes| NoOverlap
-    PerFile -->|No| GlobCheck{"Glob extensionsoverlap?"}
-    GlobCheck -->|Yes| Overlap
-    GlobCheck -->|No| NoOverlap
-    GlobCheck -->|"Can't determine"| Overlap
-
-    style Overlap fill:#ffebee,stroke:#f44336
-    style NoOverlap fill:#e8f5e9,stroke:#4caf50
+flowchart LR
+    fix["Fix source"] --> format["Format source"]
+    docs["Fix documentation"]
 ```
 
-**Key rules:**
+In this plan, the source formatter waits for the source fixer. Documentation
+work can start independently and does not delay source formatting. The executor
+checks write conflicts separately before dispatch.
 
-1. **Repository-scope tasks always overlap** with everything — they operate on the entire repository.
-2. **Different project paths never overlap** — tasks in `packages/frontend/` and `packages/backend/` are guaranteed disjoint.
-3. **Per-file tasks with different files never overlap** — each processes exactly one file.
-4. **Glob pattern analysis** — the planner extracts file extensions from glob patterns and checks for shared extensions.
-
-### Glob Extension Analysis
-
-The planner extracts extensions from patterns like `*.js`, `**/*.{ts,tsx}`, and checks whether two tools share any extensions:
-
-| Tool A Globs | Tool B Globs    | Overlap?    | Reason                                  |
-| ------------ | --------------- | ----------- | --------------------------------------- |
-| `**/*.ts`    | `**/*.css`      | No          | Different extensions                    |
-| `**/*.ts`    | `**/*.{ts,tsx}` | Yes         | `.ts` shared                            |
-| `**/*.ts`    | `**/*.d.ts`     | Yes         | `.ts` is a suffix of `.d.ts`            |
-| `Makefile`   | `**/*.go`       | Assumed yes | Can't extract extension from `Makefile` |
-
-The algorithm is **conservative** — when it can't prove two patterns are disjoint, it assumes overlap. This is safer than incorrectly allowing parallel writes to the same file.
-
-### Practical Impact on Configuration
-
-Understanding overlap detection helps you write configurations that maximize parallelism:
-
-```yaml
-# These tools will NOT run in parallel due to overlapping extensions:
-prettier:
-  fix:
-    priority: 10
-    globs: ["**/*.{js,ts,tsx,css,json,md}"]
-
-stylelint:
-  lint:
-    priority: 10
-    globs: ["**/*.css"] # css overlaps with prettier — placed in separate sub-group
-
-# Better: put stylelint at a different priority, or accept sequential execution
-```
-
-```yaml
-# These tools CAN run in parallel (different project paths in a monorepo):
-# Tool A runs in packages/frontend/, Tool B runs in packages/backend/
-# Even with the same globs, they operate on disjoint file sets
-```
+`--explain` reports the concrete plan. Configuration authors should declare
+dependencies only where one tool's result is needed by another. See the
+[configuration API](../../reference/configuration-api.md#tools-tools).
 
 ## CWD-Subtree Restriction
 

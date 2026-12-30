@@ -14,9 +14,7 @@ import (
 	"github.com/datamitsu/datamitsu/internal/config"
 )
 
-// TestStepCallback: every parallel group that ran is reported once, in the
-// order it ran, after its results — the group a failure stopped the run in
-// too — and a group the run never reached is not.
+// TestStepCallback checks failed writes are observed before the final sweep.
 func TestStepCallback(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the tools are sh scripts")
@@ -35,20 +33,26 @@ func TestStepCallback(t *testing.T) {
 		ConfigName: "",
 		FailOn:     "",
 		Skipped:    nil, Groups: []TaskGroup{
-			{Priority: 10, Tasks: []Task{
+			{Tasks: []Task{
 				lintTask(t, "fails", config.ToolScopePerProject, filepath.Join(root, "a")),
 				lintTask(t, "passes", config.ToolScopePerProject, filepath.Join(root, "b")),
 				lintTask(t, "overlap", config.ToolScopeRepository, ""),
 			}},
-			{Priority: 20, Tasks: []Task{lintTask(t, "later", config.ToolScopeRepository, "")}},
+			{Tasks: []Task{lintTask(t, "later", config.ToolScopeRepository, "")}},
 		},
+	}
+	t.Setenv("DATAMITSU_MAX_PARALLEL_WORKERS", "1")
+	for _, group := range plan.Groups {
+		for i := range group.Tasks {
+			group.Tasks[i].Operation = config.OpFix
+		}
 	}
 	tests := []struct {
 		failFast bool
 		want     []string
 	}{
-		{failFast: false, want: []string{"1:fails,passes", "2:overlap", "3:later"}},
-		{failFast: true, want: []string{"1:fails,passes"}},
+		{failFast: false, want: []string{"1:fails", "2:passes", "3:overlap", "4:later", "5:"}},
+		{failFast: true, want: []string{"1:fails", "2:"}},
 	}
 	for _, tt := range tests {
 		e := NewExecutor(root, false, tt.failFast, appManager, nil)

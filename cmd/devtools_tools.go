@@ -249,8 +249,8 @@ func renderToolConfigDetail(name string, t config.Tool) string {
 	for _, opName := range sortedOps(t.Operations) {
 		op := t.Operations[config.OperationType(opName)]
 		fmt.Fprintf(&b, "    %s: app=%s scope=%s", opName, op.App, op.Scope)
-		if op.Priority != 0 {
-			fmt.Fprintf(&b, " priority=%d", op.Priority)
+		if len(op.DependsOn) != 0 {
+			fmt.Fprintf(&b, " dependsOn=%v", op.DependsOn)
 		}
 		if len(op.Globs) > 0 {
 			fmt.Fprintf(&b, " globs=%s", strings.Join(op.Globs, ","))

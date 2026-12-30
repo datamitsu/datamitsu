@@ -77,7 +77,7 @@ func appendConfig(letter string) *config.Config {
 		Parsers:        nil,
 		Lsp:            nil,
 		Apps:           binmanager.MapOfApps{"append": shellApp(`printf ` + letter + ` >> "$1"`)},
-		Tools:          config.MapOfTools{"append-" + letter: {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "append-" + letter, Operations: fixOp("append", 0)}},
+		Tools:          config.MapOfTools{"append-" + letter: {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "append-" + letter, Operations: fixOp("append")}},
 	}
 }
 

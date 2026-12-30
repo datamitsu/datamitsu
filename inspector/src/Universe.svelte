@@ -108,7 +108,12 @@
       </div>
       <p class="scene-hint">DRAG TO ROTATE ↔ SELECT TO EXPLORE</p>
     </div>
-    <DetailDrawer bind:this={drawer} selection={route.app} title={app?.name ?? "app"}>
+    <DetailDrawer
+      bind:this={drawer}
+      selection={route.app}
+      title={app?.name ?? "app"}
+      onClose={() => (route.app = "")}
+    >
       <aside class="detail-panel app-detail" aria-label="App inspector">
         {#if app}<p class="eyebrow">APP / INSPECTOR</p>
           <h2>{app.name}</h2>

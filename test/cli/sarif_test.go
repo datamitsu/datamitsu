@@ -66,7 +66,7 @@ func sarifProject(t *testing.T, extra ...string) *execProject {
 	spec.Parsers = clitest.SeedParserModule(t, e.cache, currentParserModule)
 	spec.Extra = `c.apps.hadolint.officialUrl = "https://example.com/hadolint";` + "\n"
 	tools := append([]string{
-		clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
+		clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
 		parsedTool(hadolintFinding, 0),
 	}, extra...)
 	e.p.WriteFile("exec.config.js", clitest.ShellConfig(spec, tools...))
@@ -110,9 +110,9 @@ func TestReportSARIF(t *testing.T) {
 	// check writes the lint operation alone: two runs of one tool in one
 	// category are rejected.
 	t.Run("check", func(t *testing.T) {
-		e := sarifProject(t, clitest.ShellTool("gamma", passScript, clitest.ToolOpSpec{Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Operation: "fix"}),
+		e := sarifProject(t, clitest.ShellTool("gamma", passScript, clitest.ToolOpSpec{Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Operation: "fix"}),
 			clitest.ShellTool("delta", settle+clitest.RecordRun+"; echo '[]'",
-				clitest.ToolOpSpec{Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Operation: "fix", Parser: "hadolint"}))
+				clitest.ToolOpSpec{Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Operation: "fix", Parser: "hadolint"}))
 		res := e.run("", nil, "check", "--report", "sarif=r.sarif")
 		e.wantExit(res, 0)
 		if _, doc := e.sarif("r.sarif"); strings.Join(doc.tools(), ",") != "datamitsu,hadolint" {
@@ -136,7 +136,7 @@ func TestReportSARIF(t *testing.T) {
 	// results would close every alert it has.
 	t.Run("failed_without_findings", func(t *testing.T) {
 		e := sarifProject(t, clitest.ShellTool("crasher", settle+clitest.RecordRun+"; echo '[]'; exit 2",
-			clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Parser: "hadolint"}))
+			clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Parser: "hadolint"}))
 		res := e.run("", nil, "lint", "--report", "sarif=r.sarif", "--report", "json=run.json")
 		e.wantExit(res, 1)
 		if _, doc := e.sarif("r.sarif"); strings.Join(doc.tools(), ",") != "datamitsu,hadolint" {
@@ -221,7 +221,7 @@ func manyParsedTools(n int) []string {
 	var tools []string
 	for i := n; i >= 1; i-- {
 		tools = append(tools, clitest.ShellTool(fmt.Sprintf("t%02d", i), settle+clitest.RecordRun+"; echo '[]'",
-			clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Parser: "hadolint"}))
+			clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Parser: "hadolint"}))
 	}
 	return tools
 }
@@ -335,8 +335,8 @@ func TestReportSARIFRefusedAfterFix(t *testing.T) {
 			}
 			tools := append(manyParsedTools(n),
 				clitest.ShellTool("t21", fmt.Sprintf("%s; echo '%s'; exit %d", clitest.RecordRun, tc.output, tc.toolExit), clitest.ToolOpSpec{
-					Operation:    "",
-					Priority:     0,
+					Operation: "",
+
 					ProjectTypes: nil,
 					ParserModule: "",
 					Env:          nil,
@@ -347,10 +347,10 @@ func TestReportSARIFRefusedAfterFix(t *testing.T) {
 					Scope:        "per-file", Globs: []string{"*.txt"}, Args: []string{"{file}"}, Parser: "hadolint",
 				}),
 				clitest.ShellTool("fixer", clitest.RecordRun+`; rm .datamitsuignore`, clitest.ToolOpSpec{
-					Scope:        "",
-					Args:         nil,
-					Globs:        nil,
-					Priority:     0,
+					Scope: "",
+					Args:  nil,
+					Globs: nil,
+
 					ProjectTypes: nil,
 					Parser:       "",
 					ParserModule: "",
@@ -431,11 +431,11 @@ func TestReportSARIFRejectsReservedToolKey(t *testing.T) {
 			spec := fixtureSpec
 			spec.Parsers = clitest.SeedParserModule(t, e.cache, currentParserModule)
 			tool := clitest.ShellTool(name, passScript+"; echo '[]'", clitest.ToolOpSpec{
-				Operation:    "",
-				Scope:        "",
-				Args:         nil,
-				Globs:        nil,
-				Priority:     0,
+				Operation: "",
+				Scope:     "",
+				Args:      nil,
+				Globs:     nil,
+
 				ProjectTypes: nil,
 				ParserModule: "",
 				Env:          nil,
@@ -573,10 +573,10 @@ func TestReportSARIFCountsPostFixCoreFinding(t *testing.T) {
 	spec := fixtureSpec
 	spec.Parsers = clitest.SeedParserModule(t, e.cache, currentParserModule)
 	tools := append(manyParsedTools(20), clitest.ShellTool("fixer", `printf '*.go:t01\n' > .datamitsuignore`, clitest.ToolOpSpec{
-		Scope:        "",
-		Args:         nil,
-		Globs:        nil,
-		Priority:     0,
+		Scope: "",
+		Args:  nil,
+		Globs: nil,
+
 		ProjectTypes: nil,
 		Parser:       "",
 		ParserModule: "",
@@ -617,10 +617,10 @@ func TestReportSARIFRefusedAfterBuiltInFix(t *testing.T) {
 	tools := make([]string, 0, 20)
 	for i := 1; i <= 20; i++ {
 		tools = append(tools, clitest.ShellTool(fmt.Sprintf("t%02d", i), clitest.RecordRun+`; echo '[]'`, clitest.ToolOpSpec{
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Scope: "",
+			Args:  nil,
+			Globs: nil,
+
 			ProjectTypes: nil,
 			ParserModule: "",
 			Env:          nil,
@@ -646,10 +646,10 @@ func TestPostFixLintSetupFailureKeepsCoreDiagnostic(t *testing.T) {
 	spec.Extra = hostUninstallable("installer", "lint")
 	e := newExecProject(t, map[string]string{"fixture.marker": ""}, spec,
 		clitest.ShellTool("fixer", `printf '*.go:installer\n' > .datamitsuignore`, clitest.ToolOpSpec{
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Scope: "",
+			Args:  nil,
+			Globs: nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",

@@ -55,7 +55,7 @@ func commandName(operations []config.OperationType) string {
 	return ""
 }
 
-// printRunClosing prints check's closing rule: the wall clock of the whole
+// printRunClosing prints check's timing summary: the wall clock of the whole
 // command, each operation's execution time — or that it did not run — and the
 // rest as setup (config load, walk, bundled checks, planning, installs, parser
 // prewarm).
@@ -82,7 +82,7 @@ func (sc *sharedContext) printRunClosing(command string, operations []config.Ope
 		return
 	}
 	fmt.Println()
-	fmt.Println(ui.RuleLine("┗", parts[0]+rest, clr.Bold(parts[0])+rest))
+	fmt.Println(clr.Bold(parts[0]) + rest)
 }
 
 // emitRunDone writes the run-level done event: the sums over the operations

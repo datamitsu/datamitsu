@@ -389,12 +389,12 @@ DATAMITSU_INSTALL_TIMEOUT=1200 datamitsu config runtime | jq .installTimeoutSeco
   disappears is `fixed` only where the tool of the second run is complete over
   the whole repository.
 - The changes of a fix operation (R13) come from `internal/gitutil` snapshots
-  (`git --no-optional-locks status --porcelain=v2 -z`, XXH3 of every dirty
-  file). `runner.stepCallback` takes these snapshots. It takes one before the
-  first step and one after every step that `Executor.SetStepCallback`
-  reports. A step is one parallel group. The file sets of the tasks in a step
-  are disjoint. The callback uses `context.WithoutCancel`. Thus it also
-  observes a cancelled step. `OperationRecord.Step/Changed` feed the report.
+  (`git --no-optional-locks status --porcelain=v2 -z`, XXH3 of dirty
+  files). `runner.stepCallback` records a baseline, then observes each writer's
+  scope before the executor dispatches a conflicting writer. The final snapshot
+  observes changes outside those scopes. The callback uses
+  `context.WithoutCancel` so it can observe a cancelled writer.
+  `OperationRecord.Step/Changed` feed the report.
   The report attributes a change to the invocation of the step whose files
   hold the change (`Invocation.Changes`), or to the operation. If a snapshot
   fails, the result is `changesObserved: false` with a reason. Never write an

@@ -31,7 +31,7 @@ func perFileTask(id string, files ...string) tooling.Task {
 		UnitGuards:  nil,
 		ID:          id, ToolName: "hadolint",
 		Tool:     config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: &config.OutputParser{Module: "core", Parser: "hadolint"}},
-		OpConfig: config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "hadolint", Args: []string{"{file}"}, Scope: config.ToolScopePerFile},
+		OpConfig: config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "hadolint", Args: []string{"{file}"}, Scope: config.ToolScopePerFile},
 		Files:    absFiles, Coverage: tooling.CoverageComplete,
 	}
 }
@@ -47,7 +47,7 @@ func testOptions() Options {
 				Skip:         false,
 				SkipReason:   "",
 				OutputParser: &config.OutputParser{Module: "core", Parser: "hadolint"},
-				Operations:   map[config.OperationType]config.ToolOperation{config.OpLint: {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "hadolint", FailOn: config.SeverityWarning}},
+				Operations:   map[config.OperationType]config.ToolOperation{config.OpLint: {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "hadolint", FailOn: config.SeverityWarning}},
 			},
 		},
 		Apps:   binmanager.MapOfApps{"hadolint": {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Shell: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Binary: &binmanager.AppConfigBinary{Binaries: nil, Version: "2.12.0"}}},
@@ -67,7 +67,7 @@ func testOptions() Options {
 func TestInvocationsOfATask(t *testing.T) {
 	task := perFileTask("hadolint::1", "b/Dockerfile", "a/Dockerfile", "c/Dockerfile")
 	unreached := perFileTask("hadolint:x:2", "x/Dockerfile")
-	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Priority: 0, Tasks: []tooling.Task{task, unreached}}}}
+	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Tasks: []tooling.Task{task, unreached}}}}
 	result := tooling.ExecutionResult{
 		Output:           "",
 		Error:            nil,
@@ -247,7 +247,7 @@ func TestStandInInvocations(t *testing.T) {
 
 // A process given no path answers for every file no cache answered.
 func TestWholeUnitProcessClaimsTheUnit(t *testing.T) {
-	task := tooling.Task{Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ID: "tsc:pkg:1", ToolName: "tsc", OpConfig: config.ToolOperation{App: "", Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerProject}}
+	task := tooling.Task{Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ID: "tsc:pkg:1", ToolName: "tsc", OpConfig: config.ToolOperation{App: "", Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerProject}}
 	result := tooling.ExecutionResult{
 		ToolName:         "",
 		Output:           "",
@@ -354,7 +354,7 @@ func TestFindingsOfAFinishedTool(t *testing.T) {
 	}
 	a1, a2, b1 := perFileTask("hadolint::1", "a"), perFileTask("hadolint::2", "a"), perFileTask("other::3", "b")
 	b1.ToolName = "other"
-	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Priority: 0, Tasks: []tooling.Task{a1, a2, b1}}}}
+	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Tasks: []tooling.Task{a1, a2, b1}}}}
 	result := func(task tooling.Task, d diagnostic.Diagnostic) tooling.ExecutionResult {
 		return tooling.ExecutionResult{
 			Output:           "",

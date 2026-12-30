@@ -1033,6 +1033,13 @@ Tools still see `TF_BUILD` and `TEAMCITY_VERSION` (see
 or service messages of its own when it sees them has them broken like any other
 line. The recipes are in the [Reports guide](../guides/reports.md#azure-pipelines-and-teamcity).
 
+### Execution plan
+
+`--explain=json` lists the selected `tasks`, the `maxWorkers` process limit, and
+any `skipped` tools. Each task has a numeric `id`; its optional `dependsOn` array
+lists the IDs of its planned prerequisites. These dependencies use the same
+selection as execution and do not widen `--tools` or a file selection.
+
 ### Skipped tools
 
 :::info
@@ -1212,6 +1219,14 @@ datamitsu inspect --print-theme           # Print the theme that would be applie
 either of them. The inspector loads the usual configuration chain and serves a fixed
 snapshot until restarted. Exported HTML works offline and on static hosts, with
 light/dark themes and hash-based links to views, filters, and selections.
+
+In **Operations**, select **Graph** to see `fix` and `lint` prerequisites.
+Independent dependency chains are drawn separately. **Dependencies as text**
+lists each operation's prerequisites. **Global** includes tools
+from all project types; **Current project** uses the project types detected
+around the working directory when the inspector starts. The project option is
+only available when project types were detected. This graph shows declarations,
+not the tasks that an individual run would execute.
 
 `--theme` merges a JSON file of color overrides onto the built-in theme, token by
 token and mode by mode; an export bakes the result in. An unknown key or a value that
@@ -2664,14 +2679,12 @@ The level of a `unit` operation is the project's
 project's. `lsp: true` on an operation is the same as leaving it unset. A tool
 the policy leaves out is never downloaded.
 
-`format.timeoutMs` is a watchdog, not a deadline. The plan runs one
-[priority group](../guides/architecture/execution.md#two-layer-execution-model)
-at a time, and once the limit has elapsed no further group starts. The first
-group always runs, a running tool is never interrupted, and downloads and
-installs happen before the clock starts. When it fires, a warning names the file,
-how many groups ran, and the tools that did not; the response still reflects
-what is on disk. A cancel, unlike the watchdog, can stop a format before its
-first group: see [lsp cancellation](#lsp-cancellation).
+`format.timeoutMs` is a watchdog, not a deadline. After the first task starts,
+the executor starts no further tasks once the limit has elapsed. Running tools
+are not interrupted. Downloads and installations happen before the clock
+starts. The warning names the file, the number of tasks that ran, and the tools
+that did not. The response still reflects what is on disk. A cancel can also
+stop a format before its first task: see [lsp cancellation](#lsp-cancellation).
 
 ### lsp cancellation
 
@@ -2685,23 +2698,23 @@ A cancelled request is always answered with `RequestCancelled` (`-32800`), never
 with an error an editor would show. A request still waiting its turn never runs.
 A running format stops at its next checkpoint: at the start, after planning,
 after the managed-config preflight, after its tools are installed, before the
-unsaved buffer is written, and before each priority group, the first one
-included. A cancel never interrupts a running tool: killing a formatter that
+unsaved buffer is written, and before each task starts. A cancel never
+interrupts a running tool: killing a formatter that
 rewrites a file in place can leave that file truncated. It does not abort a
 download or install already under way either — the next save needs that tool
 anyway — so the request stops once it is done.
 
 What a cancelled format leaves on disk depends on when the cancel arrived:
 
-| The cancel arrives                                  | The file on disk                                                   |
-| --------------------------------------------------- | ------------------------------------------------------------------ |
-| Before the unsaved buffer is written                | Unchanged; the unsaved text stays in the editor only               |
-| After the buffer is written, before the first group | The unsaved text, unformatted                                      |
-| While a priority group runs                         | Fixed by that group and every group before it; no later group runs |
+| The cancel arrives                                 | The file on disk                                         |
+| -------------------------------------------------- | -------------------------------------------------------- |
+| Before the unsaved buffer is written               | Unchanged; the unsaved text stays in the editor only     |
+| After the buffer is written, before the first task | The unsaved text, unformatted                            |
+| While a task runs                                  | Fixed by the tasks already started; no other task starts |
 
 Each `tool_run` that started still gets its closing event, since the tool ran to
-completion. One `info` notice names the file and, once a tool group has run, how
-many ran and the tools that did not; a cancel before the first group only says
+completion. One `info` notice names the file and, once a task has run, how
+many ran and the tools that did not; a cancel before the first task only says
 that no tool ran. `done` closes the request with `status: "fail"`,
 `success: false` and `msg: "cancelled"`. The results of the tools that ran are
 cached as usual.
@@ -2832,7 +2845,7 @@ the distinct tools with a failed task; `runs` counts the tasks that ran and
 projects therefore gives `runs: 2` and `failed: 1`. A counter or `duration_ms`
 that is zero is left out of the line rather than written as `0`: read a missing
 one as zero. A `tool_run` op id is the format request's op id followed by
-`:<tool>:<dir>:<seq>`, `seq` numbering the tasks of one priority group from 1,
+`:<tool>:<dir>:<seq>`, `seq` numbering the tasks of the plan from 1,
 so a consumer can attribute every task to its request. Every
 task that starts also gets its closing `tool_run`, in a cancelled request too. A
 cancelled request's `done` has `status: "fail"`, `success: false` and

@@ -32,11 +32,11 @@ func newVerdictExecutor(t *testing.T) (*Executor, string) {
 // invalidation reads the tool's other operations out of it.
 func unitTask(root string) Task {
 	op := config.ToolOperation{
-		Arity:             "",
-		Granularity:       "",
-		Globs:             nil,
-		ExcludeGlobs:      nil,
-		Priority:          0,
+		Arity:        "",
+		Granularity:  "",
+		Globs:        nil,
+		ExcludeGlobs: nil,
+
 		Cache:             nil,
 		InvalidateOn:      nil,
 		Env:               nil,
@@ -392,11 +392,11 @@ func TestRecordVerdict(t *testing.T) {
 		e, root := newVerdictExecutor(t)
 
 		lintOp := config.ToolOperation{
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -410,11 +410,11 @@ func TestRecordVerdict(t *testing.T) {
 			Scope: config.ToolScopePerProject,
 		}
 		fixOp := config.ToolOperation{
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,

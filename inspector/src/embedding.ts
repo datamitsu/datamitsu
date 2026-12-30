@@ -43,7 +43,7 @@ export function fallbackText(data: Manifest, route: Route): string {
       .filter((tool) => !route.tool || tool.id === route.tool)
       .map(
         (tool) =>
-          `${tool.id}: ${tool.skipped ? `skipped${tool.skipReason ? ` (${tool.skipReason})` : ""}` : "enabled"}; ${tool.operations.map((op) => `${op.kind} via ${op.app}, ${op.scope}, priority ${op.priority}, patterns ${op.globs.join(", ") || "all"}${op.excludeGlobs.length > 0 ? `, excluding ${op.excludeGlobs.join(", ")}` : ""}`).join("; ")}`,
+          `${tool.id}: ${tool.skipped ? `skipped${tool.skipReason ? ` (${tool.skipReason})` : ""}` : "enabled"}; ${tool.operations.map((op) => `${op.kind} via ${op.app}, ${op.scope}${op.dependsOn?.length ? `, after ${op.dependsOn.join(", ")}` : ""}, patterns ${op.globs.join(", ") || "all"}${op.excludeGlobs.length > 0 ? `, excluding ${op.excludeGlobs.join(", ")}` : ""}`).join("; ")}`,
       )
       .join(". ");
   }
@@ -86,6 +86,10 @@ export function embedMode(search: string): "" | keyof typeof embedViews {
 // rather than in a component, which may hold no mutable URL of its own.
 export function historyURL(href: string, route: Route, theme: ThemePreference): string {
   const url = new URL(href);
+  if (!embedMode(url.search)) {
+    url.searchParams.delete("tool");
+    url.searchParams.delete("app");
+  }
   url.searchParams.set("theme", theme);
   url.hash = routeHash(route);
   return url.href;

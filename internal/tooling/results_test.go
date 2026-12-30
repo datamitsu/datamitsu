@@ -60,7 +60,7 @@ func loopTask(root string, files []string) Task {
 		Coverage:     "",
 		ToolName:     "tool",
 		Operation:    config.OpLint,
-		OpConfig:     config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tool", Scope: config.ToolScopePerFile, Args: []string{"{file}"}},
+		OpConfig:     config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tool", Scope: config.ToolScopePerFile, Args: []string{"{file}"}},
 		Files:        files,
 		ProjectPath:  root,
 	}
@@ -305,8 +305,8 @@ func TestTaskIdentity(t *testing.T) {
 		ConfigName: "",
 		FailOn:     "",
 		Skipped:    nil, Groups: []TaskGroup{
-			{Priority: 1, Tasks: []Task{loopTask(root, files[:1])}},
-			{Priority: 2, Tasks: []Task{loopTask(root, files[1:]), loopTask(pkg, files[:1])}},
+			{Tasks: []Task{loopTask(root, files[:1])}},
+			{Tasks: []Task{loopTask(root, files[1:]), loopTask(pkg, files[:1])}},
 		},
 	}
 

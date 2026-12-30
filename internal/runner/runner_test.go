@@ -180,7 +180,6 @@ func TestGroupResultsByTool(t *testing.T) {
 	t.Run("single tool single result", func(t *testing.T) {
 		groupResults := []tooling.GroupExecutionResult{
 			{
-				Priority:          0,
 				Success:           false,
 				WallClockDuration: 0,
 
@@ -253,7 +252,6 @@ func TestGroupResultsByTool(t *testing.T) {
 	t.Run("single tool multiple results", func(t *testing.T) {
 		groupResults := []tooling.GroupExecutionResult{
 			{
-				Priority:          0,
 				Success:           false,
 				WallClockDuration: 0,
 
@@ -391,7 +389,6 @@ func TestGroupResultsByTool(t *testing.T) {
 	t.Run("multiple tools", func(t *testing.T) {
 		groupResults := []tooling.GroupExecutionResult{
 			{
-				Priority:          0,
 				Success:           false,
 				WallClockDuration: 0,
 
@@ -534,8 +531,6 @@ func TestFormatExecutionPlan(t *testing.T) {
 
 		Groups: []tooling.TaskGroup{
 			{
-				Priority: 0,
-
 				Tasks: []tooling.Task{
 					{
 						ID:          "",
@@ -549,13 +544,13 @@ func TestFormatExecutionPlan(t *testing.T) {
 
 						ToolName: "eslint",
 						OpConfig: config.ToolOperation{
-							App:               "",
-							Args:              nil,
-							Arity:             "",
-							Granularity:       "",
-							Globs:             nil,
-							ExcludeGlobs:      nil,
-							Priority:          0,
+							App:          "",
+							Args:         nil,
+							Arity:        "",
+							Granularity:  "",
+							Globs:        nil,
+							ExcludeGlobs: nil,
+
 							Cache:             nil,
 							InvalidateOn:      nil,
 							Env:               nil,
@@ -950,7 +945,6 @@ func TestGroupResultsByToolWallClock(t *testing.T) {
 	}
 	groupResults := []tooling.GroupExecutionResult{
 		{
-			Priority:          0,
 			Success:           false,
 			WallClockDuration: 0,
 			Results: []tooling.ExecutionResult{
@@ -978,7 +972,6 @@ func TestGroupResultsByToolWallClockFallsBackToSum(t *testing.T) {
 	// Without timestamps (e.g. dry-run), wallTime falls back to the summed total.
 	groupResults := []tooling.GroupExecutionResult{
 		{
-			Priority:          0,
 			Success:           false,
 			WallClockDuration: 0,
 			Results: []tooling.ExecutionResult{
@@ -1054,7 +1047,6 @@ func TestGroupResultsByToolHidesCancelledResults(t *testing.T) {
 	t.Run("FailureReasonCancelled results are excluded", func(t *testing.T) {
 		groupResults := []tooling.GroupExecutionResult{
 			{
-				Priority:          0,
 				Success:           false,
 				WallClockDuration: 0,
 
@@ -1172,7 +1164,6 @@ func TestGroupResultsByToolHidesCancelledResults(t *testing.T) {
 	t.Run("FailureReasonCancelled without Cancelled flag still excluded", func(t *testing.T) {
 		groupResults := []tooling.GroupExecutionResult{
 			{
-				Priority:          0,
 				Success:           false,
 				WallClockDuration: 0,
 
@@ -1256,7 +1247,6 @@ func TestGroupResultsByToolHidesCancelledResults(t *testing.T) {
 	t.Run("Cancelled flag without FailureReasonCancelled still excluded", func(t *testing.T) {
 		groupResults := []tooling.GroupExecutionResult{
 			{
-				Priority:          0,
 				Success:           false,
 				WallClockDuration: 0,
 
@@ -1342,7 +1332,6 @@ func TestGroupResultsByToolShowsIndependentFailures(t *testing.T) {
 	t.Run("independent failures are included in results", func(t *testing.T) {
 		groupResults := []tooling.GroupExecutionResult{
 			{
-				Priority:          0,
 				Success:           false,
 				WallClockDuration: 0,
 
@@ -1432,7 +1421,6 @@ func TestGroupResultsByToolShowsIndependentFailures(t *testing.T) {
 	t.Run("mix of independent failures and successful results", func(t *testing.T) {
 		groupResults := []tooling.GroupExecutionResult{
 			{
-				Priority:          0,
 				Success:           false,
 				WallClockDuration: 0,
 
@@ -1556,7 +1544,6 @@ func TestGroupResultsByToolShowsIndependentFailures(t *testing.T) {
 	t.Run("all cancelled results produce empty groups", func(t *testing.T) {
 		groupResults := []tooling.GroupExecutionResult{
 			{
-				Priority:          0,
 				Success:           false,
 				WallClockDuration: 0,
 
@@ -1638,7 +1625,6 @@ func TestGroupResultsByToolShowsIndependentFailures(t *testing.T) {
 func TestGroupResultsByToolCapturesScope(t *testing.T) {
 	groupResults := []tooling.GroupExecutionResult{
 		{
-			Priority:          0,
 			Success:           false,
 			WallClockDuration: 0,
 
@@ -1930,13 +1916,13 @@ func TestBatchModeProgressTracking(t *testing.T) {
 
 		ToolName: "test-tool",
 		OpConfig: config.ToolOperation{
-			App:               "",
-			Args:              nil,
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			App:          "",
+			Args:         nil,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -2020,13 +2006,13 @@ func TestPerFileModeProgressTracking(t *testing.T) {
 
 		ToolName: "test-tool",
 		OpConfig: config.ToolOperation{
-			App:               "",
-			Args:              nil,
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			App:          "",
+			Args:         nil,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -2123,13 +2109,13 @@ func TestProgressTrackingWithCachedFiles(t *testing.T) {
 
 		ToolName: "test-tool",
 		OpConfig: config.ToolOperation{
-			App:               "",
-			Args:              nil,
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			App:          "",
+			Args:         nil,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -2209,13 +2195,13 @@ func TestProgressTrackingWithGetCommandInfoError(t *testing.T) {
 
 		ToolName: "failing-tool",
 		OpConfig: config.ToolOperation{
-			App:               "",
-			Args:              nil,
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			App:          "",
+			Args:         nil,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -2301,13 +2287,13 @@ func TestMixedBatchAndPerFileProgress(t *testing.T) {
 
 			ToolName: "batch-tool-1",
 			OpConfig: config.ToolOperation{
-				App:               "",
-				Args:              nil,
-				Arity:             "",
-				Granularity:       "",
-				Globs:             nil,
-				ExcludeGlobs:      nil,
-				Priority:          0,
+				App:          "",
+				Args:         nil,
+				Arity:        "",
+				Granularity:  "",
+				Globs:        nil,
+				ExcludeGlobs: nil,
+
 				Cache:             nil,
 				InvalidateOn:      nil,
 				Env:               nil,
@@ -2334,13 +2320,13 @@ func TestMixedBatchAndPerFileProgress(t *testing.T) {
 
 			ToolName: "batch-tool-2",
 			OpConfig: config.ToolOperation{
-				App:               "",
-				Args:              nil,
-				Arity:             "",
-				Granularity:       "",
-				Globs:             nil,
-				ExcludeGlobs:      nil,
-				Priority:          0,
+				App:          "",
+				Args:         nil,
+				Arity:        "",
+				Granularity:  "",
+				Globs:        nil,
+				ExcludeGlobs: nil,
+
 				Cache:             nil,
 				InvalidateOn:      nil,
 				Env:               nil,
@@ -2367,13 +2353,13 @@ func TestMixedBatchAndPerFileProgress(t *testing.T) {
 
 			ToolName: "per-file-tool-1",
 			OpConfig: config.ToolOperation{
-				App:               "",
-				Args:              nil,
-				Arity:             "",
-				Granularity:       "",
-				Globs:             nil,
-				ExcludeGlobs:      nil,
-				Priority:          0,
+				App:          "",
+				Args:         nil,
+				Arity:        "",
+				Granularity:  "",
+				Globs:        nil,
+				ExcludeGlobs: nil,
+
 				Cache:             nil,
 				InvalidateOn:      nil,
 				Env:               nil,
@@ -2400,13 +2386,13 @@ func TestMixedBatchAndPerFileProgress(t *testing.T) {
 
 			ToolName: "per-file-tool-2",
 			OpConfig: config.ToolOperation{
-				App:               "",
-				Args:              nil,
-				Arity:             "",
-				Granularity:       "",
-				Globs:             nil,
-				ExcludeGlobs:      nil,
-				Priority:          0,
+				App:          "",
+				Args:         nil,
+				Arity:        "",
+				Granularity:  "",
+				Globs:        nil,
+				ExcludeGlobs: nil,
+
 				Cache:             nil,
 				InvalidateOn:      nil,
 				Env:               nil,
@@ -2869,7 +2855,7 @@ func (f *fakeExecutor) Execute(_ context.Context, plan *tooling.ExecutionPlan) (
 			g := tooling.GroupExecutionResult{
 				Results:           nil,
 				WallClockDuration: 0,
-				Priority:          group.Priority, Success: true,
+				Success:           true,
 			}
 			for _, task := range group.Tasks {
 				g.Results = append(g.Results, tooling.ExecutionResult{
@@ -2948,12 +2934,12 @@ func planWithTools(tools ...string) *tooling.ExecutionPlan {
 
 			ToolName: name,
 			OpConfig: config.ToolOperation{
-				Args:              nil,
-				Arity:             "",
-				Granularity:       "",
-				Globs:             nil,
-				ExcludeGlobs:      nil,
-				Priority:          0,
+				Args:         nil,
+				Arity:        "",
+				Granularity:  "",
+				Globs:        nil,
+				ExcludeGlobs: nil,
+
 				Cache:             nil,
 				InvalidateOn:      nil,
 				Env:               nil,
@@ -2973,8 +2959,7 @@ func planWithTools(tools ...string) *tooling.ExecutionPlan {
 		Skipped:    nil,
 
 		Groups: []tooling.TaskGroup{{
-			Priority: 0,
-			Tasks:    tasks,
+			Tasks: tasks,
 		}},
 	}
 }
@@ -3568,7 +3553,6 @@ func TestRunSingleOperationEnsuresAppNamesNotToolNames(t *testing.T) {
 		Skipped:    nil,
 
 		Groups: []tooling.TaskGroup{{
-			Priority: 0,
 			Tasks: []tooling.Task{
 				{
 					ID:          "",
@@ -3581,12 +3565,12 @@ func TestRunSingleOperationEnsuresAppNamesNotToolNames(t *testing.T) {
 					UnitGuards:  nil,
 					Coverage:    "",
 					ToolName:    "lint-yaml", OpConfig: config.ToolOperation{
-						Args:              nil,
-						Arity:             "",
-						Granularity:       "",
-						Globs:             nil,
-						ExcludeGlobs:      nil,
-						Priority:          0,
+						Args:         nil,
+						Arity:        "",
+						Granularity:  "",
+						Globs:        nil,
+						ExcludeGlobs: nil,
+
 						Cache:             nil,
 						InvalidateOn:      nil,
 						Env:               nil,
@@ -3610,12 +3594,12 @@ func TestRunSingleOperationEnsuresAppNamesNotToolNames(t *testing.T) {
 					UnitGuards:  nil,
 					Coverage:    "",
 					ToolName:    "format", OpConfig: config.ToolOperation{
-						Args:              nil,
-						Arity:             "",
-						Granularity:       "",
-						Globs:             nil,
-						ExcludeGlobs:      nil,
-						Priority:          0,
+						Args:         nil,
+						Arity:        "",
+						Granularity:  "",
+						Globs:        nil,
+						ExcludeGlobs: nil,
+
 						Cache:             nil,
 						InvalidateOn:      nil,
 						Env:               nil,
@@ -3884,11 +3868,11 @@ func TestRunSequentialFixThenLintOrdering(t *testing.T) {
 						Name: "test-tool",
 						Operations: map[config.OperationType]config.ToolOperation{
 							config.OpFix: {
-								Arity:             "",
-								Granularity:       "",
-								Globs:             nil,
-								ExcludeGlobs:      nil,
-								Priority:          0,
+								Arity:        "",
+								Granularity:  "",
+								Globs:        nil,
+								ExcludeGlobs: nil,
+
 								Cache:             nil,
 								InvalidateOn:      nil,
 								Env:               nil,
@@ -3904,11 +3888,11 @@ func TestRunSequentialFixThenLintOrdering(t *testing.T) {
 								Scope: config.ToolScopeRepository,
 							},
 							config.OpLint: {
-								Arity:             "",
-								Granularity:       "",
-								Globs:             nil,
-								ExcludeGlobs:      nil,
-								Priority:          0,
+								Arity:        "",
+								Granularity:  "",
+								Globs:        nil,
+								ExcludeGlobs: nil,
+
 								Cache:             nil,
 								InvalidateOn:      nil,
 								Env:               nil,

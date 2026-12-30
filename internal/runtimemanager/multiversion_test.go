@@ -91,10 +91,10 @@ func makeMultiVersionConfig() (config.MapOfRuntimes, binmanager.MapOfApps, confi
 			ProjectTypes: []string{"npm-package"},
 			Operations: map[config.OperationType]config.ToolOperation{
 				config.OpLint: {
-					Arity:             "",
-					Granularity:       "",
-					ExcludeGlobs:      nil,
-					Priority:          0,
+					Arity:        "",
+					Granularity:  "",
+					ExcludeGlobs: nil,
+
 					Cache:             nil,
 					InvalidateOn:      nil,
 					Env:               nil,
@@ -119,10 +119,10 @@ func makeMultiVersionConfig() (config.MapOfRuntimes, binmanager.MapOfApps, confi
 			ProjectTypes: []string{"npm-package"},
 			Operations: map[config.OperationType]config.ToolOperation{
 				config.OpLint: {
-					Arity:             "",
-					Granularity:       "",
-					ExcludeGlobs:      nil,
-					Priority:          0,
+					Arity:        "",
+					Granularity:  "",
+					ExcludeGlobs: nil,
+
 					Cache:             nil,
 					InvalidateOn:      nil,
 					Env:               nil,

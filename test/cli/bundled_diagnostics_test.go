@@ -18,10 +18,10 @@ func TestDatamitsuIgnoreFindingUsesOperationFrame(t *testing.T) {
 	input := "*.go:cspell\n"
 	e := newExecProject(t, map[string]string{"fixture.marker": "", ".datamitsuignore": input}, fixtureSpec,
 		clitest.ShellTool("formatter", passScript, clitest.ToolOpSpec{
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Scope: "",
+			Args:  nil,
+			Globs: nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",
@@ -33,10 +33,10 @@ func TestDatamitsuIgnoreFindingUsesOperationFrame(t *testing.T) {
 			Operation:    "fix",
 		}),
 		clitest.ShellTool("cspell", passScript, clitest.ToolOpSpec{
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Scope: "",
+			Args:  nil,
+			Globs: nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",
@@ -123,10 +123,10 @@ func TestBundledLintSeesConfiguredFixFileChanges(t *testing.T) {
 			}
 			cfg := p.WriteFile("exec.config.js", clitest.ShellConfig(fixtureSpec,
 				clitest.ShellTool("fixer", tt.fixScript, clitest.ToolOpSpec{
-					Scope:        "",
-					Args:         nil,
-					Globs:        nil,
-					Priority:     0,
+					Scope: "",
+					Args:  nil,
+					Globs: nil,
+
 					ProjectTypes: nil,
 					Parser:       "",
 					ParserModule: "",
@@ -188,10 +188,10 @@ func TestBundledLintUsesPostFixIgnoreRules(t *testing.T) {
 			spec.Extra = fmt.Sprintf(`c.apps.cspell = {binary:{binaries:{%q:{%q:{glibc:%s,musl:%s,unknown:%s}}}}};`, runtime.GOOS, runtime.GOARCH, build, build, build)
 			cfg := p.WriteFile("exec.config.js", clitest.ShellConfig(spec,
 				clitest.ShellTool("fixer", tt.fixScript, clitest.ToolOpSpec{
-					Scope:        "",
-					Args:         nil,
-					Globs:        nil,
-					Priority:     0,
+					Scope: "",
+					Args:  nil,
+					Globs: nil,
+
 					ProjectTypes: nil,
 					Parser:       "",
 					ParserModule: "",
@@ -203,8 +203,8 @@ func TestBundledLintUsesPostFixIgnoreRules(t *testing.T) {
 					Operation:    "fix",
 				}),
 				clitest.ShellTool("cspell", passScript, clitest.ToolOpSpec{
-					Operation:    "",
-					Priority:     0,
+					Operation: "",
+
 					ProjectTypes: nil,
 					Parser:       "",
 					ParserModule: "",
@@ -233,10 +233,10 @@ func TestBundledLintUsesPostFixIgnoreRules(t *testing.T) {
 func TestCheckKeepsFixFailureWhenLintSetupFails(t *testing.T) {
 	e := newExecProject(t, map[string]string{"fixture.marker": ""}, fixtureSpec,
 		clitest.ShellTool("fixer", `printf 'malformed\n' > .datamitsuignore; exit 1`, clitest.ToolOpSpec{
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Scope: "",
+			Args:  nil,
+			Globs: nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",

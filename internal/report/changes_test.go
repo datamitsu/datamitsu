@@ -51,7 +51,7 @@ func ranFile(task tooling.Task, n int, file, patch string) tooling.ExecutionResu
 func TestChangesAttribution(t *testing.T) {
 	a := perFileTask("hadolint:a:1", "a/Dockerfile")
 	b := perFileTask("hadolint:b:2", "b/Dockerfile")
-	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Priority: 0, Tasks: []tooling.Task{a, b}}}}
+	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Tasks: []tooling.Task{a, b}}}}
 	acc := NewAccumulator(testOptions())
 	rec := acc.BeginOperation(string(config.OpFix), plan, nil)
 	rec.AddTask(ranFile(a, 1, "a/Dockerfile", "--- a/a/Dockerfile\n"))
@@ -89,7 +89,7 @@ func TestChangesAttribution(t *testing.T) {
 
 func TestChangesNotObserved(t *testing.T) {
 	task := perFileTask("hadolint:a:1", "a/Dockerfile")
-	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Priority: 0, Tasks: []tooling.Task{task}}}}
+	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Tasks: []tooling.Task{task}}}}
 	tests := []struct {
 		name       string
 		record     func(*OperationRecord)
@@ -201,7 +201,7 @@ func TestAllChangesIsTheNetChange(t *testing.T) {
 // started changed nothing; a change of its file is the operation's.
 func TestChangesSkipInvocationsThatNeverRan(t *testing.T) {
 	task := perFileTask("hadolint:a:1", "a/Dockerfile")
-	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Priority: 0, Tasks: []tooling.Task{task}}}}
+	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Tasks: []tooling.Task{task}}}}
 	acc := NewAccumulator(testOptions())
 	rec := acc.BeginOperation(string(config.OpFix), plan, nil)
 	rec.ObserveChanges()
@@ -220,8 +220,7 @@ func TestEndUnstartedRetainsPlannedTasks(t *testing.T) {
 		FailOn:     "",
 		Skipped:    nil,
 		Groups: []tooling.TaskGroup{{
-			Priority: 0,
-			Tasks:    []tooling.Task{task},
+			Tasks: []tooling.Task{task},
 		}},
 	}
 	acc := NewAccumulator(testOptions())

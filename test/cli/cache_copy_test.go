@@ -84,7 +84,7 @@ func cachedFlags(t *testing.T, res clitest.Result, tool string) []bool {
 func TestCacheCopyWarmsNewWorktree(t *testing.T) {
 	files := map[string]string{"fixture.marker": "", "a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n"}
 	tool := clitest.ShellTool("alpha", passScript,
-		clitest.ToolOpSpec{Operation: "", Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"**/*.txt"}, Args: []string{"{file}"}})
+		clitest.ToolOpSpec{Operation: "", ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"**/*.txt"}, Args: []string{"{file}"}})
 	cache := t.TempDir()
 
 	src := newCopyProject(t, files, tool)
@@ -147,8 +147,8 @@ func TestCacheCopyWarmsNewWorktree(t *testing.T) {
 	if first.ExitCode != 0 {
 		t.Fatalf("the destination's console lint failed:\n%s\n%s", first.Stdout, first.Stderr)
 	}
-	if !strings.Contains(first.Stdout, "cache 100%") {
-		t.Errorf("the destination's lint should report cache 100%%:\n%s", first.Stdout)
+	if !strings.Contains(first.Stdout, "cache 100% (3 hits)") {
+		t.Errorf("the destination's lint should report three cache hits:\n%s", first.Stdout)
 	}
 	if got := runsRecorded(t, dst.p, "alpha"); got != 0 {
 		t.Errorf("the destination ran the tool %d times after the copy, want 0", got)
@@ -182,7 +182,7 @@ func TestCacheCopyWarmsNewWorktree(t *testing.T) {
 func TestCacheCopyChangedFileStillRuns(t *testing.T) {
 	files := map[string]string{"fixture.marker": "", "a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n"}
 	tool := clitest.ShellTool("alpha", passScript,
-		clitest.ToolOpSpec{Operation: "", Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"**/*.txt"}, Args: []string{"{file}"}})
+		clitest.ToolOpSpec{Operation: "", ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"**/*.txt"}, Args: []string{"{file}"}})
 	cache := t.TempDir()
 
 	src := newCopyProject(t, files, tool)
@@ -225,12 +225,12 @@ func TestCacheCopyDifferentConfig(t *testing.T) {
 
 	src := newCopyProject(t, files,
 		clitest.ShellTool("alpha", passScript,
-			clitest.ToolOpSpec{Operation: "", Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"**/*.txt"}, Args: []string{"{file}"}}))
+			clitest.ToolOpSpec{Operation: "", ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"**/*.txt"}, Args: []string{"{file}"}}))
 	// One extra argument is enough to make the destination's configuration —
 	// and with it its invalidation key — different from the source's.
 	dst := newCopyProject(t, files,
 		clitest.ShellTool("alpha", passScript,
-			clitest.ToolOpSpec{Operation: "", Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"**/*.txt"}, Args: []string{"{file}", "--strict"}}))
+			clitest.ToolOpSpec{Operation: "", ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"**/*.txt"}, Args: []string{"{file}", "--strict"}}))
 
 	if res := src.run(t, cache, "lint"); res.ExitCode != 0 {
 		t.Fatalf("the source's lint failed:\n%s\n%s", res.Stdout, res.Stderr)
@@ -252,7 +252,7 @@ func TestCacheCopyDifferentConfig(t *testing.T) {
 func TestCacheCopyFixPass(t *testing.T) {
 	files := map[string]string{"fixture.marker": "", "a.txt": "a\n"}
 	fixer := clitest.ShellTool("fixer", passScript,
-		clitest.ToolOpSpec{Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Operation: "fix", Scope: "per-file", Globs: []string{"**/*.txt"}, Args: []string{"{file}"}})
+		clitest.ToolOpSpec{ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Operation: "fix", Scope: "per-file", Globs: []string{"**/*.txt"}, Args: []string{"{file}"}})
 	cache := t.TempDir()
 
 	src := newCopyProject(t, files, fixer)

@@ -78,7 +78,7 @@ func TestStartCleanupStopsTheTools(t *testing.T) {
 			p.WriteFile("fixture.marker", "")
 			cfg := p.WriteFile("cleanup.config.js", ShellConfig(
 				ShellConfigSpec{Parsers: "", Extra: "", ProjectTypes: map[string][]string{"fixture": {"fixture.marker"}}},
-				ShellTool("sleeper", `echo $$ > "$MARKERS/pid"; sleep 30`, ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
+				ShellTool("sleeper", `echo $$ > "$MARKERS/pid"; sleep 30`, ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
 			))
 			pidFile := filepath.Join(p.Dir, MarkerDirName, "pid")
 

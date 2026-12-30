@@ -216,17 +216,19 @@
             bind:value={route.q}
             placeholder="Try eslint, ruff, prettier…"
           />
-        </label><label>
-          <span>Project type</span><span class="select">
-            <select bind:value={route.project}>
-              <option value="">
-                All project types
-              </option>{#each data.projectTypes as project (project.id)}<option value={project.id}>
-                  {project.id}
-                </option>{/each}
-            </select><i aria-hidden="true">▾</i>
-          </span>
-        </label><button onclick={reset}>Reset</button>
+        </label>{#if route.view !== "operations" || route.list !== "graph"}<label>
+            <span>Project type</span><span class="select">
+              <select bind:value={route.project}>
+                <option value="">
+                  All project types
+                </option>{#each data.projectTypes as project (project.id)}<option
+                    value={project.id}
+                  >
+                    {project.id}
+                  </option>{/each}
+              </select><i aria-hidden="true">▾</i>
+            </span>
+          </label>{/if}<button onclick={reset}>Reset</button>
       </div>{/if}
     {#if route.view === "operations"}<Operations
         {data}

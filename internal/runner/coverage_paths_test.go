@@ -48,8 +48,8 @@ func TestCreateCacheDedupesInvalidateOn(t *testing.T) {
 				OutputParser: nil,
 				Name:         "eslint",
 				Operations: map[config.OperationType]config.ToolOperation{
-					config.OpLint: {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "eslint", InvalidateOn: []string{".eslintrc", "package.json"}},
-					config.OpFix:  {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "eslint", InvalidateOn: []string{".eslintrc"}},
+					config.OpLint: {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "eslint", InvalidateOn: []string{".eslintrc", "package.json"}},
+					config.OpFix:  {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "eslint", InvalidateOn: []string{".eslintrc"}},
 				},
 			},
 			// Tool with no invalidateOn must not appear in the map.
@@ -59,7 +59,7 @@ func TestCreateCacheDedupesInvalidateOn(t *testing.T) {
 				SkipReason:   "",
 				OutputParser: nil,
 				Name:         "prettier",
-				Operations:   map[config.OperationType]config.ToolOperation{config.OpFix: {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "prettier"}},
+				Operations:   map[config.OperationType]config.ToolOperation{config.OpFix: {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "prettier"}},
 			},
 		},
 	}
@@ -106,7 +106,7 @@ func TestCreateCacheNoInvalidateOn(t *testing.T) {
 				SkipReason:   "",
 				OutputParser: nil,
 				Name:         "gofmt",
-				Operations:   map[config.OperationType]config.ToolOperation{config.OpFix: {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "gofmt"}},
+				Operations:   map[config.OperationType]config.ToolOperation{config.OpFix: {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "gofmt"}},
 			},
 		},
 	}

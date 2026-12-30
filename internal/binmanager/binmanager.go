@@ -612,7 +612,11 @@ func (bm *BinManager) EnsureTools(ctx context.Context, names []string) error {
 		var detail string
 		if n := len(pending); n != 0 {
 			shown := min(n, 3)
-			detail = fmt.Sprintf("queued %d: %s", n, strings.Join(pending[:shown], ", "))
+			if n == 1 {
+				detail = "pending: " + pending[0]
+			} else {
+				detail = fmt.Sprintf("pending (%d): %s", n, strings.Join(pending[:shown], ", "))
+			}
 			if n > shown {
 				detail += fmt.Sprintf(" +%d", n-shown)
 			}

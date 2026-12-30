@@ -119,6 +119,15 @@ not prove the local override is still needed.
 Entries are newest first. Each entry names the first version that has the change and
 tells you what to do about it.
 
+- **after v0.7.5** - Replace operation `priority` with `dependsOn` only where
+  another tool's `fix` or `lint` must finish first. Use tool keys from the same
+  operation; do not convert the old priority list into a chain. Set
+  `allowFailedDependencies: true` only if a tool can still run after a prerequisite
+  fails, for example when a formatter can process the selected files. This does
+  not override fail-fast. Raise `getMinVersion()` to the first core release that
+  supports the operation dependency fields you use.
+  See `datamitsu llms reference/configuration-api`.
+
 - **after v0.7.3** - Use distinct repository file paths in `otherFileNameList`.
   Remove entries that name directories, contain the main file, or ambiguously
   alias it. Use the actual file names and avoid symlinked parent directories.
