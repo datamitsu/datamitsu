@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseChecksums, platformAssets } from "./checksums";
+import { parseChecksums, platformAssets } from "./checksums.ts";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);

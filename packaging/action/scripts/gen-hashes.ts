@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { parseChecksums, platformAssets, type ReleaseAsset } from "../src/checksums";
+import { parseChecksums, platformAssets, type ReleaseAsset } from "../src/checksums.ts";
 
 const ACTION_DIR = join(import.meta.dirname, "..");
 const REPO_ROOT = join(ACTION_DIR, "..", "..");

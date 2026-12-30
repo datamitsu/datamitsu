@@ -2,7 +2,7 @@ import { getExePath } from "@datamitsu/datamitsu/get-exe.js";
 import { spawn as spawnProcess } from "node:child_process";
 import { x } from "tinyexec";
 
-import type { SpawnRaw } from "./types.js";
+import type { SpawnRaw } from "./types.ts";
 
 export interface SpawnOptions {
   cwd?: string;

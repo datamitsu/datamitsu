@@ -24,12 +24,13 @@
   },
   "license": "MIT",
   "publisher": "datamitsu",
+  "type": "module",
   "main": "./dist/extension.cjs",
   "scripts": {
     "build": "tsdown",
-    "codegen": "tsx scripts/gen-binaries.ts",
+    "codegen": "node scripts/gen-binaries.ts",
     "package": "vsce package --no-dependencies -o dist/datamitsu.vsix",
-    "test": "node --import tsx --test 'src/**/*.test.ts'"
+    "test": "node --test 'src/**/*.test.ts'"
   },
   "contributes": {
     "commands": [
@@ -117,7 +118,6 @@
     "@vscode/vsce": "4.1.1",
     "ovsx": "1.5.0",
     "tsdown": "0.23.11",
-    "tsx": "4.23.16",
     "vscode-languageclient": "12.0.0"
   },
   "engines": {

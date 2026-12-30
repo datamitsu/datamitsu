@@ -3,7 +3,7 @@ import { beforeEach, describe, it, mock } from "node:test";
 
 const mockSpawn = mock.fn();
 
-mock.module("../spawn.js", {
+mock.module("../spawn.ts", {
   namedExports: {
     spawn: mockSpawn,
     spawnWithBinaryStdout: mock.fn(),
@@ -124,18 +124,18 @@ describe("exec", () => {
     );
 
     await exec("lefthook", {
-      beforeConfig: ["./base.config.js"],
-      config: ["./custom.config.js"],
+      beforeConfig: ["./base.config.ts"],
+      config: ["./custom.config.ts"],
     });
 
     const call = mockSpawn.mock.calls[0];
     const arguments_ = call.arguments[0];
     const configIndex = arguments_.indexOf("--config");
     assert.ok(configIndex !== -1);
-    assert.equal(arguments_[configIndex + 1], "./custom.config.js");
+    assert.equal(arguments_[configIndex + 1], "./custom.config.ts");
     const beforeIndex = arguments_.indexOf("--before-config");
     assert.ok(beforeIndex !== -1);
-    assert.equal(arguments_[beforeIndex + 1], "./base.config.js");
+    assert.equal(arguments_[beforeIndex + 1], "./base.config.ts");
   });
 
   it("exec passes noAutoConfig flag", async () => {

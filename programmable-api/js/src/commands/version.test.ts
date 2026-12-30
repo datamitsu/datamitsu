@@ -3,7 +3,7 @@ import { beforeEach, describe, it, mock } from "node:test";
 
 const mockSpawn = mock.fn();
 
-mock.module("../spawn.js", {
+mock.module("../spawn.ts", {
   namedExports: {
     spawn: mockSpawn,
   },

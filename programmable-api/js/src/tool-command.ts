@@ -1,7 +1,7 @@
-import type { PlanJSON, SpawnRaw } from "./types.js";
+import type { PlanJSON, SpawnRaw } from "./types.ts";
 
-import { extractJSON } from "./json.js";
-import { spawn } from "./spawn.js";
+import { extractJSON } from "./json.ts";
+import { spawn } from "./spawn.ts";
 
 export interface BaseOptions {
   beforeConfig?: string[];

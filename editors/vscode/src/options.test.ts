@@ -8,7 +8,7 @@ import {
   isExplicitlySet,
   type SettingInspection,
   type SettingsReader,
-} from "./options";
+} from "./options.ts";
 
 // fakeConfig mimics WorkspaceConfiguration: inspect reports each level, get
 // returns the merged value, with the contributed defaults underneath.

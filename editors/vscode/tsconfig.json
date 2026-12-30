@@ -3,6 +3,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "noEmit": true,
+    "rewriteRelativeImportExtensions": true,
     "rootDir": ".",
     "skipLibCheck": true,
     "strict": true,

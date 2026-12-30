@@ -4,8 +4,8 @@ import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { RELEASE_TAG, RELEASES, VERSION } from "./generated";
-import { binaryName, resolveTarget, targetKey } from "./platform";
+import { RELEASE_TAG, RELEASES, VERSION } from "./generated.ts";
+import { binaryName, resolveTarget, targetKey } from "./platform.ts";
 
 const REPO = "datamitsu/datamitsu";
 

@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsdown",
     "prepare": "pnpm build",
-    "test": "node --experimental-test-module-mocks --import tsx --test 'src/**/*.test.ts' 'src/*.test.ts'"
+    "test": "node --experimental-test-module-mocks --test 'src/**/*.test.ts' 'src/*.test.ts'"
   },
   "dependencies": {
     "tinyexec": "1.6.0"
@@ -15,10 +15,9 @@
     "@datamitsu/datamitsu": "link:../../packaging/npm/datamitsu",
     "@shibanet0/datamitsu-config": "catalog:",
     "@types/node": "26.6.12",
-    "tsdown": "0.23.11",
-    "tsx": "4.23.16"
+    "tsdown": "0.23.11"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=26.15.1"
   }
 }

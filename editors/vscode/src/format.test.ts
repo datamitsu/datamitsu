@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CancellationSource, REQUEST_CANCELLED } from "./cancellation";
-import { reportFormat } from "./format";
+import { CancellationSource, REQUEST_CANCELLED } from "./cancellation.ts";
+import { reportFormat } from "./format.ts";
 
 // cancellationError mirrors vscode.CancellationError: an Error named "Canceled".
 // DOMException takes its name as an argument, so the name is never reassigned.

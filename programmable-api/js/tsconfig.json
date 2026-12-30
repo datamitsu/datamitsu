@@ -5,6 +5,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "outDir": "./dist",
+    "rewriteRelativeImportExtensions": true,
     "rootDir": "./src",
     "skipLibCheck": true,
     "sourceMap": true,

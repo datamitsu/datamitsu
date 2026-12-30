@@ -11,7 +11,7 @@ import {
   parseEvent,
   toNotice,
   toStatusUpdate,
-} from "./events";
+} from "./events.ts";
 
 const SHOW_OUTPUT = "Show Output";
 

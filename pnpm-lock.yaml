@@ -202,7 +202,7 @@ importers:
         version: 26.6.12
       tsdown:
         specifier: 0.23.11
-        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+        version: 0.23.11(typescript@7.1.2)
 
   editors/vscode:
     devDependencies:
@@ -223,10 +223,7 @@ importers:
         version: 1.5.0(@types/node@26.6.12)(supports-color@8.1.1)
       tsdown:
         specifier: 0.23.11
-        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
-      tsx:
-        specifier: 4.23.16
-        version: 4.23.16
+        version: 0.23.11(typescript@7.1.2)
       vscode-languageclient:
         specifier: 12.0.0
         version: 12.0.0
@@ -277,10 +274,7 @@ importers:
         version: 26.6.12
       tsdown:
         specifier: 0.23.11
-        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
-      tsx:
-        specifier: 4.23.16
-        version: 4.23.16
+        version: 0.23.11(typescript@7.1.2)
 
   programmable-api/js:
     dependencies:
@@ -299,10 +293,7 @@ importers:
         version: 26.6.12
       tsdown:
         specifier: 0.23.11
-        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
-      tsx:
-        specifier: 4.23.16
-        version: 4.23.16
+        version: 0.23.11(typescript@7.1.2)
 
   website:
     dependencies:
@@ -16501,7 +16492,7 @@ snapshots:
 
   trough@2.2.0: {}
 
-  tsdown@0.23.11(tsx@4.23.16)(typescript@7.1.2):
+  tsdown@0.23.11(typescript@7.1.2):
     dependencies:
       cac: 7.1.1
       defu: 6.1.7
@@ -16518,7 +16509,6 @@ snapshots:
       unconfig-core: 7.5.0
       verkit: 0.5.0
     optionalDependencies:
-      tsx: 4.23.16
       typescript: 7.1.2
     transitivePeerDependencies:
       - '@volar/typescript'

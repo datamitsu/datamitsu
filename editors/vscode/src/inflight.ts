@@ -1,4 +1,4 @@
-import { CancellationSource, type CancellationToken } from "./cancellation";
+import { CancellationSource, type CancellationToken } from "./cancellation.ts";
 
 // InFlight tracks one server session's formatting requests still awaiting a
 // response. Each runs on a token of its own, linked to VS Code's, so close() can

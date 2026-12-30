@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { execPath, platform } from "node:process";
 import { test } from "node:test";
 
-import { findInPath, resolveBinary } from "./binary";
+import { findInPath, resolveBinary } from "./binary.ts";
 
 const baseOptions = {
   explicitPath: "",
