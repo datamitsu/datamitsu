@@ -233,7 +233,7 @@ func TestLintSharesProcessLimitWithShards(t *testing.T) {
 	p.WriteFile("b.txt", "b\n")
 	cfg := p.WriteFile("tools.config.js", `globalThis.getMinVersion = () => "0.0.0";
 globalThis.getConfig = () => {
-  const script = "mkdir slot1 2>/dev/null && slot=slot1 || { mkdir slot2 2>/dev/null && slot=slot2 || exit 9; }; sleep 1; touch \"seen-$0-$1\"; rmdir \"$slot\"";
+  const script = "set -e; if (set -C; : > slot1) 2>/dev/null; then slot=slot1; elif (set -C; : > slot2) 2>/dev/null; then slot=slot2; else exit 9; fi; sleep 1; touch \"seen-$0-$1\"; rm \"$slot\"";
   const operation = name => ({ app: "probe", scope: "repository", globs: ["**/*.txt"],
     args: ["-c", script, name, "{files}"] });
   return { version: "fixture",
