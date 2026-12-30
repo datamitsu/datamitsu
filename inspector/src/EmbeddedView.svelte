@@ -96,9 +96,10 @@
 </script>
 
 <main
-  class="embedded"
-  class:embedded-strip={route.view === "blueprints"}
-  class:embedded-minimal={minimal}
+  class={[
+    "embedded",
+    { "embedded-minimal": minimal, "embedded-strip": route.view === "blueprints" },
+  ]}
   aria-label={`datamitsu ${route.view} snapshot`}
 >
   {#if route.view === "blueprints"}
@@ -133,7 +134,7 @@
     </div>
     {#each tools as tool (tool.id)}<details class="embed-tool" open={tool.id === route.tool}>
         <summary>
-          <strong>{tool.id}</strong><span class:skipped={tool.skipped} class="badge">
+          <strong>{tool.id}</strong><span class={["badge", { skipped: tool.skipped }]}>
             {tool.skipped ? "Skipped" : "Enabled"}
           </span><span class="muted">
             {[...new Set(tool.operations.map((op) => op.scope))].join(" · ")}
@@ -241,7 +242,7 @@
           </button>{/each}
       </div>
     </details>
-    {#if selected}{@const app = apps.find((item) => item.name === selected)}{#if app}<p
+    {#if selected}{const app = $derived(apps.find((item) => item.name === selected))}{#if app}<p
           class="embed-selection"
           role="status"
         >

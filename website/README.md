@@ -4,6 +4,8 @@ This website is built using [Docusaurus](https://docusaurus.io/), a modern stati
 
 ## Installation
 
+Make sure `uv` is on `PATH` for the workspace `postinstall` hook.
+
 ```bash
 pnpm install
 ```

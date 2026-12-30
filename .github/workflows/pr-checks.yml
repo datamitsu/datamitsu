@@ -52,7 +52,7 @@ jobs:
         with:
           args: release --snapshot --clean --skip=sign
           distribution: goreleaser
-          version: "v2.20.0"
+          version: "v2.20.7"
       - name: Package unsigned VS Code extension
         run: bash .github/scripts/build-vsix.sh dist/checksums.txt dist/datamitsu.vsix "$(jq -er '.version' dist/metadata.json)"
       - name: Normalize binaries
@@ -124,7 +124,7 @@ jobs:
         with:
           args: release --snapshot --clean --skip=sign
           distribution: goreleaser
-          version: "v2.20.0"
+          version: "v2.20.7"
       - name: Prepare binaries for Docker
         run: |
           # GoReleaser in snapshot mode creates binaries in dist/datamitsu_{OS}_{ARCH}_{MICROARCH}/
@@ -214,10 +214,6 @@ jobs:
           # annotations of the files a pull request touched come first.
           fetch-depth: 2
       - uses: ./.github/actions/setup-environment
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Install Python packaging development dependencies
-        run: uv sync --project packaging/python --locked --only-group dev --no-install-project
       - name: Check Go modules are tidy
         run: |
           go mod tidy
@@ -340,7 +336,7 @@ jobs:
       - name: Fuzz .datamitsuignore (smoke)
         run: pnpm dm exec task -- test:fuzz
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           files: coverage.out
           token: ${{ secrets.CODECOV_TOKEN }}

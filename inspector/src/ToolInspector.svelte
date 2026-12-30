@@ -24,7 +24,7 @@
     <p class="eyebrow">TOOL INSPECTOR</p>
     <h2>{tool.id}</h2>
     <p class="muted">{tool.name}</p>
-    <span class:skipped={tool.skipped} class:enabled={!tool.skipped} class="badge">
+    <span class={["badge", { enabled: !tool.skipped, skipped: tool.skipped }]}>
       {tool.skipped ? "Skipped" : "Enabled"} in this snapshot
     </span>
     <nav class="detail-tabs" aria-label="Tool detail sections">
@@ -87,7 +87,9 @@
             </details>{/if}
         </article>
       {/each}
-      {@const files = selection.managedConfigs.filter((file) => file.tools.includes(tool.id))}
+      {const files = $derived(
+        selection.managedConfigs.filter((file) => file.tools.includes(tool.id)),
+      )}
       <h3>MANAGED FILES · {files.length}</h3>
       {#each files as file (file.name)}<div class="managed-file">
           <code>{file.name}</code>{#if file.deleteOnly}<span class="badge skipped">

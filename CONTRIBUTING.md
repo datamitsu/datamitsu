@@ -2,16 +2,15 @@
 
 ## Setup
 
-Use the Go version in [go.mod](go.mod) and the pnpm version in [package.json](package.json).
+Use the Go version in [go.mod](go.mod) and the pnpm version in [package.json](package.json). Make sure `uv` is on `PATH`.
 From the repository root:
 
 ```bash
 pnpm install --frozen-lockfile
-uv sync --project packaging/python --locked --only-group dev --no-install-project
 go build
 ```
 
-Install the pnpm dependencies before building: the Go binary embeds generated JavaScript and inspector assets. The uv command installs the Python dependencies used by the type checker.
+Install the pnpm dependencies before building: `postinstall` builds the JavaScript and inspector assets that the Go binary embeds and installs the Python dependencies used by the type checker.
 
 ## Testing
 

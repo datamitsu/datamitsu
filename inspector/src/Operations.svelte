@@ -89,7 +89,7 @@
         </button>{/each}
     </div>
   </div>
-  <div class:inspector-grid={route.list !== "graph"}>
+  <div class={{ "inspector-grid": route.list !== "graph" }}>
     {#if route.list === "graph"}
       {#if data.currentProjectTypes?.length}
         <div class="segmented" role="group" aria-label="Graph scope">
@@ -129,7 +129,7 @@
                 </tr>
               </thead>
               <tbody>
-                {#each tools as tool (tool.id)}<tr class:selected={selected?.id === tool.id}>
+                {#each tools as tool (tool.id)}<tr class={{ selected: selected?.id === tool.id }}>
                     <td>
                       <span
                         class="runtime-dot"
@@ -167,8 +167,7 @@
           </div>
         {:else}<div class="tool-cards">
             {#each tools as tool, index (tool.id)}<article
-                class="tool-card"
-                class:selected={selected?.id === tool.id}
+                class={["tool-card", { selected: selected?.id === tool.id }]}
               >
                 <div class="row">
                   <div>

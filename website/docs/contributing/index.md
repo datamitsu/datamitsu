@@ -84,6 +84,8 @@ go test ./...
 
 ### Working on Documentation
 
+Make sure `uv` is on `PATH`. The workspace install runs the root `postinstall` hook, which installs Python dependencies for type checking.
+
 ```bash
 # Navigate to website directory
 cd website

@@ -139,9 +139,9 @@
             Project types → tools → apps · Managed files declare tool ownership
           </text>
         {:else}
-          {#each runtimes as runtime, index (runtime)}{@const count = apps.filter(
-              (app) => app.runtime === runtime,
-            ).length}<g transform={`translate(40,${30 + index * 100})`}>
+          {#each runtimes as runtime, index (runtime)}{const count = $derived(
+              apps.filter((app) => app.runtime === runtime).length,
+            )}<g transform={`translate(40,${30 + index * 100})`}>
               <rect
                 width="1080"
                 height="80"

@@ -3,7 +3,7 @@
     "task": {
       "repository": "go-task/task",
       "source": "github",
-      "tag": "v3.54.0"
+      "tag": "v3.55.0"
     }
   },
   "binaries": {
@@ -14,16 +14,16 @@
             "unknown": {
               "binaryPath": "task",
               "contentType": "tar.gz",
-              "hash": "sha256:0543b0844a725814c0412d3f4bed12873ce9ed0da207b15775f63a97d734aac0",
-              "url": "https://github.com/go-task/task/releases/download/v3.54.0/task_darwin_amd64.tar.gz"
+              "hash": "sha256:c52b69cddb55a495197a70926ec39c115fbeda60c018fafa50f14f931bab7088",
+              "url": "https://github.com/go-task/task/releases/download/v3.55.0/task_darwin_amd64.tar.gz"
             }
           },
           "arm64": {
             "unknown": {
               "binaryPath": "task",
               "contentType": "tar.gz",
-              "hash": "sha256:12a69fcf37bb8d5bc9150c44f9a936775b73e59ff044c2c245232f198c135637",
-              "url": "https://github.com/go-task/task/releases/download/v3.54.0/task_darwin_arm64.tar.gz"
+              "hash": "sha256:d6629cdfda5a490e4290e8cba9641c12fe50c7a821689462fc76a1b83ade4c82",
+              "url": "https://github.com/go-task/task/releases/download/v3.55.0/task_darwin_arm64.tar.gz"
             }
           }
         },
@@ -32,16 +32,16 @@
             "unknown": {
               "binaryPath": "task",
               "contentType": "tar.gz",
-              "hash": "sha256:bf534542c8d429d9e03db06a3afbed6da8fc51c4eff5a0a86c8eb39ee9bf3592",
-              "url": "https://github.com/go-task/task/releases/download/v3.54.0/task_freebsd_amd64.tar.gz"
+              "hash": "sha256:0c441f42d9d6c95ef64be40068f2550ceaa94748addc6fd74fe6f9d41eb0b71a",
+              "url": "https://github.com/go-task/task/releases/download/v3.55.0/task_freebsd_amd64.tar.gz"
             }
           },
           "arm64": {
             "unknown": {
               "binaryPath": "task",
               "contentType": "tar.gz",
-              "hash": "sha256:bd4d31fed39122761f2028f0fc46f6c4000cbd1256148ef2aded9fc2d7a59f16",
-              "url": "https://github.com/go-task/task/releases/download/v3.54.0/task_freebsd_arm64.tar.gz"
+              "hash": "sha256:e1a964d7ecb9016579b175f1e585519a842b13e52db054317f621f07f075b8a2",
+              "url": "https://github.com/go-task/task/releases/download/v3.55.0/task_freebsd_arm64.tar.gz"
             }
           }
         },
@@ -50,16 +50,16 @@
             "glibc": {
               "binaryPath": "task",
               "contentType": "tar.gz",
-              "hash": "sha256:680859dbb4d881a9c72d4d9a8f510825450849af8567deacd7302c01124416fb",
-              "url": "https://github.com/go-task/task/releases/download/v3.54.0/task_linux_amd64.tar.gz"
+              "hash": "sha256:82ed42072d958476ee5da1619366bcc6bff06cc567eb1403e83be3b03a21dd03",
+              "url": "https://github.com/go-task/task/releases/download/v3.55.0/task_linux_amd64.tar.gz"
             }
           },
           "arm64": {
             "glibc": {
               "binaryPath": "task",
               "contentType": "tar.gz",
-              "hash": "sha256:d7189d439d4a6058e39e1b2acd7c8b27acd4856691b408f23b242e4294e1df5b",
-              "url": "https://github.com/go-task/task/releases/download/v3.54.0/task_linux_arm64.tar.gz"
+              "hash": "sha256:6dadcfe592c04b1ac4cbb3175cf4388a61e01359ce699164a2ddf441a50d36db",
+              "url": "https://github.com/go-task/task/releases/download/v3.55.0/task_linux_arm64.tar.gz"
             }
           }
         },
@@ -68,26 +68,26 @@
             "unknown": {
               "binaryPath": "task.exe",
               "contentType": "zip",
-              "hash": "sha256:837f42f71899ea41d07a47acc81d4d6ea80cb41c68292345f915c656473efcb7",
-              "url": "https://github.com/go-task/task/releases/download/v3.54.0/task_windows_amd64.zip"
+              "hash": "sha256:f2f584bb9707daddd351c60e95f18ccee0d9215e95153364a09d78a08a9e5a4c",
+              "url": "https://github.com/go-task/task/releases/download/v3.55.0/task_windows_amd64.zip"
             }
           },
           "arm64": {
             "unknown": {
               "binaryPath": "task.exe",
               "contentType": "zip",
-              "hash": "sha256:4618ea027582738a056af9a5b78086c402e93c82c1c67df0eab2d20c649608e2",
-              "url": "https://github.com/go-task/task/releases/download/v3.54.0/task_windows_arm64.zip"
+              "hash": "sha256:ff3c3a8b317c83b44f170a2fedf0eca9968320298b65d256d86c42c061149fa7",
+              "url": "https://github.com/go-task/task/releases/download/v3.55.0/task_windows_arm64.zip"
             }
           }
         }
       },
-      "configHash": "e049905532b0319880f71762c7f77cd4",
+      "configHash": "ab632ad616b04ae9c0332a33834a9571",
       "description": "A fast, cross-platform build tool inspired by Make, designed for modern workflows.",
       "source": {
         "apiUrl": "https://api.github.com",
         "repository": "go-task/task",
-        "tag": "v3.54.0",
+        "tag": "v3.55.0",
         "type": "github",
         "url": "https://github.com"
       }
