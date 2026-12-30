@@ -46,16 +46,20 @@
       <button onclick={() => copy(JSON.stringify(tool, null, 2))}>Copy JSON</button>
       <pre class="metadata">{JSON.stringify(tool, null, 2)}</pre>
     {:else}
-      {#if tool.skipped}<p class="skip-reason">
+      {#if tool.skipped}
+        <p class="skip-reason">
           {tool.skipReason || "Disabled in the generating environment."}
-        </p>{/if}
+        </p>
+      {/if}
       <h3>APPLIES TO</h3>
       <div class="chips">
-        {#each tool.projectTypes.length ? tool.projectTypes : ["All project types"] as project (project)}<span
-            class="badge"
-          >
+        {#each
+          tool.projectTypes.length ? tool.projectTypes : ["All project types"] as project (project)
+        }
+          <span class="badge">
             {project}
-          </span>{/each}
+          </span>
+        {/each}
       </div>
       <h3>OPERATIONS · {tool.operations.length}</h3>
       {#each tool.operations as op, index (index)}
@@ -74,36 +78,43 @@
           <details open>
             <summary>File patterns · {op.globs.length || "all files"}</summary>
             <div class="chips">
-              {#each op.globs as glob (glob)}<code>{glob}</code>{:else}<span class="muted">
-                  All discovered files
-                </span>{/each}
+              {#each op.globs as glob (glob)}
+                <code>{glob}</code>
+              {:else}
+                <span class="muted">All discovered files</span>
+              {/each}
             </div>
           </details>
-          {#if op.excludeGlobs.length}<details>
+          {#if op.excludeGlobs.length}
+            <details>
               <summary>Excluded patterns · {op.excludeGlobs.length}</summary>
               <div class="chips">
                 {#each op.excludeGlobs as glob (glob)}<code>{glob}</code>{/each}
               </div>
-            </details>{/if}
+            </details>
+          {/if}
         </article>
       {/each}
       {const files = $derived(
         selection.managedConfigs.filter((file) => file.tools.includes(tool.id)),
       )}
       <h3>MANAGED FILES · {files.length}</h3>
-      {#each files as file (file.name)}<div class="managed-file">
-          <code>{file.name}</code>{#if file.deleteOnly}<span class="badge skipped">
-              Delete only
-            </span>{/if}
-        </div>{:else}<p class="muted">No managed file declares ownership by this tool.</p>{/each}
-      {#each [...new Set(tool.operations.map((op) => op.app))] as app (app)}<button
-          class="reveal-app"
-          onclick={() => showApp(app)}
-        >
-          Find {app} in Universe ↗
-        </button>{/each}
+      {#each files as file (file.name)}
+        <div class="managed-file">
+          <code>{file.name}</code>{#if file.deleteOnly}
+            <span class="badge skipped">Delete only</span>
+          {/if}
+        </div>
+      {:else}
+        <p class="muted">No managed file declares ownership by this tool.</p>
+      {/each}
+      {#each [...new Set(tool.operations.map((op) => op.app))] as app (app)}
+        <button class="reveal-app" onclick={() => showApp(app)}>Find {app} in Universe ↗</button>
+      {/each}
     {/if}
-  {:else}<p class="eyebrow">TOOL INSPECTOR</p>
+  {:else}
+    <p class="eyebrow">TOOL INSPECTOR</p>
     <h2>No matching tools.</h2>
-    <p class="muted">Try another filter or reset your selection.</p>{/if}
+    <p class="muted">Try another filter or reset your selection.</p>
+  {/if}
 </aside>

@@ -62,12 +62,11 @@
   </div>
   <div class="row blueprint-toolbar">
     <div class="segmented" role="group" aria-label="Blueprint diagram">
-      {#each ["configuration", "runtimes"] as name (name)}<button
-          aria-pressed={route.diagram === name}
-          onclick={() => (route.diagram = name)}
-        >
+      {#each ["configuration", "runtimes"] as name (name)}
+        <button aria-pressed={route.diagram === name} onclick={() => (route.diagram = name)}>
           {name}
-        </button>{/each}
+        </button>
+      {/each}
     </div>
     <button onclick={exportSVG}>↓ Download SVG</button>
   </div>
@@ -90,9 +89,11 @@
     >
       <svg
         bind:this={diagram}
-        viewBox={route.diagram === "configuration"
-          ? "0 0 1160 510"
-          : `0 0 1160 ${Math.max(360, runtimes.length * 100 + 70)}`}
+        viewBox={
+          route.diagram === "configuration"
+            ? "0 0 1160 510"
+            : `0 0 1160 ${Math.max(360, runtimes.length * 100 + 70)}`
+        }
         role="img"
         aria-label={`${route.diagram} diagram`}
       >
@@ -113,46 +114,41 @@
             fill="var(--surface-raised)"
             stroke="var(--accent-base)"
           />
-          <text x="580" y="74" text-anchor="middle" class="diagram-title">
-            datamitsu config
-          </text><text x="580" y="101" text-anchor="middle" class="diagram-caption">
+          <text x="580" y="74" text-anchor="middle" class="diagram-title">datamitsu config</text>
+          <text x="580" y="101" text-anchor="middle" class="diagram-caption">
             RESOLVED SNAPSHOT
           </text>
-          {#each groups as group, index (group.label)}<g
-              transform={`translate(${index * 290 + 20},235)`}
-            >
+          {#each groups as group, index (group.label)}
+            <g transform={`translate(${index * 290 + 20},235)`}>
               <rect
                 width="250"
                 height="158"
                 rx="14"
                 fill="var(--surface-panel)"
                 stroke="var(--line-base)"
-              /><text x="22" y="36" class="diagram-caption">{group.label}</text><text
-                x="22"
-                y="103"
-                class="diagram-number"
-              >
+              />
+              <text x="22" y="36" class="diagram-caption">{group.label}</text>
+              <text x="22" y="103" class="diagram-number">
                 {group.count}
               </text>
-            </g>{/each}
+            </g>
+          {/each}
           <text x="580" y="456" text-anchor="middle" class="diagram-caption">
             Project types → tools → apps · Managed files declare tool ownership
           </text>
         {:else}
-          {#each runtimes as runtime, index (runtime)}{const count = $derived(
-              apps.filter((app) => app.runtime === runtime).length,
-            )}<g transform={`translate(40,${30 + index * 100})`}>
+          {#each runtimes as runtime, index (runtime)}
+            {const count = $derived(apps.filter((app) => app.runtime === runtime).length)}
+            <g transform={`translate(40,${30 + index * 100})`}>
               <rect
                 width="1080"
                 height="80"
                 rx="12"
                 fill="var(--surface-panel)"
                 stroke="var(--line-base)"
-              /><circle cx="30" cy="40" r="5" fill={runtimeColor(runtime)} /><text
-                x="48"
-                y="46"
-                class="diagram-title"
-              >
+              />
+              <circle cx="30" cy="40" r="5" fill={runtimeColor(runtime)} />
+              <text x="48" y="46" class="diagram-title">
                 {runtimeNames[runtime] ?? runtime}
               </text>
               <rect
@@ -162,8 +158,10 @@
                 height="22"
                 rx="4"
                 fill={runtimeColor(runtime)}
-              /><text x="1020" y="47" text-anchor="end" class="diagram-title">{count}</text>
-            </g>{/each}
+              />
+              <text x="1020" y="47" text-anchor="end" class="diagram-title">{count}</text>
+            </g>
+          {/each}
         {/if}
       </svg>
     </div>
@@ -193,8 +191,10 @@
       </span><span>Static SVG · No external assets</span>
     </div>
   </div>
-  {#if route.diagram === "runtimes"}<div class="runtime-cards">
-      {#each runtimes as runtime (runtime)}<article class="tool-card">
+  {#if route.diagram === "runtimes"}
+    <div class="runtime-cards">
+      {#each runtimes as runtime (runtime)}
+        <article class="tool-card">
           <h3 style:color={runtimeColor(runtime)}>{runtimeNames[runtime] ?? runtime}</h3>
           <p class="muted">
             {apps
@@ -202,6 +202,8 @@
               .map((app) => app.name)
               .join(" · ")}
           </p>
-        </article>{/each}
-    </div>{/if}
+        </article>
+      {/each}
+    </div>
+  {/if}
 </section>

@@ -10,6 +10,10 @@ pre-commit:
     datamitsu-init:
       priority: 10
       run: pnpm exec datamitsu init
+    datamitsu-ensure-configs:
+      priority: 15
+      run: pnpm exec datamitsu config reconcile --create-missing --no-verify-hash
+      stage_fixed: true
     datamitsu-check:
       priority: 40
       run: pnpm exec datamitsu check --file-scoped

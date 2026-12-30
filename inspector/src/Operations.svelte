@@ -65,28 +65,25 @@
   {/if}
   <div class="inspector-filters">
     <div class="segmented" role="group" aria-label="Tool status">
-      {#each ["all", "enabled", "skipped"] as status (status)}<button
-          aria-pressed={route.status === status}
-          onclick={() => (route.status = status)}
-        >
+      {#each ["all", "enabled", "skipped"] as status (status)}
+        <button aria-pressed={route.status === status} onclick={() => (route.status = status)}>
           {status === "all" ? "All tools" : status}
-        </button>{/each}
+        </button>
+      {/each}
     </div>
     <div class="segmented" role="group" aria-label="Operation kind">
-      {#each ["all", "fix", "lint"] as op (op)}<button
-          aria-pressed={route.operation === op}
-          onclick={() => (route.operation = op)}
-        >
+      {#each ["all", "fix", "lint"] as op (op)}
+        <button aria-pressed={route.operation === op} onclick={() => (route.operation = op)}>
           {op === "all" ? "Any operation" : op}
-        </button>{/each}
+        </button>
+      {/each}
     </div>
     <div class="segmented list-mode" role="group" aria-label="Tool display">
-      {#each listModes as [mode, label] (mode)}<button
-          aria-pressed={route.list === mode}
-          onclick={() => (route.list = mode)}
-        >
+      {#each listModes as [mode, label] (mode)}
+        <button aria-pressed={route.list === mode} onclick={() => (route.list = mode)}>
           {label}
-        </button>{/each}
+        </button>
+      {/each}
     </div>
   </div>
   <div class={{ "inspector-grid": route.list !== "graph" }}>
@@ -109,34 +106,44 @@
       {/if}
       <p class="muted">
         Declared dependencies, not an execution plan.
-        {#if route.graphScope === "current"}Detected project types: {data.currentProjectTypes?.join(
-            ", ",
-          )}.{/if}
+        {#if route.graphScope === "current"}
+          Detected project types: {data.currentProjectTypes?.join(", ")}.
+        {/if}
       </p>
       <OperationGraph {tools} operation={route.operation} {selectTool} />
     {:else}
       <div class="tool-list">
-        {#if !tools.length}<div class="empty">
+        {#if !tools.length}
+          <div class="empty">
             <h2>No matches.</h2>
             <p>Try a different search or reset the filters.</p>
           </div>
         {:else if route.list === "table"}
           <div class="table-scroll">
             <table>
-              <caption>Configured tools · F: fix · L: lint</caption><thead>
+              <caption>
+                Configured tools · F: fix · L: lint
+              </caption>
+              <thead>
                 <tr>
-                  <th>Tool</th><th>Fix</th><th>Lint</th><th>Scope</th><th>Snapshot status</th>
+                  <th>Tool</th>
+                  <th>Fix</th>
+                  <th>Lint</th>
+                  <th>Scope</th>
+                  <th>Snapshot status</th>
                 </tr>
               </thead>
               <tbody>
-                {#each tools as tool (tool.id)}<tr class={{ selected: selected?.id === tool.id }}>
+                {#each tools as tool (tool.id)}
+                  <tr class={{ selected: selected?.id === tool.id }}>
                     <td>
                       <span
                         class="runtime-dot"
                         style:--runtime-color={runtimeColor(
                           appRuntime(tool.operations[0]?.app ?? ""),
                         )}
-                      ></span><button
+                      ></span
+                      ><button
                         class="tool-name"
                         aria-pressed={selected?.id === tool.id}
                         onclick={() => selectTool(tool.id)}
@@ -144,7 +151,8 @@
                         {tool.id}
                       </button>
                     </td>
-                    {#each ["fix", "lint"] as kind (kind)}<td>
+                    {#each ["fix", "lint"] as kind (kind)}
+                      <td>
                         <span
                           class="badge {tool.operations.some((op) => op.kind === kind)
                             ? kind
@@ -153,22 +161,25 @@
                         >
                           {tool.operations.some((op) => op.kind === kind) ? "✓" : "—"}
                         </span>
-                      </td>{/each}
+                      </td>
+                    {/each}
                     <td class="muted">
                       {[...new Set(tool.operations.map((op) => op.scope))].join(", ")}
-                    </td><td>
+                    </td>
+                    <td>
                       <span class="badge {tool.skipped ? 'skipped' : 'enabled'}">
                         {tool.skipped ? "Skipped" : "Enabled"}
                       </span>
                     </td>
-                  </tr>{/each}
+                  </tr>
+                {/each}
               </tbody>
             </table>
           </div>
-        {:else}<div class="tool-cards">
-            {#each tools as tool, index (tool.id)}<article
-                class={["tool-card", { selected: selected?.id === tool.id }]}
-              >
+        {:else}
+          <div class="tool-cards">
+            {#each tools as tool, index (tool.id)}
+              <article class={["tool-card", { selected: selected?.id === tool.id }]}>
                 <div class="row">
                   <div>
                     <span
@@ -176,7 +187,8 @@
                       style:--runtime-color={runtimeColor(
                         appRuntime(tool.operations[0]?.app ?? ""),
                       )}
-                    ></span><button
+                    ></span
+                    ><button
                       class="tool-name"
                       aria-pressed={selected?.id === tool.id}
                       onclick={() => selectTool(tool.id)}
@@ -188,15 +200,19 @@
                 </div>
                 <p class="muted">{tool.name}</p>
                 <div class="chips">
-                  {#each tool.operations as op, opIndex (opIndex)}<span class="badge {op.kind}">
+                  {#each tool.operations as op, opIndex (opIndex)}
+                    <span class="badge {op.kind}">
                       {op.kind}
-                    </span>{/each}<span class="badge {tool.skipped ? 'skipped' : 'enabled'}">
+                    </span>
+                  {/each}<span class="badge {tool.skipped ? 'skipped' : 'enabled'}">
                     {tool.skipped ? "Skipped" : "Enabled"}
                   </span>
                 </div>
                 <p class="mono muted">{tool.projectTypes.join(" · ") || "All project types"}</p>
-              </article>{/each}
-          </div>{/if}
+              </article>
+            {/each}
+          </div>
+        {/if}
       </div>
     {/if}
     {#if route.list !== "graph" || route.tool}
@@ -212,8 +228,8 @@
     {/if}
   </div>
   <p class="footnote" role="status">
-    {tools.length} of {selection.totals.tools} tools. Project filters show declared applicability; file
-    patterns still decide which files match.
+    {tools.length} of {selection.totals.tools} tools. Project filters show declared applicability;
+    file patterns still decide which files match.
   </p>
 </section>
 

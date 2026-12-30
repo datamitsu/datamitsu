@@ -136,8 +136,12 @@
 </script>
 
 <svelte:window onhashchange={restore} onpopstate={restore} onmessage={acceptTheme} />
-<svelte:head><link rel="icon" type="image/png" href={brandIcon} /></svelte:head>
-{#if embedded}<EmbeddedView {data} {route} {theme} {preset} />{:else}
+<svelte:head>
+  <link rel="icon" type="image/png" href={brandIcon} />
+</svelte:head>
+{#if embedded}
+  <EmbeddedView {data} {route} {theme} {preset} />
+{:else}
   <main class="atlas">
     <header class="masthead">
       <a class="brand" href="#/universe" aria-label="datamitsu Config Inspector">
@@ -151,11 +155,9 @@
         <QuickFind {data} {choose} /><label class="theme-picker">
           <span class="sr-only">Color theme</span><span class="select">
             <select aria-label="Color theme" bind:value={preference}>
-              <option value="auto">Auto theme</option><option value="light">Light</option><option
-                value="dark"
-              >
-                Dark
-              </option>
+              <option value="auto">Auto theme</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
             </select><i aria-hidden="true">▾</i>
           </span>
         </label><button
@@ -184,21 +186,29 @@
               JSON.stringify(data, null, 2),
               "datamitsu-inspector-manifest.json",
               "application/json",
-            )}
+            )
+          }
         >
           ↓ <span>Dataset</span>
         </button>
       </div>
     </header>
     <p class="snapshot-caption">
-      <strong>{data.name}</strong>{#if data.capture?.package}<span>
+      <strong>{data.name}</strong>{#if data.capture?.package}
+        <span>
           {data.capture.package}{data.capture.version ? ` @ ${data.capture.version}` : ""}
-        </span>{/if}{#if data.capture}<span>
-          Captured {data.capture.capturedAt.slice(0, 10)}
-        </span>{/if}
+        </span>
+      {/if}{#if data.capture}<span>Captured {data.capture.capturedAt.slice(0, 10)}</span>{/if}
     </p>
     <nav class="views" aria-label="Inspector views">
-      {#each [["universe", "Universe"], ["operations", "Operations"], ["blueprints", "Blueprints"]] as [id, label], index (id)}<a
+      {#each
+        [
+          ["universe", "Universe"],
+          ["operations", "Operations"],
+          ["blueprints", "Blueprints"],
+        ] as [id, label], index (id)
+      }
+        <a
           href={`#/${id}`}
           aria-current={route.view === id ? "page" : undefined}
           onclick={(event) => {
@@ -207,42 +217,40 @@
           }}
         >
           <span>0{index + 1}</span>{label}
-        </a>{/each}
+        </a>
+      {/each}
     </nav>
-    {#if route.view !== "blueprints"}<div class="toolbar">
+    {#if route.view !== "blueprints"}
+      <div class="toolbar">
         <label class="search">
           <span>Search</span><input
             type="search"
             bind:value={route.q}
             placeholder="Try eslint, ruff, prettier…"
           />
-        </label>{#if route.view !== "operations" || route.list !== "graph"}<label>
+        </label>{#if route.view !== "operations" || route.list !== "graph"}
+          <label>
             <span>Project type</span><span class="select">
               <select bind:value={route.project}>
-                <option value="">
-                  All project types
-                </option>{#each data.projectTypes as project (project.id)}<option
-                    value={project.id}
-                  >
+                <option value="">All project types</option>
+                {#each data.projectTypes as project (project.id)}
+                  <option value={project.id}>
                     {project.id}
-                  </option>{/each}
+                  </option>
+                {/each}
               </select><i aria-hidden="true">▾</i>
             </span>
-          </label>{/if}<button onclick={reset}>Reset</button>
-      </div>{/if}
-    {#if route.view === "operations"}<Operations
-        {data}
-        bind:route
-        showApp={(name) => choose("app", name)}
-        {copy}
-      />
-    {:else if route.view === "universe"}<Universe
-        {data}
-        bind:route
-        {theme}
-        showTool={(name) => choose("tool", name)}
-      />
-    {:else}<Blueprints {data} bind:route />{/if}
+          </label>
+        {/if}<button onclick={reset}>Reset</button>
+      </div>
+    {/if}
+    {#if route.view === "operations"}
+      <Operations {data} bind:route showApp={(name) => choose("app", name)} {copy} />
+    {:else if route.view === "universe"}
+      <Universe {data} bind:route {theme} showTool={(name) => choose("tool", name)} />
+    {:else}
+      <Blueprints {data} bind:route />
+    {/if}
     <footer>
       <span>DATAMITSU <span class="mono">{data.version}</span></span><span>
         Resolved config snapshot · Works offline · Environment-dependent settings may differ in CI
@@ -263,25 +271,32 @@
     <h2 id="embed-heading">Embed a section</h2>
     <p class="muted">Only the selected content. No navigation, header, or inspector controls.</p>
     <label>
-      Section <span class="select">
+      Section
+      <span class="select">
         <select bind:value={embedSection}>
-          {#each Object.entries(embedViews) as [id, section] (id)}<option value={id}>
+          {#each Object.entries(embedViews) as [id, section] (id)}
+            <option value={id}>
               {section.label}
-            </option>{/each}
+            </option>
+          {/each}
         </select><i aria-hidden="true">▾</i>
       </span>
     </label>
-    {#if embedSection === "universe"}<label>
-        Detail <span class="select">
+    {#if embedSection === "universe"}
+      <label>
+        Detail
+        <span class="select">
           <select bind:value={embedDetail}>
-            <option value="">Full section</option><option value="minimal">Minimal orbit</option>
+            <option value="">Full section</option>
+            <option value="minimal">Minimal orbit</option>
           </select><i aria-hidden="true">▾</i>
         </span>
       </label>
       <p class="footnote">
         The minimal orbit keeps the sphere and the runtime strip. Hovering a point names its app,
         runtime and pinned version; selecting one opens this inspector in a new tab.
-      </p>{/if}
+      </p>
+    {/if}
     <p class="footnote">
       Publish this HTML at a stable URL. Replace it when your config changes; every embed will show
       the new snapshot on its next load.

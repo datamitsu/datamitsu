@@ -10,11 +10,9 @@ audit:
 autoInstallPeers: true
 blockExoticSubdeps: true
 catalog:
-  "@shibanet0/datamitsu-config": 0.0.0-unstable.20261230.e2305f2
+  "@shibanet0/datamitsu-config": 0.0.0-unstable.20261230.f8d66f5
 dangerouslyAllowAllBuilds: false
 dedupeDirectDeps: true
-dedupePeerDependents: true
-enableGlobalVirtualStore: true
 enablePrePostScripts: false
 engineStrict: true
 hoistPattern: []
@@ -54,3 +52,4 @@ unsafePerm: false
 updateNotifier: false
 verifyDepsBeforeRun: install
 verifyStoreIntegrity: true
+virtualStoreType: global

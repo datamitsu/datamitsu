@@ -111,6 +111,8 @@ match, because a table row and a bar have to be exactly what they claim.
 
 `inspector-types` runs svelte-check through `pnpm dm check`, covering component
 accessibility plus TypeScript; tsc does not separately check this workspace.
+Keep the TypeScript 7 Svelte content mapper in `inspector/tsconfig.svelte.json`.
+Oxlint reads `inspector/tsconfig.json` and rejects content mappers there.
 `pnpm --filter @datamitsu/inspector test` verifies routing and filters. Go tests in
 `internal/inspector` cover projection, script escaping and server lifecycle; the CLI
 blackbox suite covers export, help and argument errors. UI changes also require
