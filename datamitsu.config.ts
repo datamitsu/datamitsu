@@ -108,6 +108,34 @@ const projectGo = {
 } as const;
 
 const getConfig = (config: config.Config) => {
+  const stylelint = config.managedConfigs?.["stylelint.config.mjs"];
+  if (stylelint?.content) {
+    const inheritedContent = stylelint.content;
+    stylelint.content = (context) => {
+      if (context.cwdPath !== tools.Path.join(context.rootPath, "website")) {
+        return inheritedContent(context);
+      }
+      const sharedConfig = tools.Path.forImport(
+        tools.Path.join(context.datamitsuDir, "stylelint.config.mjs"),
+      );
+      return `import { defineConfig } from ${JSON.stringify(sharedConfig)};
+
+export default defineConfig({
+  overrides: [
+    {
+      files: ["**/*.module.css"],
+      rules: {
+        "property-no-unknown": [true, { ignoreProperties: ["composes"] }],
+        "selector-class-pattern": "^(?:[a-z][a-zA-Z0-9]*|[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)+)$",
+        "selector-pseudo-class-no-unknown": [true, { ignorePseudoClasses: ["global"] }],
+      },
+    },
+  ],
+});
+`;
+    };
+  }
+
   config.runtimes = { ...config.runtimes, go: projectGo };
   config.ejectConfigs ??= [];
   for (const tool of ["editorconfig-checker", "gitleaks", "trufflehog"]) {

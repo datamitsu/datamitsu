@@ -103,9 +103,9 @@
 >
   {#if route.view === "blueprints"}
     <div class="embed-runtime-heading">
-      <strong>{apps.length} managed apps</strong><span class="muted"
-        >{groups.length} runtime families</span
-      >
+      <strong>{apps.length} managed apps</strong><span class="muted">
+        {groups.length} runtime families
+      </span>
     </div>
     <div
       class="embed-distribution"
@@ -119,26 +119,26 @@
     </div>
     <ul class="embed-legend">
       {#each groups as group (group.runtime)}<li>
-          <i style:background={runtimeColor(group.runtime)}></i><span>{group.label}</span><strong
-            >{group.count}</strong
-          >
+          <i style:background={runtimeColor(group.runtime)}></i><span>{group.label}</span><strong>
+            {group.count}
+          </strong>
         </li>{/each}
     </ul>
     {#if !apps.length}<p>No apps match these filters.</p>{/if}
   {:else if route.view === "operations"}
     <div class="embed-runtime-heading">
-      <strong>{tools.length} tool definitions</strong><span class="muted"
-        >Resolved configuration</span
-      >
+      <strong>{tools.length} tool definitions</strong><span class="muted">
+        Resolved configuration
+      </span>
     </div>
     {#each tools as tool (tool.id)}<details class="embed-tool" open={tool.id === route.tool}>
-        <summary
-          ><strong>{tool.id}</strong><span class:skipped={tool.skipped} class="badge"
-            >{tool.skipped ? "Skipped" : "Enabled"}</span
-          ><span class="muted"
-            >{[...new Set(tool.operations.map((op) => op.scope))].join(" · ")}</span
-          ></summary
-        >
+        <summary>
+          <strong>{tool.id}</strong><span class:skipped={tool.skipped} class="badge">
+            {tool.skipped ? "Skipped" : "Enabled"}
+          </span><span class="muted">
+            {[...new Set(tool.operations.map((op) => op.scope))].join(" · ")}
+          </span>
+        </summary>
         <div class="embed-tool-body">
           <h1>{tool.name}</h1>
           {#if tool.skipReason}<p>{tool.skipReason}</p>{/if}
@@ -166,27 +166,27 @@
           style:left={`${tip.x}px`}
           style:top={`${tip.y}px`}
         >
-          <strong>{hoveredApp.name}</strong><span
-            >{runtimeNames[hoveredApp.runtime] ?? hoveredApp.runtime}{hoveredApp.version
+          <strong>{hoveredApp.name}</strong><span>
+            {runtimeNames[hoveredApp.runtime] ?? hoveredApp.runtime}{hoveredApp.version
               ? ` · ${hoveredApp.version}`
-              : ""}</span
-          >
+              : ""}
+          </span>
         </p>{/if}
     </div>
     <div class="minimal-rail">
       <div class="runtime-strip">
         <div class="legend">
-          <button aria-pressed={!runtime} onclick={() => (runtime = "")}
-            >All <span>{selection.families.reduce((total, family) => total + family.count, 0)}</span
-            ></button
-          >{#each groups as group (group.runtime)}<button
+          <button aria-pressed={!runtime} onclick={() => (runtime = "")}>
+            All <span>{selection.families.reduce((total, family) => total + family.count, 0)}</span>
+          </button>{#each groups as group (group.runtime)}<button
               class="runtime-filter"
               style:--runtime-color={runtimeColor(group.runtime)}
               aria-pressed={runtime === group.runtime}
               onclick={() => (runtime = runtime === group.runtime ? "" : group.runtime)}
-              ><span class="runtime-dot" style:--runtime-color={runtimeColor(group.runtime)}
-              ></span>{group.label} <span>{group.count}</span></button
-            >{/each}
+            >
+              <span class="runtime-dot" style:--runtime-color={runtimeColor(group.runtime)}
+              ></span>{group.label} <span>{group.count}</span>
+            </button>{/each}
         </div>
       </div>
       <div class="runtime-distribution" role="group" aria-label="Runtime distribution">
@@ -207,9 +207,9 @@
           </li>{/each}
       </ul>
       <p class="minimal-footer">
-        <strong>{data.name}</strong><a href={fullURL} target="_blank" rel="noopener"
-          >Open the full inspector ↗</a
-        >
+        <strong>{data.name}</strong><a href={fullURL} target="_blank" rel="noopener">
+          Open the full inspector ↗
+        </a>
       </p>
     </div>
   {:else}
@@ -225,9 +225,9 @@
     </div>
     <ul class="embed-legend">
       {#each groups as group (group.runtime)}<li>
-          <i style:background={runtimeColor(group.runtime)}></i><span>{group.label}</span><strong
-            >{group.count}</strong
-          >
+          <i style:background={runtimeColor(group.runtime)}></i><span>{group.label}</span><strong>
+            {group.count}
+          </strong>
         </li>{/each}
     </ul>
     <details class="app-directory">
@@ -235,8 +235,10 @@
       <div class="chips">
         {#each apps as app (app.name)}<button
             aria-pressed={selected === app.name}
-            onclick={() => (selected = app.name)}>{app.name}</button
-          >{/each}
+            onclick={() => (selected = app.name)}
+          >
+            {app.name}
+          </button>{/each}
       </div>
     </details>
     {#if selected}{@const app = apps.find((item) => item.name === selected)}{#if app}<p

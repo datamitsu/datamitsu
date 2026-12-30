@@ -716,5 +716,8 @@ export default defineConfig((config) => ({
     "noargs",
     "storeph",
     "badenv",
+    "unrequested",
+    "rollouts",
+    "Kache",
   ],
 }));

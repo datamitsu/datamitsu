@@ -69,9 +69,9 @@
 </script>
 
 <svelte:window onkeydown={keyboard} />
-<button class="quick-trigger" aria-label="Quick find (Command K or Control K)" onclick={open}
-  >⌕ <span>Quick find</span><kbd>⌘ K</kbd></button
->
+<button class="quick-trigger" aria-label="Quick find (Command K or Control K)" onclick={open}>
+  ⌕ <span>Quick find</span><kbd>⌘ K</kbd>
+</button>
 <dialog
   bind:this={dialog}
   class="quick-dialog"
@@ -96,12 +96,13 @@
           dialog.close();
           choose(entry.kind, entry.label);
         }}
-        ><span class="quick-icon"
-          >{entry.kind === "tool" ? "⌘" : entry.kind === "app" ? "◉" : "◇"}</span
-        ><span class="quick-title"
-          ><strong>{entry.label}</strong><span>{entry.description}</span></span
-        ><span class="mono muted">{entry.kind}</span></button
-      >{:else}<p class="empty">No matches. Try another search.</p>{/each}
+      >
+        <span class="quick-icon">
+          {entry.kind === "tool" ? "⌘" : entry.kind === "app" ? "◉" : "◇"}
+        </span><span class="quick-title">
+          <strong>{entry.label}</strong><span>{entry.description}</span>
+        </span><span class="mono muted">{entry.kind}</span>
+      </button>{:else}<p class="empty">No matches. Try another search.</p>{/each}
   </div>
   <div class="quick-footer">
     <span>Showing {matches.length} results</span><span>↑ ↓ Navigate · ↵ Open · Esc Close</span>

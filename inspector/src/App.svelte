@@ -140,25 +140,30 @@
 {#if embedded}<EmbeddedView {data} {route} {theme} {preset} />{:else}
   <main class="atlas">
     <header class="masthead">
-      <a class="brand" href="#/universe" aria-label="datamitsu Config Inspector"
-        ><img class="brand-mark" src={brandIcon} alt="" width="40" height="40" /><span
-          class="brand-name">datamitsu</span
-        ><span class="edition">CONFIG INSPECTOR</span></a
-      >
+      <a class="brand" href="#/universe" aria-label="datamitsu Config Inspector">
+        <img class="brand-mark" src={brandIcon} alt="" width="40" height="40" /><span
+          class="brand-name"
+        >
+          datamitsu
+        </span><span class="edition">CONFIG INSPECTOR</span>
+      </a>
       <div class="header-actions">
-        <QuickFind {data} {choose} /><label class="theme-picker"
-          ><span class="sr-only">Color theme</span><span class="select"
-            ><select aria-label="Color theme" bind:value={preference}
-              ><option value="auto">Auto theme</option><option value="light">Light</option><option
-                value="dark">Dark</option
-              ></select
-            ><i aria-hidden="true">▾</i></span
-          ></label
-        ><button
+        <QuickFind {data} {choose} /><label class="theme-picker">
+          <span class="sr-only">Color theme</span><span class="select">
+            <select aria-label="Color theme" bind:value={preference}>
+              <option value="auto">Auto theme</option><option value="light">Light</option><option
+                value="dark"
+              >
+                Dark
+              </option>
+            </select><i aria-hidden="true">▾</i>
+          </span>
+        </label><button
           aria-label="Copy link to current view"
           onclick={() => copy(viewURL(location.href, route, preference))}
-          >↗ <span>Share view</span></button
-        ><button
+        >
+          ↗ <span>Share view</span>
+        </button><button
           aria-label="Copy embed code"
           onclick={() => {
             embedSection =
@@ -168,8 +173,10 @@
                   ? "operations"
                   : "universe";
             embedDialog.showModal();
-          }}>&lt;/&gt; <span>Embed</span></button
-        ><button
+          }}
+        >
+          &lt;/&gt; <span>Embed</span>
+        </button><button
           class="dataset-button"
           aria-label="Download display metadata as JSON"
           onclick={() =>
@@ -177,14 +184,18 @@
               JSON.stringify(data, null, 2),
               "datamitsu-inspector-manifest.json",
               "application/json",
-            )}>↓ <span>Dataset</span></button
+            )}
         >
+          ↓ <span>Dataset</span>
+        </button>
       </div>
     </header>
     <p class="snapshot-caption">
-      <strong>{data.name}</strong>{#if data.capture?.package}<span
-          >{data.capture.package}{data.capture.version ? ` @ ${data.capture.version}` : ""}</span
-        >{/if}{#if data.capture}<span>Captured {data.capture.capturedAt.slice(0, 10)}</span>{/if}
+      <strong>{data.name}</strong>{#if data.capture?.package}<span>
+          {data.capture.package}{data.capture.version ? ` @ ${data.capture.version}` : ""}
+        </span>{/if}{#if data.capture}<span>
+          Captured {data.capture.capturedAt.slice(0, 10)}
+        </span>{/if}
     </p>
     <nav class="views" aria-label="Inspector views">
       {#each [["universe", "Universe"], ["operations", "Operations"], ["blueprints", "Blueprints"]] as [id, label], index (id)}<a
@@ -193,26 +204,29 @@
           onclick={(event) => {
             event.preventDefault();
             navigate(id!);
-          }}><span>0{index + 1}</span>{label}</a
-        >{/each}
+          }}
+        >
+          <span>0{index + 1}</span>{label}
+        </a>{/each}
     </nav>
     {#if route.view !== "blueprints"}<div class="toolbar">
-        <label class="search"
-          ><span>Search</span><input
+        <label class="search">
+          <span>Search</span><input
             type="search"
             bind:value={route.q}
             placeholder="Try eslint, ruff, prettier…"
-          /></label
-        ><label
-          ><span>Project type</span><span class="select"
-            ><select bind:value={route.project}
-              ><option value="">All project types</option
-              >{#each data.projectTypes as project (project.id)}<option value={project.id}
-                  >{project.id}</option
-                >{/each}</select
-            ><i aria-hidden="true">▾</i></span
-          ></label
-        ><button onclick={reset}>Reset</button>
+          />
+        </label><label>
+          <span>Project type</span><span class="select">
+            <select bind:value={route.project}>
+              <option value="">
+                All project types
+              </option>{#each data.projectTypes as project (project.id)}<option value={project.id}>
+                  {project.id}
+                </option>{/each}
+            </select><i aria-hidden="true">▾</i>
+          </span>
+        </label><button onclick={reset}>Reset</button>
       </div>{/if}
     {#if route.view === "operations"}<Operations
         {data}
@@ -228,9 +242,9 @@
       />
     {:else}<Blueprints {data} bind:route />{/if}
     <footer>
-      <span>DATAMITSU <span class="mono">{data.version}</span></span><span
-        >Resolved config snapshot · Works offline · Environment-dependent settings may differ in CI</span
-      >
+      <span>DATAMITSU <span class="mono">{data.version}</span></span><span>
+        Resolved config snapshot · Works offline · Environment-dependent settings may differ in CI
+      </span>
     </footer>
   </main>
 {/if}
@@ -246,23 +260,22 @@
   <dialog bind:this={embedDialog} class="copy-dialog embed-dialog" aria-labelledby="embed-heading">
     <h2 id="embed-heading">Embed a section</h2>
     <p class="muted">Only the selected content. No navigation, header, or inspector controls.</p>
-    <label
-      >Section <span class="select"
-        ><select bind:value={embedSection}
-          >{#each Object.entries(embedViews) as [id, section] (id)}<option value={id}
-              >{section.label}</option
-            >{/each}</select
-        ><i aria-hidden="true">▾</i></span
-      ></label
-    >
-    {#if embedSection === "universe"}<label
-        >Detail <span class="select"
-          ><select bind:value={embedDetail}
-            ><option value="">Full section</option><option value="minimal">Minimal orbit</option
-            ></select
-          ><i aria-hidden="true">▾</i></span
-        ></label
-      >
+    <label>
+      Section <span class="select">
+        <select bind:value={embedSection}>
+          {#each Object.entries(embedViews) as [id, section] (id)}<option value={id}>
+              {section.label}
+            </option>{/each}
+        </select><i aria-hidden="true">▾</i>
+      </span>
+    </label>
+    {#if embedSection === "universe"}<label>
+        Detail <span class="select">
+          <select bind:value={embedDetail}>
+            <option value="">Full section</option><option value="minimal">Minimal orbit</option>
+          </select><i aria-hidden="true">▾</i>
+        </span>
+      </label>
       <p class="footnote">
         The minimal orbit keeps the sphere and the runtime strip. Hovering a point names its app,
         runtime and pinned version; selecting one opens this inspector in a new tab.

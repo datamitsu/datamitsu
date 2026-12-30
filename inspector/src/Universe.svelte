@@ -82,18 +82,24 @@
       <div class="scene-controls segmented" role="group" aria-label="Scene layout">
         {#each ["sphere", "helix", "clusters"] as layout (layout)}<button
             aria-pressed={route.layout === layout}
-            onclick={() => (route.layout = layout)}>{layout}</button
-          >{/each}
+            onclick={() => (route.layout = layout)}
+          >
+            {layout}
+          </button>{/each}
       </div>
       <div class="camera-controls">
         <button
           aria-label="Automatic rotation"
           aria-pressed={moving}
-          onclick={() => (moving = scene?.motion() ?? false)}>↻ Auto</button
-        ><button aria-label="Zoom out" onclick={() => scene?.zoom(-0.15)}>−</button><button
+          onclick={() => (moving = scene?.motion() ?? false)}
+        >
+          ↻ Auto
+        </button><button aria-label="Zoom out" onclick={() => scene?.zoom(-0.15)}>−</button><button
           aria-label="Zoom in"
-          onclick={() => scene?.zoom(0.15)}>+</button
-        ><button aria-label="Reset camera" onclick={() => scene?.reset()}>⤾</button>
+          onclick={() => scene?.zoom(0.15)}
+        >
+          +
+        </button><button aria-label="Reset camera" onclick={() => scene?.reset()}>⤾</button>
       </div>
       <div class="stats">
         {#each counters as [shown, total, label] (label)}<div>
@@ -102,25 +108,25 @@
       </div>
       <p class="scene-hint">DRAG TO ROTATE ↔ SELECT TO EXPLORE</p>
     </div>
-    <DetailDrawer bind:this={drawer} selection={route.app} title={app?.name ?? "app"}
-      ><aside class="detail-panel app-detail" aria-label="App inspector">
+    <DetailDrawer bind:this={drawer} selection={route.app} title={app?.name ?? "app"}>
+      <aside class="detail-panel app-detail" aria-label="App inspector">
         {#if app}<p class="eyebrow">APP / INSPECTOR</p>
           <h2>{app.name}</h2>
-          <span class="badge" style:color={runtimeColor(app.runtime)}
-            >{runtimeNames[app.runtime] ?? app.runtime}</span
-          >{#if app.version}<span class="badge">{app.version}</span>{/if}
+          <span class="badge" style:color={runtimeColor(app.runtime)}>
+            {runtimeNames[app.runtime] ?? app.runtime}
+          </span>{#if app.version}<span class="badge">{app.version}</span>{/if}
           <p class="muted">{app.description}</p>
           {#if app.officialUrl}<p class="app-link">
-              <a href={app.officialUrl} target="_blank" rel="noopener noreferrer"
-                >{officialUrlLabel(app)} ↗</a
-              >
+              <a href={app.officialUrl} target="_blank" rel="noopener noreferrer">
+                {officialUrlLabel(app)} ↗
+              </a>
             </p>{/if}
           <h3>TOOL DEFINITIONS · {tools.length}</h3>
-          {#each tools as tool (tool.id)}<button class="app-tool" onclick={() => showTool(tool.id)}
-              ><strong>{tool.id} ↗</strong><span
-                >{tool.operations.map((op) => `${op.kind} · ${op.scope}`).join(" / ")}</span
-              ></button
-            >{:else}<p class="muted">
+          {#each tools as tool (tool.id)}<button class="app-tool" onclick={() => showTool(tool.id)}>
+              <strong>{tool.id} ↗</strong><span>
+                {tool.operations.map((op) => `${op.kind} · ${op.scope}`).join(" / ")}
+              </span>
+            </button>{:else}<p class="muted">
               Available on demand. No automatic operation references this app.
             </p>{/each}
           {#if app.dependsOn.length}<h3>APP DEPENDENCIES</h3>
@@ -131,8 +137,10 @@
                     route.project = "";
                     route.runtime = "";
                     route.app = dependency.app;
-                  }}>{dependency.alias}</button
-                >{/each}
+                  }}
+                >
+                  {dependency.alias}
+                </button>{/each}
             </div>{/if}
           <h3>MANAGED FILES · {files.length}</h3>
           {#each files as file (file.name)}<code class="managed-file">{file.name}</code>{:else}<p
@@ -144,23 +152,23 @@
           <code class="command">datamitsu exec {app.name} -- --help</code>
         {:else}<h2>No matching apps.</h2>
           <p class="muted">Try another search or reset the filters.</p>{/if}
-      </aside></DetailDrawer
-    >
+      </aside>
+    </DetailDrawer>
   </div>
   <div class="runtime-strip">
     <span class="eyebrow">FOLLOW A RUNTIME</span>
     <div class="legend">
-      <button aria-pressed={!route.runtime} onclick={() => (route.runtime = "")}
-        >All <span>{selection.families.reduce((total, family) => total + family.count, 0)}</span
-        ></button
-      >{#each selection.families as family (family.runtime)}<button
+      <button aria-pressed={!route.runtime} onclick={() => (route.runtime = "")}>
+        All <span>{selection.families.reduce((total, family) => total + family.count, 0)}</span>
+      </button>{#each selection.families as family (family.runtime)}<button
           class="runtime-filter"
           style:--runtime-color={runtimeColor(family.runtime)}
           aria-pressed={route.runtime === family.runtime}
           onclick={() => (route.runtime = family.runtime)}
-          ><span class="runtime-dot" style:--runtime-color={runtimeColor(family.runtime)}
-          ></span>{family.label} <span>{family.count}</span></button
-        >{/each}
+        >
+          <span class="runtime-dot" style:--runtime-color={runtimeColor(family.runtime)}
+          ></span>{family.label} <span>{family.count}</span>
+        </button>{/each}
     </div>
   </div>
   <div class="runtime-distribution" role="group" aria-label="Runtime distribution">
@@ -178,8 +186,10 @@
     <div class="chips">
       {#each apps as item (item.name)}<button
           aria-pressed={app?.name === item.name}
-          onclick={() => selectApp(item.name)}>{item.name}</button
-        >{/each}
+          onclick={() => selectApp(item.name)}
+        >
+          {item.name}
+        </button>{/each}
     </div>
   </details>
   <p class="footnote">

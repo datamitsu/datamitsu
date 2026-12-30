@@ -1,46 +1,40 @@
-name: Recover parser Latest for v0.7.5
-on:
-  workflow_dispatch:
-permissions:
-  contents: read
 cache-mode: none
 concurrency:
-  group: release-datamitsu
   cancel-in-progress: false
+  group: release-datamitsu
   queue: max
 jobs:
   promote-parser:
-    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
-    runs-on: ubuntu-latest
+    env:
+      IS_STABLE: "true"
+      MODE: stable
+      PARSER_VERSION: "0.7.5"
+      PREPARATION_ATTEMPT: "1"
+      PREPARATION_RUN_ID: "52422125913"
+      PREPARATION_RUN_NUMBER: "261"
+      PREPARATION_SHA: dbbe0711a3ef354e7b768cb26b1675cc25f8dea0
+      PREPARATION_WORKFLOW_ID: "259678940"
     environment: release
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
     permissions:
       actions: read
       contents: read
       packages: write
-    env:
-      PREPARATION_RUN_ID: "52422125913"
-      PREPARATION_RUN_NUMBER: "261"
-      PREPARATION_WORKFLOW_ID: "259678940"
-      PREPARATION_ATTEMPT: "1"
-      PREPARATION_SHA: dbbe0711a3ef354e7b768cb26b1675cc25f8dea0
-      PARSER_VERSION: "0.7.5"
-      MODE: stable
-      IS_STABLE: "true"
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.workflow_sha }}
           persist-credentials: false
+          ref: ${{ github.workflow_sha }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
           cache: false
-      - name: Verify the original release and stage its pinned bundle
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_ID: "18103952896"
+          go-version-file: go.mod
+      - env:
           ARTIFACT_DIGEST: sha256:cb4b047d185b4f1d5a69b7f110f75ea5952a639748e32bdd64ba211680f1b051
+          ARTIFACT_ID: "18103952896"
+          GH_TOKEN: ${{ github.token }}
+        name: Verify the original release and stage its pinned bundle
         run: |
           api="repos/$GITHUB_REPOSITORY/actions/runs/$PREPARATION_RUN_ID"
           gh api "$api/attempts/$PREPARATION_ATTEMPT" | jq -e '
@@ -60,15 +54,21 @@ jobs:
           [[ "$actual" == "$PREPARATION_SHA" ]]
           GITHUB_RUN_ID="$PREPARATION_RUN_ID" GITHUB_RUN_ATTEMPT="$PREPARATION_ATTEMPT" GITHUB_SHA="$PREPARATION_SHA" \
             python3 -I .github/scripts/stage-release-payloads.py "$ARTIFACT_ID" "$ARTIFACT_DIGEST" "$PARSER_VERSION"
+        shell: bash
       - name: Authenticate parser publisher
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
+          password: ${{ github.token }}
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - name: Update only the stable parser channel
+      - env:
+          VERSION: v${{ env.PARSER_VERSION }}
+        name: Update only the stable parser channel
+        run: node "$GITHUB_WORKSPACE/.github/scripts/push-parsers-oci.mjs" promote-stable
         shell: bash
         working-directory: ${{ runner.temp }}/release-payload
-        env:
-          VERSION: v${{ env.PARSER_VERSION }}
-        run: node "$GITHUB_WORKSPACE/.github/scripts/push-parsers-oci.mjs" promote-stable
+name: Recover parser Latest for v0.7.5
+on:
+  workflow_dispatch:
+permissions:
+  contents: read

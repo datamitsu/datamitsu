@@ -64,8 +64,10 @@
     <div class="segmented" role="group" aria-label="Blueprint diagram">
       {#each ["configuration", "runtimes"] as name (name)}<button
           aria-pressed={route.diagram === name}
-          onclick={() => (route.diagram = name)}>{name}</button
-        >{/each}
+          onclick={() => (route.diagram = name)}
+        >
+          {name}
+        </button>{/each}
     </div>
     <button onclick={exportSVG}>↓ Download SVG</button>
   </div>
@@ -111,13 +113,15 @@
             fill="var(--surface-raised)"
             stroke="var(--accent-base)"
           />
-          <text x="580" y="74" text-anchor="middle" class="diagram-title">datamitsu config</text
-          ><text x="580" y="101" text-anchor="middle" class="diagram-caption"
-            >RESOLVED SNAPSHOT</text
-          >
+          <text x="580" y="74" text-anchor="middle" class="diagram-title">
+            datamitsu config
+          </text><text x="580" y="101" text-anchor="middle" class="diagram-caption">
+            RESOLVED SNAPSHOT
+          </text>
           {#each groups as group, index (group.label)}<g
               transform={`translate(${index * 290 + 20},235)`}
-              ><rect
+            >
+              <rect
                 width="250"
                 height="158"
                 rx="14"
@@ -126,12 +130,14 @@
               /><text x="22" y="36" class="diagram-caption">{group.label}</text><text
                 x="22"
                 y="103"
-                class="diagram-number">{group.count}</text
-              ></g
-            >{/each}
-          <text x="580" y="456" text-anchor="middle" class="diagram-caption"
-            >Project types → tools → apps · Managed files declare tool ownership</text
-          >
+                class="diagram-number"
+              >
+                {group.count}
+              </text>
+            </g>{/each}
+          <text x="580" y="456" text-anchor="middle" class="diagram-caption">
+            Project types → tools → apps · Managed files declare tool ownership
+          </text>
         {:else}
           {#each runtimes as runtime, index (runtime)}{@const count = apps.filter(
               (app) => app.runtime === runtime,
@@ -145,8 +151,10 @@
               /><circle cx="30" cy="40" r="5" fill={runtimeColor(runtime)} /><text
                 x="48"
                 y="46"
-                class="diagram-title">{runtimeNames[runtime] ?? runtime}</text
+                class="diagram-title"
               >
+                {runtimeNames[runtime] ?? runtime}
+              </text>
               <rect
                 x="240"
                 y="29"
@@ -164,21 +172,25 @@
       <div>
         <button
           aria-label="Pan diagram left"
-          onclick={() => viewport?.scrollBy({ behavior: "smooth", left: -280 })}>←</button
-        ><button
-          aria-label="Pan diagram right"
-          onclick={() => viewport?.scrollBy({ behavior: "smooth", left: 280 })}>→</button
+          onclick={() => viewport?.scrollBy({ behavior: "smooth", left: -280 })}
         >
+          ←
+        </button><button
+          aria-label="Pan diagram right"
+          onclick={() => viewport?.scrollBy({ behavior: "smooth", left: 280 })}
+        >
+          →
+        </button>
       </div>
     </div>
     <div class="blueprint-caption">
-      <span
-        >{route.diagram === "configuration"
+      <span>
+        {route.diagram === "configuration"
           ? filtered
             ? "Counts are what the current filters select."
             : "Counts come directly from the resolved configuration."
-          : "Bar lengths show each runtime’s share of managed apps."}</span
-      ><span>Static SVG · No external assets</span>
+          : "Bar lengths show each runtime’s share of managed apps."}
+      </span><span>Static SVG · No external assets</span>
     </div>
   </div>
   {#if route.diagram === "runtimes"}<div class="runtime-cards">
