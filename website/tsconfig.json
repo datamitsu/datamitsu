@@ -1,6 +1,12 @@
 {
   "compilerOptions": {
+    "baseUrl": null,
     "ignoreDeprecations": "6.0",
+    "paths": {
+      "@site/*": [
+        "./*"
+      ]
+    },
     "skipLibCheck": true
   },
   "exclude": [

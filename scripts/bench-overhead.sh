@@ -86,7 +86,7 @@ echo "[2] launch overhead — datamitsu exec tsbench"
 {
   for _ in $(seq 1 "$ITERS"); do
     t0=$(now)
-    inner=$("$DM" exec tsbench 2> /dev/null | grep -m1 -E '^[0-9]+\.[0-9]+$' || echo "$t0")
+    inner=$("$DM" exec tsbench 2> /dev/null | awk '!found && /^[0-9]+\.[0-9]+$/ { print; found = 1 } END { exit !found }') || inner=$t0
     t1=$(now)
     printf '%s %s %s\n' "$t0" "$inner" "$t1"
   done

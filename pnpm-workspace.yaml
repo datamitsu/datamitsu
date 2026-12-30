@@ -10,7 +10,7 @@ audit:
 autoInstallPeers: true
 blockExoticSubdeps: true
 catalog:
-  "@shibanet0/datamitsu-config": 0.8.0
+  "@shibanet0/datamitsu-config": 0.0.0-unstable.20261229.3c67b14
 dangerouslyAllowAllBuilds: false
 dedupeDirectDeps: true
 dedupePeerDependents: true
@@ -34,6 +34,9 @@ packages:
   - programmable-api/js
   - website
   - parsers/datamitsu-parsers
+permissions:
+  tsdown:
+    skills: false
 preferFrozenLockfile: true
 resolutionMode: lowest-direct
 savePrefix: ""

@@ -32,15 +32,17 @@
 
 <div class="detail-container">
   {#if isCompact}
-    <button class="detail-trigger" onclick={open}
-      ><span>Inspect <strong>{title}</strong></span><span aria-hidden="true">↗</span></button
-    >
+    <button class="detail-trigger" onclick={open}>
+      <span>Inspect <strong>{title}</strong></span><span aria-hidden="true">↗</span>
+    </button>
     <dialog bind:this={dialog} class="inspector-drawer" aria-label={`${title} details`}>
       <div class="drawer-heading">
         <span class="eyebrow">INSPECTOR / DETAILS</span><button
           onclick={() => dialog?.close()}
-          aria-label="Close inspector">✕ <span>Close</span></button
+          aria-label="Close inspector"
         >
+          ✕ <span>Close</span>
+        </button>
       </div>
       {@render children()}
     </dialog>

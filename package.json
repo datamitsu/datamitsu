@@ -45,7 +45,7 @@
     "runtime": {
       "name": "node",
       "onFail": "warn",
-      "version": ">=26.13.1"
+      "version": ">=26.15.0"
     }
   }
 }
