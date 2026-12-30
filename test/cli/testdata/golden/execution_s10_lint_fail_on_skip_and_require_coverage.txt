@@ -6,11 +6,10 @@ exit code: 4
 
 ┏━ lint <RULE>
 ┃ ◑ target: sub · narrowed run
-┃ fixture
 ┃ ⊘ native  skipped (no binary for <HOST>)
 ┃
 ┃ ✓ alpha   <DUR>
-┗━ 1 tools · 1 runs · done in <DUR> · 1 skipped · cache 0% <RULE>
+┗━ 1 tools · 1 runs · done in <DUR> · 1 tool skipped · cache 0% (0 hits) <RULE>
 
 ===STDERR===
 error: --fail-on-skip: 1 tool(s) have no binary for this host: native

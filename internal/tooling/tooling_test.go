@@ -460,7 +460,7 @@ func TestGetWorkingDir(t *testing.T) {
 				ToolName:     "",
 				Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
 				Operation:    "",
-				OpConfig:     config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil},
+				OpConfig:     config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil},
 				Files:        nil,
 				UnitDir:      "",
 				UnitMembers:  nil,
@@ -493,7 +493,6 @@ func TestExecuteDryRun(t *testing.T) {
 		Skipped:    nil,
 		Groups: []TaskGroup{
 			{
-				Priority: 10,
 				Tasks: []Task{
 					{
 						perFileCache: "",
@@ -508,11 +507,11 @@ func TestExecuteDryRun(t *testing.T) {
 						ToolName:     "eslint",
 						Operation:    config.OpFix,
 						OpConfig: config.ToolOperation{
-							Arity:             "",
-							Granularity:       "",
-							Globs:             nil,
-							ExcludeGlobs:      nil,
-							Priority:          0,
+							Arity:        "",
+							Granularity:  "",
+							Globs:        nil,
+							ExcludeGlobs: nil,
+
 							Cache:             nil,
 							InvalidateOn:      nil,
 							Env:               nil,
@@ -571,7 +570,6 @@ func TestExecuteBinaryNotFound(t *testing.T) {
 		Skipped:    nil,
 		Groups: []TaskGroup{
 			{
-				Priority: 10,
 				Tasks: []Task{
 					{
 						perFileCache: "",
@@ -587,12 +585,12 @@ func TestExecuteBinaryNotFound(t *testing.T) {
 						ToolName:     "missing",
 						Operation:    config.OpFix,
 						OpConfig: config.ToolOperation{
-							Args:              nil,
-							Arity:             "",
-							Granularity:       "",
-							Globs:             nil,
-							ExcludeGlobs:      nil,
-							Priority:          0,
+							Args:         nil,
+							Arity:        "",
+							Granularity:  "",
+							Globs:        nil,
+							ExcludeGlobs: nil,
+
 							Cache:             nil,
 							InvalidateOn:      nil,
 							Env:               nil,
@@ -626,313 +624,6 @@ func TestExecuteBinaryNotFound(t *testing.T) {
 
 	if results[0].Results[0].Error == nil {
 		t.Error("result should have error")
-	}
-}
-
-func TestDetectParallelGroups(t *testing.T) {
-	executor := NewExecutor("/root", false, false, &mockAppManager{binaries: nil, err: nil, commands: nil}, nil)
-
-	tasks := []Task{
-		{
-			perFileCache: "",
-			inherited:    toolenv.Inherited{},
-			ID:           "",
-			Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-			Operation:    "",
-			Files:        nil,
-			ProjectPath:  "",
-			UnitDir:      "",
-			UnitMembers:  nil,
-			UnitGuards:   nil,
-			Coverage:     "",
-			ToolName:     "tool1",
-			OpConfig: config.ToolOperation{
-				App:               "",
-				Args:              nil,
-				Arity:             "",
-				Granularity:       "",
-				ExcludeGlobs:      nil,
-				Priority:          0,
-				Cache:             nil,
-				InvalidateOn:      nil,
-				Env:               nil,
-				InheritEnv:        nil,
-				FailOn:            "",
-				Input:             "",
-				LSP:               nil,
-				Output:            "",
-				ManagedConfigRefs: nil,
-				Scope:             config.ToolScopePerFile,
-				Globs:             []string{"*.js"},
-			},
-		},
-		{
-			perFileCache: "",
-			inherited:    toolenv.Inherited{},
-			ID:           "",
-			Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-			Operation:    "",
-			Files:        nil,
-			ProjectPath:  "",
-			UnitDir:      "",
-			UnitMembers:  nil,
-			UnitGuards:   nil,
-			Coverage:     "",
-			ToolName:     "tool2",
-			OpConfig: config.ToolOperation{
-				App:               "",
-				Args:              nil,
-				Arity:             "",
-				Granularity:       "",
-				ExcludeGlobs:      nil,
-				Priority:          0,
-				Cache:             nil,
-				InvalidateOn:      nil,
-				Env:               nil,
-				InheritEnv:        nil,
-				FailOn:            "",
-				Input:             "",
-				LSP:               nil,
-				Output:            "",
-				ManagedConfigRefs: nil,
-				Scope:             config.ToolScopePerFile,
-				Globs:             []string{"*.ts"},
-			},
-		},
-		{
-			perFileCache: "",
-			inherited:    toolenv.Inherited{},
-			ID:           "",
-			Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-			Operation:    "",
-			Files:        nil,
-			ProjectPath:  "",
-			UnitDir:      "",
-			UnitMembers:  nil,
-			UnitGuards:   nil,
-			Coverage:     "",
-			ToolName:     "tool3",
-			OpConfig: config.ToolOperation{
-				App:               "",
-				Args:              nil,
-				Arity:             "",
-				Granularity:       "",
-				ExcludeGlobs:      nil,
-				Priority:          0,
-				Cache:             nil,
-				InvalidateOn:      nil,
-				Env:               nil,
-				InheritEnv:        nil,
-				FailOn:            "",
-				Input:             "",
-				LSP:               nil,
-				Output:            "",
-				ManagedConfigRefs: nil,
-				Scope:             config.ToolScopePerFile,
-				Globs:             []string{"*.js"},
-			},
-		},
-	}
-
-	groups := executor.detectParallelGroups(tasks)
-
-	if len(groups) < 1 {
-		t.Error("should have at least one parallel group")
-	}
-}
-
-func TestHasOverlap(t *testing.T) {
-	tests := []struct {
-		name     string
-		task1    Task
-		task2    Task
-		expected bool
-	}{
-		{
-			name: "whole-project overlaps with everything",
-			task1: Task{
-				perFileCache: "",
-				inherited:    toolenv.Inherited{},
-				ID:           "",
-				ToolName:     "",
-				Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-				Operation:    "",
-				Files:        nil,
-				ProjectPath:  "",
-				UnitDir:      "",
-				UnitMembers:  nil,
-				UnitGuards:   nil,
-				Coverage:     "",
-				OpConfig:     config.ToolOperation{App: "", Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopeRepository},
-			},
-			task2: Task{
-				perFileCache: "",
-				inherited:    toolenv.Inherited{},
-				ID:           "",
-				ToolName:     "",
-				Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-				Operation:    "",
-				Files:        nil,
-				ProjectPath:  "",
-				UnitDir:      "",
-				UnitMembers:  nil,
-				UnitGuards:   nil,
-				Coverage:     "",
-				OpConfig:     config.ToolOperation{App: "", Args: nil, Arity: "", Granularity: "", ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile, Globs: []string{"*.js"}},
-			},
-			expected: true,
-		},
-		{
-			name: "same globs overlap",
-			task1: Task{
-				perFileCache: "",
-				inherited:    toolenv.Inherited{},
-				ID:           "",
-				ToolName:     "",
-				Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-				Operation:    "",
-				Files:        nil,
-				ProjectPath:  "",
-				UnitDir:      "",
-				UnitMembers:  nil,
-				UnitGuards:   nil,
-				Coverage:     "",
-				OpConfig:     config.ToolOperation{App: "", Args: nil, Arity: "", Granularity: "", ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile, Globs: []string{"*.js"}},
-			},
-			task2: Task{
-				perFileCache: "",
-				inherited:    toolenv.Inherited{},
-				ID:           "",
-				ToolName:     "",
-				Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-				Operation:    "",
-				Files:        nil,
-				ProjectPath:  "",
-				UnitDir:      "",
-				UnitMembers:  nil,
-				UnitGuards:   nil,
-				Coverage:     "",
-				OpConfig:     config.ToolOperation{App: "", Args: nil, Arity: "", Granularity: "", ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile, Globs: []string{"*.js"}},
-			},
-			expected: true,
-		},
-		{
-			name: "different globs no overlap",
-			task1: Task{
-				perFileCache: "",
-				inherited:    toolenv.Inherited{},
-				ID:           "",
-				ToolName:     "",
-				Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-				Operation:    "",
-				Files:        nil,
-				ProjectPath:  "",
-				UnitDir:      "",
-				UnitMembers:  nil,
-				UnitGuards:   nil,
-				Coverage:     "",
-				OpConfig:     config.ToolOperation{App: "", Args: nil, Arity: "", Granularity: "", ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile, Globs: []string{"*.js"}},
-			},
-			task2: Task{
-				perFileCache: "",
-				inherited:    toolenv.Inherited{},
-				ID:           "",
-				ToolName:     "",
-				Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-				Operation:    "",
-				Files:        nil,
-				ProjectPath:  "",
-				UnitDir:      "",
-				UnitMembers:  nil,
-				UnitGuards:   nil,
-				Coverage:     "",
-				OpConfig:     config.ToolOperation{App: "", Args: nil, Arity: "", Granularity: "", ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile, Globs: []string{"*.ts"}},
-			},
-			expected: false,
-		},
-		{
-			// ExcludeGlobs is intentionally ignored by HasOverlap (see planner.go
-			// comment). Two tasks with identical Globs but disjoint ExcludeGlobs
-			// must still be reported as overlapping — conservative, since exclude
-			// patterns can resolve to overlapping concrete file sets.
-			name: "excludeGlobs ignored for overlap (conservative)",
-			task1: Task{
-				perFileCache: "",
-				inherited:    toolenv.Inherited{},
-				ID:           "",
-				ToolName:     "",
-				Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-				Operation:    "",
-				Files:        nil,
-				ProjectPath:  "",
-				UnitDir:      "",
-				UnitMembers:  nil,
-				UnitGuards:   nil,
-				Coverage:     "",
-				OpConfig: config.ToolOperation{
-					App:               "",
-					Args:              nil,
-					Arity:             "",
-					Granularity:       "",
-					Priority:          0,
-					Cache:             nil,
-					InvalidateOn:      nil,
-					Env:               nil,
-					InheritEnv:        nil,
-					FailOn:            "",
-					Input:             "",
-					LSP:               nil,
-					Output:            "",
-					ManagedConfigRefs: nil,
-					Scope:             config.ToolScopePerFile,
-					Globs:             []string{"*.go"},
-					ExcludeGlobs:      []string{"vendor/**"},
-				},
-			},
-			task2: Task{
-				perFileCache: "",
-				inherited:    toolenv.Inherited{},
-				ID:           "",
-				ToolName:     "",
-				Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-				Operation:    "",
-				Files:        nil,
-				ProjectPath:  "",
-				UnitDir:      "",
-				UnitMembers:  nil,
-				UnitGuards:   nil,
-				Coverage:     "",
-				OpConfig: config.ToolOperation{
-					App:               "",
-					Args:              nil,
-					Arity:             "",
-					Granularity:       "",
-					Priority:          0,
-					Cache:             nil,
-					InvalidateOn:      nil,
-					Env:               nil,
-					InheritEnv:        nil,
-					FailOn:            "",
-					Input:             "",
-					LSP:               nil,
-					Output:            "",
-					ManagedConfigRefs: nil,
-					Scope:             config.ToolScopePerFile,
-					Globs:             []string{"*.go"},
-					ExcludeGlobs:      []string{"src/**"},
-				},
-			},
-			expected: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := HasOverlap(tt.task1, tt.task2)
-			if result != tt.expected {
-				t.Errorf("HasOverlap() = %v, want %v", result, tt.expected)
-			}
-		})
 	}
 }
 
@@ -1241,9 +932,9 @@ func TestCollectTasksPerFileWithExcludeGlobs(t *testing.T) {
 					App:               "prettier",
 					Args:              []string{"--write", "{file}"},
 					Scope:             config.ToolScopePerFile,
-					Priority:          10,
-					Globs:             []string{"**/*.js", "**/*.ts"},
-					ExcludeGlobs:      []string{"vendor/**", "**/*.min.js"},
+
+					Globs:        []string{"**/*.js", "**/*.ts"},
+					ExcludeGlobs: []string{"vendor/**", "**/*.min.js"},
 				},
 			},
 		},
@@ -1327,9 +1018,9 @@ func TestCollectTasksRepositoryWithExcludeGlobs(t *testing.T) {
 					ManagedConfigRefs: nil,
 					App:               "eslint",
 					Scope:             config.ToolScopeRepository,
-					Priority:          10,
-					Globs:             []string{"**/*.js"},
-					ExcludeGlobs:      []string{"vendor/**"},
+
+					Globs:        []string{"**/*.js"},
+					ExcludeGlobs: []string{"vendor/**"},
 				},
 			},
 		},
@@ -1458,8 +1149,8 @@ func TestCollectTasksRepositoryHonorsFileSpecificIgnore(t *testing.T) {
 					ManagedConfigRefs: nil,
 					App:               "eslint",
 					Scope:             config.ToolScopeRepository,
-					Priority:          10,
-					Globs:             []string{"**/*.js"},
+
+					Globs: []string{"**/*.js"},
 				},
 			},
 		},
@@ -1546,8 +1237,8 @@ func TestCollectTasksRepositoryHonorsSubdirReEnable(t *testing.T) {
 					ManagedConfigRefs: nil,
 					App:               "yamlfmt",
 					Scope:             config.ToolScopeRepository,
-					Priority:          10,
-					Globs:             []string{"**/*.yaml"},
+
+					Globs: []string{"**/*.yaml"},
 				},
 			},
 		},
@@ -1622,9 +1313,9 @@ func TestCollectTasksPerProjectWithExcludeGlobs(t *testing.T) {
 					ManagedConfigRefs: nil,
 					App:               "golangci-lint",
 					Scope:             config.ToolScopePerProject,
-					Priority:          10,
-					Globs:             []string{"**/*.go"},
-					ExcludeGlobs:      []string{"**/*_generated.go"},
+
+					Globs:        []string{"**/*.go"},
+					ExcludeGlobs: []string{"**/*_generated.go"},
 				},
 			},
 		},
@@ -1726,9 +1417,9 @@ func TestCollectTasksNilGlobsWithExcludeGlobs(t *testing.T) {
 					ManagedConfigRefs: nil,
 					App:               "whole-repo-tool",
 					Scope:             config.ToolScopeRepository,
-					Priority:          10,
-					Globs:             nil,
-					ExcludeGlobs:      []string{"vendor/**"},
+
+					Globs:        nil,
+					ExcludeGlobs: []string{"vendor/**"},
 				},
 			},
 		},
@@ -1799,7 +1490,6 @@ func TestPlan(t *testing.T) {
 					ManagedConfigRefs: nil,
 					App:               "tool1",
 					Scope:             config.ToolScopeRepository,
-					Priority:          10,
 				},
 			},
 		},
@@ -1827,7 +1517,6 @@ func TestPlan(t *testing.T) {
 					ManagedConfigRefs: nil,
 					App:               "tool2",
 					Scope:             config.ToolScopeRepository,
-					Priority:          20,
 				},
 			},
 		},
@@ -1847,10 +1536,6 @@ func TestPlan(t *testing.T) {
 	if len(plan.Groups) != 1 {
 		t.Errorf("len(Groups) = %d, want 1", len(plan.Groups))
 	}
-
-	if plan.Groups[0].Priority != 10 {
-		t.Errorf("Priority = %d, want 10", plan.Groups[0].Priority)
-	}
 }
 
 func TestCollectTasks(t *testing.T) {
@@ -1865,12 +1550,12 @@ func TestCollectTasks(t *testing.T) {
 			Name:         "tool1",
 			Operations: map[config.OperationType]config.ToolOperation{
 				config.OpLint: {
-					Args:              nil,
-					Arity:             "",
-					Granularity:       "",
-					Globs:             nil,
-					ExcludeGlobs:      nil,
-					Priority:          0,
+					Args:         nil,
+					Arity:        "",
+					Granularity:  "",
+					Globs:        nil,
+					ExcludeGlobs: nil,
+
 					Cache:             nil,
 					InvalidateOn:      nil,
 					Env:               nil,
@@ -1914,12 +1599,12 @@ func TestCollectTasksRepositoryScope(t *testing.T) {
 			Name:         "tool1",
 			Operations: map[config.OperationType]config.ToolOperation{
 				config.OpLint: {
-					Args:              nil,
-					Arity:             "",
-					Granularity:       "",
-					Globs:             nil,
-					ExcludeGlobs:      nil,
-					Priority:          0,
+					Args:         nil,
+					Arity:        "",
+					Granularity:  "",
+					Globs:        nil,
+					ExcludeGlobs: nil,
+
 					Cache:             nil,
 					InvalidateOn:      nil,
 					Env:               nil,
@@ -1982,12 +1667,12 @@ func TestCollectTasksRepositoryScopeRespectsDatamitsuignore(t *testing.T) {
 			Name:         "golangci-lint",
 			Operations: map[config.OperationType]config.ToolOperation{
 				config.OpLint: {
-					Args:              nil,
-					Arity:             "",
-					Granularity:       "",
-					Globs:             nil,
-					ExcludeGlobs:      nil,
-					Priority:          0,
+					Args:         nil,
+					Arity:        "",
+					Granularity:  "",
+					Globs:        nil,
+					ExcludeGlobs: nil,
+
 					Cache:             nil,
 					InvalidateOn:      nil,
 					Env:               nil,
@@ -2072,11 +1757,11 @@ func TestCollectTasksPerProjectScopeRespectsDatamitsuignore(t *testing.T) {
 			Name:         "prettier",
 			Operations: map[config.OperationType]config.ToolOperation{
 				config.OpLint: {
-					Args:              nil,
-					Arity:             "",
-					Granularity:       "",
-					ExcludeGlobs:      nil,
-					Priority:          0,
+					Args:         nil,
+					Arity:        "",
+					Granularity:  "",
+					ExcludeGlobs: nil,
+
 					Cache:             nil,
 					InvalidateOn:      nil,
 					Env:               nil,
@@ -2162,11 +1847,11 @@ func TestCollectTasksPerProjectScopeNoProjectsRespectsDatamitsuignore(t *testing
 			Name:         "prettier",
 			Operations: map[config.OperationType]config.ToolOperation{
 				config.OpLint: {
-					Args:              nil,
-					Arity:             "",
-					Granularity:       "",
-					ExcludeGlobs:      nil,
-					Priority:          0,
+					Args:         nil,
+					Arity:        "",
+					Granularity:  "",
+					ExcludeGlobs: nil,
+
 					Cache:             nil,
 					InvalidateOn:      nil,
 					Env:               nil,
@@ -2232,76 +1917,6 @@ func TestCollectTasksPerProjectScopeNoProjectsRespectsDatamitsuignore(t *testing
 			t.Errorf("ToolName = %q, want %q", tasks[0].ToolName, "prettier")
 		}
 	})
-}
-
-func TestGroupByPriority(t *testing.T) {
-	planner := &Planner{rootPath: "", cwdPath: "", detectedTypes: nil, tools: nil, projectTypesConfig: nil, platformChecker: nil, extraIgnoreRules: nil, cachedFiles: nil, cachedRel: nil, cachedProjects: nil, cacheInitialized: false, seedFiles: nil, globCacheMu: sync.Mutex{}, globCache: nil, unitCacheMu: sync.Mutex{}, memberCache: nil, guardCache: nil, ignoreMatcher: nil, execution: nil, widenOverride: "", timings: nil}
-
-	tasks := []Task{
-		{
-			perFileCache: "",
-			inherited:    toolenv.Inherited{},
-			ID:           "",
-			Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-			Operation:    "",
-			Files:        nil,
-			ProjectPath:  "",
-			UnitDir:      "",
-			UnitMembers:  nil,
-			UnitGuards:   nil,
-			Coverage:     "",
-			ToolName:     "tool1",
-			OpConfig:     config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Priority: 20},
-		},
-		{
-			perFileCache: "",
-			inherited:    toolenv.Inherited{},
-			ID:           "",
-			Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-			Operation:    "",
-			Files:        nil,
-			ProjectPath:  "",
-			UnitDir:      "",
-			UnitMembers:  nil,
-			UnitGuards:   nil,
-			Coverage:     "",
-			ToolName:     "tool2",
-			OpConfig:     config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Priority: 10},
-		},
-		{
-			perFileCache: "",
-			inherited:    toolenv.Inherited{},
-			ID:           "",
-			Tool:         config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-			Operation:    "",
-			Files:        nil,
-			ProjectPath:  "",
-			UnitDir:      "",
-			UnitMembers:  nil,
-			UnitGuards:   nil,
-			Coverage:     "",
-			ToolName:     "tool3",
-			OpConfig:     config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Priority: 10},
-		},
-	}
-
-	groups := planner.groupByPriority(tasks)
-
-	if len(groups) != 2 {
-		t.Errorf("len(groups) = %d, want 2", len(groups))
-	}
-
-	if groups[0].Priority != 10 {
-		t.Errorf("groups[0].Priority = %d, want 10", groups[0].Priority)
-	}
-
-	if groups[1].Priority != 20 {
-		t.Errorf("groups[1].Priority = %d, want 20", groups[1].Priority)
-	}
-
-	if len(groups[0].Tasks) != 2 {
-		t.Errorf("len(groups[0].Tasks) = %d, want 2", len(groups[0].Tasks))
-	}
 }
 
 func TestBuildCommandEnvMerge(t *testing.T) {
@@ -2439,6 +2054,7 @@ func TestBuildCommandEnvMerge(t *testing.T) {
 }
 
 func TestFailFastStopsNewTasks(t *testing.T) {
+	t.Setenv("DATAMITSU_MAX_PARALLEL_WORKERS", "1")
 	tmpDir := t.TempDir()
 
 	appManager := &mockAppManager{
@@ -2486,7 +2102,6 @@ func TestFailFastStopsNewTasks(t *testing.T) {
 		Skipped:    nil,
 		Groups: []TaskGroup{
 			{
-				Priority: 10,
 				Tasks: []Task{
 					{
 						perFileCache: "",
@@ -2518,13 +2133,11 @@ func TestFailFastStopsNewTasks(t *testing.T) {
 							ManagedConfigRefs: nil,
 							App:               "failing-tool",
 							Scope:             config.ToolScopeRepository,
-							Priority:          10,
 						},
 					},
 				},
 			},
 			{
-				Priority: 20,
 				Tasks: []Task{
 					{
 						perFileCache: "",
@@ -2556,7 +2169,6 @@ func TestFailFastStopsNewTasks(t *testing.T) {
 							ManagedConfigRefs: nil,
 							App:               "should-not-run",
 							Scope:             config.ToolScopeRepository,
-							Priority:          20,
 						},
 					},
 				},
@@ -2632,7 +2244,6 @@ func TestFailFastPerFileSkipsRemainingFiles(t *testing.T) {
 		Skipped:    nil,
 		Groups: []TaskGroup{
 			{
-				Priority: 10,
 				Tasks: []Task{
 					{
 						perFileCache: "",
@@ -2647,11 +2258,11 @@ func TestFailFastPerFileSkipsRemainingFiles(t *testing.T) {
 						ToolName:     "per-file-tool",
 						Operation:    config.OpLint,
 						OpConfig: config.ToolOperation{
-							Arity:             "",
-							Granularity:       "",
-							Globs:             nil,
-							ExcludeGlobs:      nil,
-							Priority:          0,
+							Arity:        "",
+							Granularity:  "",
+							Globs:        nil,
+							ExcludeGlobs: nil,
+
 							Cache:             nil,
 							InvalidateOn:      nil,
 							Env:               nil,
@@ -2739,7 +2350,6 @@ func TestFailFastCancellationPropagatesParallelTasks(t *testing.T) {
 		Skipped:    nil,
 		Groups: []TaskGroup{
 			{
-				Priority: 10,
 				Tasks: []Task{
 					{
 						perFileCache: "",
@@ -2771,13 +2381,11 @@ func TestFailFastCancellationPropagatesParallelTasks(t *testing.T) {
 							ManagedConfigRefs: nil,
 							App:               "fast-fail",
 							Scope:             config.ToolScopeRepository,
-							Priority:          10,
 						},
 					},
 				},
 			},
 			{
-				Priority: 20,
 				Tasks: []Task{
 					{
 						perFileCache: "",
@@ -2809,7 +2417,6 @@ func TestFailFastCancellationPropagatesParallelTasks(t *testing.T) {
 							ManagedConfigRefs: nil,
 							App:               "slow-tool",
 							Scope:             config.ToolScopeRepository,
-							Priority:          20,
 						},
 					},
 				},
@@ -2878,7 +2485,6 @@ func TestFailFastContextCancelsRunningPerFileLoop(t *testing.T) {
 		Skipped:    nil,
 		Groups: []TaskGroup{
 			{
-				Priority: 10,
 				Tasks: []Task{
 					{
 						perFileCache: "",
@@ -2893,11 +2499,11 @@ func TestFailFastContextCancelsRunningPerFileLoop(t *testing.T) {
 						ToolName:     "always-fail",
 						Operation:    config.OpLint,
 						OpConfig: config.ToolOperation{
-							Arity:             "",
-							Granularity:       "",
-							Globs:             nil,
-							ExcludeGlobs:      nil,
-							Priority:          0,
+							Arity:        "",
+							Granularity:  "",
+							Globs:        nil,
+							ExcludeGlobs: nil,
+
 							Cache:             nil,
 							InvalidateOn:      nil,
 							Env:               nil,
@@ -2965,7 +2571,6 @@ func TestExecutorDoesNotPrintOutputDirectly(t *testing.T) {
 			Skipped:    nil,
 			Groups: []TaskGroup{
 				{
-					Priority: 10,
 					Tasks: []Task{
 						{
 							perFileCache: "",
@@ -2980,11 +2585,11 @@ func TestExecutorDoesNotPrintOutputDirectly(t *testing.T) {
 							ToolName:     "failing-tool",
 							Operation:    config.OpLint,
 							OpConfig: config.ToolOperation{
-								Arity:             "",
-								Granularity:       "",
-								Globs:             nil,
-								ExcludeGlobs:      nil,
-								Priority:          0,
+								Arity:        "",
+								Granularity:  "",
+								Globs:        nil,
+								ExcludeGlobs: nil,
+
 								Cache:             nil,
 								InvalidateOn:      nil,
 								Env:               nil,
@@ -3050,7 +2655,6 @@ func TestExecutorDoesNotPrintOutputDirectly(t *testing.T) {
 			Skipped:    nil,
 			Groups: []TaskGroup{
 				{
-					Priority: 10,
 					Tasks: []Task{
 						{
 							perFileCache: "",
@@ -3066,12 +2670,12 @@ func TestExecutorDoesNotPrintOutputDirectly(t *testing.T) {
 							ToolName:     "batch-fail",
 							Operation:    config.OpLint,
 							OpConfig: config.ToolOperation{
-								Args:              nil,
-								Arity:             "",
-								Granularity:       "",
-								Globs:             nil,
-								ExcludeGlobs:      nil,
-								Priority:          0,
+								Args:         nil,
+								Arity:        "",
+								Granularity:  "",
+								Globs:        nil,
+								ExcludeGlobs: nil,
+
 								Cache:             nil,
 								InvalidateOn:      nil,
 								Env:               nil,
@@ -3527,8 +3131,8 @@ func TestCollectTasksPerProjectFromSubdirectory(t *testing.T) {
 					ManagedConfigRefs: nil,
 					App:               "golangci-lint",
 					Scope:             config.ToolScopePerProject,
-					Priority:          10,
-					Globs:             []string{"**/*.go"},
+
+					Globs: []string{"**/*.go"},
 				},
 			},
 		},
@@ -3614,8 +3218,8 @@ func TestCollectTasksPerProjectExplicitFilesFromSubdirectory(t *testing.T) {
 					ManagedConfigRefs: nil,
 					App:               "golangci-lint",
 					Scope:             config.ToolScopePerProject,
-					Priority:          10,
-					Globs:             []string{"**/*.go"},
+
+					Globs: []string{"**/*.go"},
 				},
 			},
 		},
@@ -3718,7 +3322,7 @@ func TestCollectTasksPerProjectWholeProjectModeFromSubdirectory(t *testing.T) {
 					App:               "go",
 					Args:              []string{"vet", "./..."},
 					Scope:             config.ToolScopePerProject,
-					Priority:          10,
+
 					// No Globs -> whole-project mode
 				},
 			},
@@ -3792,8 +3396,8 @@ func TestCollectTasksPerProjectFromRootRegression(t *testing.T) {
 					ManagedConfigRefs: nil,
 					App:               "golangci-lint",
 					Scope:             config.ToolScopePerProject,
-					Priority:          10,
-					Globs:             []string{"**/*.go"},
+
+					Globs: []string{"**/*.go"},
 				},
 			},
 		},
@@ -3879,8 +3483,8 @@ func TestCollectTasksPerFileFromSubdirectory(t *testing.T) {
 					App:               "prettier",
 					Args:              []string{"--write", "{file}"},
 					Scope:             config.ToolScopePerFile,
-					Priority:          10,
-					Globs:             []string{"**/*.js", "**/*.ts"},
+
+					Globs: []string{"**/*.js", "**/*.ts"},
 				},
 			},
 		},
@@ -3960,8 +3564,8 @@ func TestCollectTasksPerFileFromRootRegression(t *testing.T) {
 					App:               "prettier",
 					Args:              []string{"--write", "{file}"},
 					Scope:             config.ToolScopePerFile,
-					Priority:          10,
-					Globs:             []string{"**/*.js", "**/*.ts"},
+
+					Globs: []string{"**/*.js", "**/*.ts"},
 				},
 			},
 		},
@@ -4007,79 +3611,6 @@ func TestCollectTasksPerFileFromRootRegression(t *testing.T) {
 	}
 }
 
-func TestGlobsOverlap(t *testing.T) {
-	tests := []struct {
-		name     string
-		globs1   []string
-		globs2   []string
-		expected bool
-	}{
-		{
-			name:     "identical globs",
-			globs1:   []string{"*.js"},
-			globs2:   []string{"*.js"},
-			expected: true,
-		},
-		{
-			name:     "different globs",
-			globs1:   []string{"*.js"},
-			globs2:   []string{"*.ts"},
-			expected: false,
-		},
-		{
-			name:     "one matching",
-			globs1:   []string{"*.js", "*.ts"},
-			globs2:   []string{"*.ts", "*.go"},
-			expected: true,
-		},
-		{
-			name:     "no match",
-			globs1:   []string{"*.js"},
-			globs2:   []string{"*.go"},
-			expected: false,
-		},
-		{
-			name:     "first globs empty means all files",
-			globs1:   nil,
-			globs2:   []string{"*.js"},
-			expected: true,
-		},
-		{
-			name:     "second globs empty means all files",
-			globs1:   []string{"*.js"},
-			globs2:   nil,
-			expected: true,
-		},
-		{
-			name:     "both globs empty means all files",
-			globs1:   nil,
-			globs2:   nil,
-			expected: true,
-		},
-		{
-			name:     "suffix overlap ts and d.ts",
-			globs1:   []string{"**/*.ts"},
-			globs2:   []string{"**/*.d.ts"},
-			expected: true,
-		},
-		{
-			name:     "suffix overlap js and min.js",
-			globs1:   []string{"**/*.js"},
-			globs2:   []string{"**/*.min.js"},
-			expected: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := globsOverlap(tt.globs1, tt.globs2)
-			if result != tt.expected {
-				t.Errorf("globsOverlap() = %v, want %v", result, tt.expected)
-			}
-		})
-	}
-}
-
 func TestDatamitsuignorePerFileScope(t *testing.T) {
 	tmpDir := t.TempDir()
 
@@ -4119,7 +3650,6 @@ func TestDatamitsuignorePerFileScope(t *testing.T) {
 					App:               "eslint",
 					Scope:             config.ToolScopePerFile,
 					Globs:             []string{"**/*.js", "**/*.md"},
-					Priority:          10,
 				},
 			},
 		},
@@ -4187,7 +3717,6 @@ func TestDatamitsuignoreInversion(t *testing.T) {
 					App:               "prettier",
 					Scope:             config.ToolScopePerFile,
 					Globs:             []string{"**/*.md"},
-					Priority:          10,
 				},
 			},
 		},
@@ -4255,7 +3784,6 @@ func TestDatamitsuignoreNoEffect(t *testing.T) {
 					App:               "eslint",
 					Scope:             config.ToolScopePerFile,
 					Globs:             []string{"**/*.js"},
-					Priority:          10,
 				},
 			},
 		},
@@ -4312,7 +3840,6 @@ func TestConfigDefinedIgnoreRules(t *testing.T) {
 					App:               "eslint",
 					Scope:             config.ToolScopePerFile,
 					Globs:             []string{"**/*.js", "**/*.md"},
-					Priority:          10,
 				},
 			},
 		},
@@ -4377,7 +3904,6 @@ func TestConfigDefinedIgnoreRulesWithWildcard(t *testing.T) {
 					App:               "eslint",
 					Scope:             config.ToolScopePerFile,
 					Globs:             []string{"**/*.js", "**/*.ts"},
-					Priority:          10,
 				},
 			},
 		},
@@ -4475,7 +4001,6 @@ func TestToolCachePlaceholderIntegration(t *testing.T) {
 			Skipped:    nil,
 			Groups: []TaskGroup{
 				{
-					Priority: 10,
 					Tasks: []Task{
 						{
 							perFileCache: "",
@@ -4491,11 +4016,11 @@ func TestToolCachePlaceholderIntegration(t *testing.T) {
 							ToolName:     "echo-tool",
 							Operation:    config.OpLint,
 							OpConfig: config.ToolOperation{
-								Arity:             "",
-								Granularity:       "",
-								Globs:             nil,
-								ExcludeGlobs:      nil,
-								Priority:          0,
+								Arity:        "",
+								Granularity:  "",
+								Globs:        nil,
+								ExcludeGlobs: nil,
+
 								Cache:             nil,
 								InvalidateOn:      nil,
 								Env:               nil,
@@ -4566,7 +4091,6 @@ func TestToolCachePlaceholderIntegration(t *testing.T) {
 			Skipped:    nil,
 			Groups: []TaskGroup{
 				{
-					Priority: 10,
 					Tasks: []Task{
 						{
 							perFileCache: "",
@@ -4582,11 +4106,11 @@ func TestToolCachePlaceholderIntegration(t *testing.T) {
 							ToolName:     "write-tool",
 							Operation:    config.OpFix,
 							OpConfig: config.ToolOperation{
-								Arity:             "",
-								Granularity:       "",
-								Globs:             nil,
-								ExcludeGlobs:      nil,
-								Priority:          0,
+								Arity:        "",
+								Granularity:  "",
+								Globs:        nil,
+								ExcludeGlobs: nil,
+
 								Cache:             nil,
 								InvalidateOn:      nil,
 								Env:               nil,
@@ -4666,7 +4190,6 @@ func TestToolCachePlaceholderIntegration(t *testing.T) {
 			Skipped:    nil,
 			Groups: []TaskGroup{
 				{
-					Priority: 10,
 					Tasks: []Task{
 						{
 							perFileCache: "",
@@ -4681,11 +4204,11 @@ func TestToolCachePlaceholderIntegration(t *testing.T) {
 							ToolName:     "combo-tool",
 							Operation:    config.OpLint,
 							OpConfig: config.ToolOperation{
-								Arity:             "",
-								Granularity:       "",
-								Globs:             nil,
-								ExcludeGlobs:      nil,
-								Priority:          0,
+								Arity:        "",
+								Granularity:  "",
+								Globs:        nil,
+								ExcludeGlobs: nil,
+
 								Cache:             nil,
 								InvalidateOn:      nil,
 								Env:               nil,
@@ -4763,7 +4286,6 @@ func TestToolCachePlaceholderIntegration(t *testing.T) {
 			Skipped:    nil,
 			Groups: []TaskGroup{
 				{
-					Priority: 10,
 					Tasks: []Task{
 						{
 							perFileCache: "",
@@ -4778,11 +4300,11 @@ func TestToolCachePlaceholderIntegration(t *testing.T) {
 							ToolName:     "file-cache-tool",
 							Operation:    config.OpLint,
 							OpConfig: config.ToolOperation{
-								Arity:             "",
-								Granularity:       "",
-								Globs:             nil,
-								ExcludeGlobs:      nil,
-								Priority:          0,
+								Arity:        "",
+								Granularity:  "",
+								Globs:        nil,
+								ExcludeGlobs: nil,
+
 								Cache:             nil,
 								InvalidateOn:      nil,
 								Env:               nil,
@@ -4855,7 +4377,6 @@ func TestToolCachePlaceholderIntegration(t *testing.T) {
 			Skipped:    nil,
 			Groups: []TaskGroup{
 				{
-					Priority: 10,
 					Tasks: []Task{
 						{
 							perFileCache: "",
@@ -4871,11 +4392,11 @@ func TestToolCachePlaceholderIntegration(t *testing.T) {
 							ToolName:     "nested-tool",
 							Operation:    config.OpLint,
 							OpConfig: config.ToolOperation{
-								Arity:             "",
-								Granularity:       "",
-								Globs:             nil,
-								ExcludeGlobs:      nil,
-								Priority:          0,
+								Arity:        "",
+								Granularity:  "",
+								Globs:        nil,
+								ExcludeGlobs: nil,
+
 								Cache:             nil,
 								InvalidateOn:      nil,
 								Env:               nil,
@@ -4957,7 +4478,6 @@ func TestToolCachePlaceholderIntegration(t *testing.T) {
 			Skipped:    nil,
 			Groups: []TaskGroup{
 				{
-					Priority: 10,
 					Tasks: []Task{
 						{
 							perFileCache: "",
@@ -4973,11 +4493,11 @@ func TestToolCachePlaceholderIntegration(t *testing.T) {
 							ToolName:     "tsc",
 							Operation:    config.OpLint,
 							OpConfig: config.ToolOperation{
-								Arity:             "",
-								Granularity:       "",
-								Globs:             nil,
-								ExcludeGlobs:      nil,
-								Priority:          0,
+								Arity:        "",
+								Granularity:  "",
+								Globs:        nil,
+								ExcludeGlobs: nil,
+
 								Cache:             nil,
 								InvalidateOn:      nil,
 								Env:               nil,
@@ -5006,11 +4526,11 @@ func TestToolCachePlaceholderIntegration(t *testing.T) {
 							ToolName:     "eslint",
 							Operation:    config.OpLint,
 							OpConfig: config.ToolOperation{
-								Arity:             "",
-								Granularity:       "",
-								Globs:             nil,
-								ExcludeGlobs:      nil,
-								Priority:          0,
+								Arity:        "",
+								Granularity:  "",
+								Globs:        nil,
+								ExcludeGlobs: nil,
+
 								Cache:             nil,
 								InvalidateOn:      nil,
 								Env:               nil,
@@ -5061,7 +4581,6 @@ func TestJSONFormatterIncludesExcludeGlobs(t *testing.T) {
 		Skipped:    nil,
 		Groups: []TaskGroup{
 			{
-				Priority: 0,
 				Tasks: []Task{
 					{
 						perFileCache: "",
@@ -5076,9 +4595,9 @@ func TestJSONFormatterIncludesExcludeGlobs(t *testing.T) {
 						Coverage:     "",
 						ToolName:     "with-exclude",
 						OpConfig: config.ToolOperation{
-							Arity:             "",
-							Granularity:       "",
-							Priority:          0,
+							Arity:       "",
+							Granularity: "",
+
 							Cache:             nil,
 							InvalidateOn:      nil,
 							Env:               nil,
@@ -5109,10 +4628,10 @@ func TestJSONFormatterIncludesExcludeGlobs(t *testing.T) {
 						Coverage:     "",
 						ToolName:     "without-exclude",
 						OpConfig: config.ToolOperation{
-							Arity:             "",
-							Granularity:       "",
-							ExcludeGlobs:      nil,
-							Priority:          0,
+							Arity:        "",
+							Granularity:  "",
+							ExcludeGlobs: nil,
+
 							Cache:             nil,
 							InvalidateOn:      nil,
 							Env:               nil,
@@ -5142,14 +4661,7 @@ func TestJSONFormatterIncludesExcludeGlobs(t *testing.T) {
 		t.Fatalf("failed to unmarshal JSON: %v\noutput: %s", err, output)
 	}
 
-	if len(parsed.Groups) != 1 {
-		t.Fatalf("len(Groups) = %d, want 1", len(parsed.Groups))
-	}
-
-	var tasks []TaskJSON
-	for _, pg := range parsed.Groups[0].ParallelGroups {
-		tasks = append(tasks, pg.Tasks...)
-	}
+	tasks := parsed.Tasks
 	if len(tasks) != 2 {
 		t.Fatalf("len(tasks) = %d, want 2", len(tasks))
 	}

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +32,7 @@ func TestSnapshotPortableMetadata(t *testing.T) {
 		Parsers:        nil,
 		Lsp:            nil,
 		Apps:           binmanager.MapOfApps{"z": {Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Jvm: nil, Go: nil, Shell: nil, RuntimeEnv: nil, Caches: nil, Links: nil, Archives: nil, Prepare: nil, Node: &binmanager.AppConfigNode{PackageName: "", BinPath: "", Runtime: "", Dependencies: nil, Version: "1.2.3", LockFile: "private-lock"}, Env: map[string]string{"TOKEN": "secret-env"}, Files: map[string]string{"private": "secret-file"}}, "a": {Required: false, Lazy: false, Description: "", VersionCheck: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Shell: &binmanager.AppConfigShell{Args: nil, Name: "echo"}, DependsOn: edges("z")}},
-		Tools:          config.MapOfTools{"check": {ProjectTypes: nil, OutputParser: nil, Name: "Check", Skip: true, SkipReason: "CI only", Operations: map[config.OperationType]config.ToolOperation{config.OpLint: {Scope: "", Arity: "", Granularity: "", Cache: nil, InvalidateOn: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "z", Args: []string{"secret-argument"}, Env: map[string]string{"TOKEN": "secret-operation"}, Globs: []string{"**/*.ts"}, ExcludeGlobs: []string{"**/vendor/**"}, Priority: 9}}}},
+		Tools:          config.MapOfTools{"check": {ProjectTypes: nil, OutputParser: nil, Name: "Check", Skip: true, SkipReason: "CI only", Operations: map[config.OperationType]config.ToolOperation{config.OpLint: {Scope: "", Arity: "", Granularity: "", Cache: nil, InvalidateOn: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "z", Args: []string{"secret-argument"}, Env: map[string]string{"TOKEN": "secret-operation"}, Globs: []string{"**/*.ts"}, ExcludeGlobs: []string{"**/vendor/**"}, DependsOn: []string{"format"}}}}},
 		ManagedConfigs: config.MapOfManagedConfigs{"tool.js": {ProjectTypes: nil, Scope: "", OtherFileNameList: nil, LinkTarget: "", ExpectChainHash: "", Ejectable: false, Placement: "", Render: nil, Tools: []string{"check"}, DeleteOnly: true, Content: "secret-content"}},
 		ProjectTypes:   config.MapOfProjectTypes{"typescript": {Description: "", Markers: []string{"tsconfig.json"}}},
 	}
@@ -40,7 +41,7 @@ func TestSnapshotPortableMetadata(t *testing.T) {
 		t.Fatalf("unexpected apps: %+v", m.Apps)
 	}
 	op := m.Tools[0].Operations[0]
-	if !m.Tools[0].Skipped || op.Priority != 9 || op.Scope != config.ToolScopePerProject || len(op.ExcludeGlobs) != 1 {
+	if !m.Tools[0].Skipped || !slices.Equal(op.DependsOn, []string{"format"}) || op.Scope != config.ToolScopePerProject || len(op.ExcludeGlobs) != 1 {
 		t.Fatalf("operation metadata lost: %+v", m.Tools)
 	}
 	if !m.ManagedConfigs[0].DeleteOnly || m.ManagedConfigs[0].Tools[0] != "check" {

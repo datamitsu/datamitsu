@@ -5,7 +5,6 @@ exit code: 1
 ╰<RULE>╯ ╰<RULE>╯
 
 ┏━ fix <RULE>
-┃ fixture
 ┃
 ┃ ✗ fixer   <DUR> (1 failed)
   ┌─ fixer [repository] (run #1) <RULE>
@@ -22,9 +21,9 @@ exit code: 1
 ┏━ lint <RULE>
 ┃
 ┃ ⊘ native  skipped (no binary for <HOST>)
-┗━ 0 tools · 0 runs · done in <DUR> · 1 skipped · lint ran after a failed fix <RULE>
+┗━ 0 tools · 0 runs · done in <DUR> · 1 tool skipped · lint ran after a failed fix <RULE>
 
-┗━ check · done in <DUR> · fix <DUR> · lint <DUR> · setup <DUR> <RULE>
+check · done in <DUR> · fix <DUR> · lint <DUR> · setup <DUR>
 
 ===STDERR===
 error: operation failed

@@ -304,12 +304,10 @@ func (p *Planner) Plan(ctx context.Context, operation config.OperationType, sel 
 		}
 	}
 
-	// Group by priority and detect overlaps
 	var groups []TaskGroup
-	func() {
-		defer p.timings.Start("Group by priority")()
-		groups = p.groupByPriority(tasks)
-	}()
+	if len(tasks) != 0 {
+		groups = []TaskGroup{{Tasks: tasks}}
+	}
 
 	return &ExecutionPlan{ConfigName: "", FailOn: "", Groups: groups, Skipped: skipped}, nil
 }
@@ -798,39 +796,6 @@ func (p *Planner) isToolDisabledForProject(toolName string, absProjectDir string
 	return p.ignoreMatcher.IsProjectDisabled(toolName, relDir)
 }
 
-// groupByPriority groups tasks by priority and detects overlaps within each priority level
-func (p *Planner) groupByPriority(tasks []Task) []TaskGroup {
-	// Group tasks by priority
-	priorityMap := make(map[int][]Task)
-	for _, task := range tasks {
-		priority := task.OpConfig.Priority
-		priorityMap[priority] = append(priorityMap[priority], task)
-	}
-
-	// Get sorted priority levels
-	priorities := make([]int, 0, len(priorityMap))
-	for priority := range priorityMap {
-		priorities = append(priorities, priority)
-	}
-	sort.Ints(priorities)
-
-	// Create task groups
-	groups := make([]TaskGroup, 0, len(priorities))
-	for _, priority := range priorities {
-		tasks := priorityMap[priority]
-
-		// Within the same priority, we could further split by overlaps
-		// For now, we keep all tasks with same priority in one group
-		// The executor will handle sequential vs parallel execution
-		groups = append(groups, TaskGroup{
-			Priority: priority,
-			Tasks:    tasks,
-		})
-	}
-
-	return groups
-}
-
 // isApplicableTool checks if a tool applies to current project types
 func (p *Planner) isApplicableTool(tool config.Tool) bool {
 	// If tool has no project type restrictions, it applies
@@ -1221,60 +1186,6 @@ func (p *Planner) excludeFilesByGlobs(files []string, excludeGlobs []string) []s
 	}
 
 	return kept
-}
-
-// HasOverlap checks if two tasks have overlapping file sets
-func HasOverlap(task1, task2 Task) bool {
-	// Repository-scoped tasks always overlap with everything (they operate on the entire repository,
-	// including files in any project subdirectory). This check must precede the different-path guard.
-	if task1.OpConfig.Scope == config.ToolScopeRepository || task2.OpConfig.Scope == config.ToolScopeRepository {
-		return true
-	}
-
-	// Tasks from different projects never overlap (they work on different file sets)
-	if task1.ProjectPath != "" && task2.ProjectPath != "" && task1.ProjectPath != task2.ProjectPath {
-		return false
-	}
-
-	// Per-file tasks with different files never overlap (each processes exactly one file)
-	if task1.OpConfig.Scope == config.ToolScopePerFile && task2.OpConfig.Scope == config.ToolScopePerFile {
-		if len(task1.Files) == 1 && len(task2.Files) == 1 && task1.Files[0] != task2.Files[0] {
-			return false
-		}
-	}
-
-	// Check if glob patterns overlap.
-	// Note: ExcludeGlobs is intentionally not considered here. Two tools whose
-	// Globs match the same files are treated as overlapping even if their
-	// ExcludeGlobs differ — this is conservative and avoids missing real
-	// conflicts when exclusions evaluate to overlapping concrete file sets.
-	return globsOverlap(task1.OpConfig.Globs, task2.OpConfig.Globs)
-}
-
-// globsOverlap checks if two sets of glob patterns have any overlap.
-// Returns true (assumes overlap) unless the patterns can be proven disjoint
-// by having no shared file extensions.
-func globsOverlap(globs1, globs2 []string) bool {
-	if len(globs1) == 0 || len(globs2) == 0 {
-		return true
-	}
-
-	exts1 := globmatch.ExtensionsAll(globs1)
-	exts2 := globmatch.ExtensionsAll(globs2)
-
-	// If we couldn't extract extensions from all patterns, assume overlap
-	if exts1 == nil || exts2 == nil {
-		return true
-	}
-
-	for ext1 := range exts1 {
-		for ext2 := range exts2 {
-			if ext1 == ext2 || strings.HasSuffix(ext1, ext2) || strings.HasSuffix(ext2, ext1) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // initializeCache performs expensive one-time operations:

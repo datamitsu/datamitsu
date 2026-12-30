@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "a884c1e1a33ef3f643ea0166bb0ec8e6",
+  "pageSetHash": "777e637de5c93e87fa80885b5fccaaa1",
   "pages": [
     {
       "slug": "about",
@@ -179,8 +179,8 @@
       "url": "https://datamitsu.com/docs/getting-started/installation/vscode.md",
       "title": "VS Code Extension",
       "description": "Install the Datamitsu Toolkit extension for VS Code, Cursor, VSCodium, and other VS Code-based editors",
-      "bytes": 13966,
-      "contentHash": "94e0f6a0b0ac1b0fa790b1caaccc5ae2"
+      "bytes": 13833,
+      "contentHash": "715212c665bdb671aa794ad4237b1771"
     },
     {
       "slug": "getting-started/installation/winget",
@@ -224,8 +224,8 @@
       "url": "https://datamitsu.com/docs/guides/architecture/execution.md",
       "title": "Parallel Execution",
       "description": "How datamitsu runs task groups sequentially while parallelizing tasks within each group, with fail-fast by default and a keep-going mode",
-      "bytes": 25870,
-      "contentHash": "1a9d9878d2288866bcdae58d63abf095"
+      "bytes": 22423,
+      "contentHash": "df807caa4a1aaf7af63734746a6e7e03"
     },
     {
       "slug": "guides/architecture",
@@ -252,9 +252,9 @@
       "aliases": [],
       "url": "https://datamitsu.com/docs/guides/architecture/planner.md",
       "title": "Task Planning",
-      "description": "How datamitsu groups files into prioritized task batches with overlap detection and CWD-subtree restriction",
-      "bytes": 11457,
-      "contentHash": "3e6190ba3fcf8aad814510a24b6337ef"
+      "description": "How datamitsu selects tasks and resolves their dependencies",
+      "bytes": 6452,
+      "contentHash": "3f143094646a9406053de0eed461ff45"
     },
     {
       "slug": "guides/architecture/startup",
@@ -460,8 +460,8 @@
       "url": "https://datamitsu.com/docs/reference/cli-commands.md",
       "title": "CLI Commands",
       "description": "Complete reference for all datamitsu CLI commands",
-      "bytes": 199114,
-      "contentHash": "627268cb61f093617435c787e996e9b6"
+      "bytes": 199726,
+      "contentHash": "3adcd22c834403da2d78eb19844ddc41"
     },
     {
       "slug": "reference/comparison",
@@ -478,8 +478,8 @@
       "url": "https://datamitsu.com/docs/reference/configuration-api.md",
       "title": "Configuration API",
       "description": "Complete reference for the datamitsu configuration API",
-      "bytes": 99629,
-      "contentHash": "befec8253c0cd347c1e5ecd9835a3449"
+      "bytes": 100673,
+      "contentHash": "36c031fea9f4c14e515872f245aac5c6"
     },
     {
       "slug": "reference/ignore-rules",

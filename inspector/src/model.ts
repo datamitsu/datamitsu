@@ -29,6 +29,7 @@ export interface Dependency {
 export interface Manifest {
   apps: AppDefinition[];
   capture?: { capturedAt: string; package?: string; version?: string };
+  currentProjectTypes?: string[];
   managedConfigs: {
     deleteOnly: boolean;
     /**
@@ -52,15 +53,16 @@ export interface Manifest {
 }
 export interface Operation {
   app: string;
+  dependsOn?: string[];
   excludeGlobs: string[];
   globs: string[];
   kind: string;
-  priority: number;
   scope: string;
 }
 export interface Route {
   app: string;
   diagram: string;
+  graphScope?: "current" | undefined;
   layout: string;
   list: string;
   operation: string;
@@ -147,8 +149,10 @@ export function readRoute(hash: string, data: Manifest): Route {
       ["configuration", "runtimes"],
       p.get("runtime") || p.get("project") ? "runtimes" : "configuration",
     ),
+    graphScope:
+      data.currentProjectTypes?.length && p.get("graphScope") === "current" ? "current" : undefined,
     layout: choice("layout", ["sphere", "helix", "clusters"], "sphere"),
-    list: choice("list", ["table", "cards"], "table"),
+    list: choice("list", ["table", "cards", "graph"], "table"),
     operation: choice("operation", ["all", "fix", "lint"], "all"),
     project: choice(
       "project",

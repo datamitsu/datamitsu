@@ -54,11 +54,11 @@ func TestExecuteTaskHitsTheVerdictCache(t *testing.T) {
 		ToolName:     "tsc",
 		Operation:    config.OpLint,
 		OpConfig: config.ToolOperation{
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -145,11 +145,11 @@ func TestFilterFilesByCacheSkipsNonFileGranularity(t *testing.T) {
 		ToolName:     "tsc",
 		Operation:    config.OpLint,
 		OpConfig: config.ToolOperation{
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -178,11 +178,11 @@ func TestFilterFilesByCacheSkipsNonFileGranularity(t *testing.T) {
 
 	perFile := unit
 	perFile.OpConfig = config.ToolOperation{
-		Arity:             "",
-		Granularity:       "",
-		Globs:             nil,
-		ExcludeGlobs:      nil,
-		Priority:          0,
+		Arity:        "",
+		Granularity:  "",
+		Globs:        nil,
+		ExcludeGlobs: nil,
+
 		Cache:             nil,
 		InvalidateOn:      nil,
 		Env:               nil,

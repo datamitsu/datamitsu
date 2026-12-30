@@ -57,7 +57,7 @@ const injectedFinding = `[{"file":"Dockerfile","line":1,"column":1,"level":"erro
 // commandPrinter fails and prints a workflow command of its own. The command
 // names a file that does not exist, so the fallback parser does not read it as
 // a finding: the tool stays unparsed and its output prints as it is.
-var commandPrinter = clitest.ShellTool("beta", settle+clitest.RecordRun+`; echo '::error file=gone.txt,title=x::y'; exit 1`, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""})
+var commandPrinter = clitest.ShellTool("beta", settle+clitest.RecordRun+`; echo '::error file=gone.txt,title=x::y'; exit 1`, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""})
 
 // annotatedProject is a repository with a parsed tool whose finding's message
 // tries to print a command, and an unparsed tool that prints one.
@@ -68,7 +68,7 @@ func annotatedProject(t *testing.T, operation string) *execProject {
 	spec.Parsers = clitest.SeedParserModule(t, e.cache, currentParserModule)
 	hadolint := clitest.ShellTool("hadolint",
 		settle+clitest.RecordRun+`; printf '%s\n' '`+injectedFinding+`'; exit 1`,
-		clitest.ToolOpSpec{Priority: 0, ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Operation: operation, Scope: "per-file", Globs: []string{"**/Dockerfile"}, Args: []string{"{file}"}, Parser: "hadolint"})
+		clitest.ToolOpSpec{ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Operation: operation, Scope: "per-file", Globs: []string{"**/Dockerfile"}, Args: []string{"{file}"}, Parser: "hadolint"})
 	e.p.WriteFile("exec.config.js", clitest.ShellConfig(spec, hadolint, commandPrinter))
 	return e
 }
@@ -120,7 +120,7 @@ func TestAnnotationsGitHub(t *testing.T) {
 		if strings.Count(out, "::stop-commands::<TOKEN>") != 1 || strings.Count(out, "::<TOKEN>::") != 1 {
 			t.Errorf("one region per run, opened once and closed once:\n%s", out)
 		}
-		if closing := strings.Index(out, "┗━ check"); closing < strings.LastIndex(out, "::error ") {
+		if closing := strings.Index(out, "\ncheck · done in"); closing < strings.LastIndex(out, "::error ") {
 			t.Errorf("the annotations should precede check's closing line:\n%s", out)
 		}
 		e.golden("annotations_check", res, maskToken)
@@ -221,7 +221,7 @@ func TestAnnotationsWhenNot(t *testing.T) {
 
 	t.Run("empty_plan", func(t *testing.T) {
 		e := newExecProject(t, map[string]string{"fixture.marker": ""}, fixtureSpec,
-			clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Globs: []string{"**/*.none"}}))
+			clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Globs: []string{"**/*.none"}}))
 		res := e.run("", githubEnv(summaryFile(t)), "lint")
 		e.wantExit(res, 0)
 		if strings.Contains(res.Stdout, "::") {
@@ -247,7 +247,7 @@ func TestAnnotationsUsage(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newExecProject(t, map[string]string{"fixture.marker": ""}, fixtureSpec,
-				clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}))
+				clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}))
 			res := e.run("", tc.env, tc.args...)
 			e.wantExit(res, 2)
 			e.wantMarker("alpha", "")

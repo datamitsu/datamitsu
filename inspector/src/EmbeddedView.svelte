@@ -144,7 +144,7 @@
           {#if tool.skipReason}<p>{tool.skipReason}</p>{/if}
           {#each tool.operations as op, index (index)}<article>
               <h2>{op.kind} <span class="muted">via {op.app}</span></h2>
-              <p>{op.scope} · Priority {op.priority}</p>
+              <p>{op.scope}{op.dependsOn?.length ? ` · After ${op.dependsOn.join(", ")}` : ""}</p>
               <p>Patterns: <code>{op.globs.join(", ") || "All files"}</code></p>
               {#if op.excludeGlobs.length}<p>
                   Excluded: <code>{op.excludeGlobs.join(", ")}</code>

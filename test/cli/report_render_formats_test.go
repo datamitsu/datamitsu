@@ -28,7 +28,7 @@ var renderFormats = []struct {
 // own JSON is the file the run wrote, byte for byte, companion included — on
 // another machine, without the checkout, after the sources changed.
 func TestReportRenderFormats(t *testing.T) {
-	e := reportProject(t, outsider, clitest.ShellTool("beta", failScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}))
+	e := reportProject(t, outsider, clitest.ShellTool("beta", failScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}))
 	args := make([]string, 0, 3+2*len(renderFormats))
 	args = append(args, "lint", "--report", "json=out/run.json")
 	for _, f := range renderFormats {

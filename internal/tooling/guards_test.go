@@ -37,7 +37,7 @@ func TestUnitGuardsWalkToTheRoot(t *testing.T) {
 	unrelated := touch(t, filepath.Join(root, "packages", "web", "tsconfig.json"))
 
 	p := &Planner{detectedTypes: nil, tools: nil, projectTypesConfig: nil, platformChecker: nil, extraIgnoreRules: nil, cachedFiles: nil, cachedRel: nil, cachedProjects: nil, cacheInitialized: false, seedFiles: nil, globCacheMu: zerovalue_sync.Mutex{}, globCache: nil, unitCacheMu: zerovalue_sync.Mutex{}, memberCache: nil, guardCache: nil, ignoreMatcher: nil, execution: nil, widenOverride: "", timings: nil, rootPath: root, cwdPath: unit}
-	guards := p.unitGuards(Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", OpConfig: config.ToolOperation{Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tsc"}}, unit)
+	guards := p.unitGuards(Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", OpConfig: config.ToolOperation{Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tsc"}}, unit)
 
 	if !hasGuard(guards, rootCfg) {
 		t.Error("the root config is missing; editing it would not invalidate the unit's verdict")
@@ -62,7 +62,7 @@ func TestUnitGuardsIgnoreDirectoriesAndAbsentFiles(t *testing.T) {
 	}
 
 	p := &Planner{detectedTypes: nil, tools: nil, projectTypesConfig: nil, platformChecker: nil, extraIgnoreRules: nil, cachedFiles: nil, cachedRel: nil, cachedProjects: nil, cacheInitialized: false, seedFiles: nil, globCacheMu: zerovalue_sync.Mutex{}, globCache: nil, unitCacheMu: zerovalue_sync.Mutex{}, memberCache: nil, guardCache: nil, ignoreMatcher: nil, execution: nil, widenOverride: "", timings: nil, rootPath: root, cwdPath: root}
-	guards := p.unitGuards(Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", OpConfig: config.ToolOperation{Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "eslint"}}, root)
+	guards := p.unitGuards(Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", OpConfig: config.ToolOperation{Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "eslint"}}, root)
 
 	if hasGuard(guards, filepath.Join(root, "package.json")) {
 		t.Error("a directory was recorded as a guard")
@@ -91,12 +91,12 @@ func TestUnitGuardsIncludeArgumentPaths(t *testing.T) {
 		UnitMembers:  nil,
 		UnitGuards:   nil,
 		Coverage:     "", OpConfig: config.ToolOperation{
-			Scope:             "",
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Scope:        "",
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -138,12 +138,12 @@ func TestUnitGuardsExcludeTheToolCache(t *testing.T) {
 		UnitMembers:  nil,
 		UnitGuards:   nil,
 		Coverage:     "", OpConfig: config.ToolOperation{
-			Scope:             "",
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Scope:        "",
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -188,13 +188,13 @@ func TestUnitGuardsResolveInvalidateOnAgainstAncestors(t *testing.T) {
 		UnitMembers:  nil,
 		UnitGuards:   nil,
 		Coverage:     "", OpConfig: config.ToolOperation{
-			Args:              nil,
-			Scope:             "",
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Args:         nil,
+			Scope:        "",
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			Env:               nil,
 			InheritEnv:        nil,

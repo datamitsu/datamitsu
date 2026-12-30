@@ -24,7 +24,7 @@ func TestValidateToolFacets_WithFixOp(t *testing.T) {
 			OutputParser: nil,
 			Name:         "gofmt",
 			Operations: map[OperationType]ToolOperation{
-				OpFix: {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "gofmt"},
+				OpFix: {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "gofmt"},
 			},
 		},
 	}
@@ -42,7 +42,7 @@ func TestValidateToolFacets_WithLintOp(t *testing.T) {
 			OutputParser: nil,
 			Name:         "golangci-lint",
 			Operations: map[OperationType]ToolOperation{
-				OpLint: {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "golangci-lint"},
+				OpLint: {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "golangci-lint"},
 			},
 		},
 	}
@@ -72,7 +72,7 @@ func TestValidateToolFacets_AggregatesAllErrors(t *testing.T) {
 			SkipReason:   "",
 			OutputParser: nil,
 			Name:         "ok",
-			Operations:   map[OperationType]ToolOperation{OpFix: {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "ok"}},
+			Operations:   map[OperationType]ToolOperation{OpFix: {Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "ok"}},
 		},
 	}
 	err := ValidateToolFacets(tools)

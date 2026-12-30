@@ -18,8 +18,8 @@ import (
 // taken — first or later — leaves the fix's changes unobserved from there on,
 // with the reason; steps are still recorded. lint observes nothing.
 func TestStepCallbackStopsObservingOnAFailedSnapshot(t *testing.T) {
-	task := tooling.Task{Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ID: "fmt::1", ToolName: "fmt", Operation: config.OpFix}
-	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Priority: 0, Tasks: []tooling.Task{task}}}}
+	task := tooling.Task{Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ID: "fmt::1", ToolName: "fmt", Operation: config.OpFix}
+	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Tasks: []tooling.Task{task}}}}
 	tests := []struct {
 		name      string
 		failAt    int
@@ -148,8 +148,8 @@ func TestSnapshotBoundedAfterAnInterruption(t *testing.T) {
 		<-ctx.Done()
 		return gitutil.Snapshot{}, ctx.Err()
 	}
-	task := tooling.Task{Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ID: "fmt::1", ToolName: "fmt", Operation: config.OpFix}
-	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Priority: 0, Tasks: []tooling.Task{task}}}}
+	task := tooling.Task{Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ID: "fmt::1", ToolName: "fmt", Operation: config.OpFix}
+	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Tasks: []tooling.Task{task}}}}
 	rec := report.NewAccumulator(report.Options{Root: "", Tools: nil, Apps: nil, FailOn: "", Parsers: nil, Secrets: nil}).BeginOperation(string(config.OpFix), plan, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	cb := (&sharedContext{
@@ -183,7 +183,7 @@ func TestStepCallbackMarksNonGitChangesUnobserved(t *testing.T) {
 	}
 	var task tooling.Task
 	task.ID, task.ToolName, task.Operation = "fmt::1", "fmt", config.OpFix
-	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Priority: 0, Tasks: []tooling.Task{task}}}}
+	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Tasks: []tooling.Task{task}}}}
 	acc := report.NewAccumulator(report.Options{Root: "", Tools: nil, Apps: nil, FailOn: "", Parsers: nil, Secrets: nil})
 	rec := acc.BeginOperation(string(config.OpFix), plan, nil)
 	var sc sharedContext

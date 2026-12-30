@@ -239,7 +239,7 @@ func TestParseFailureThroughTheExecutor(t *testing.T) {
 		ConfigName: "",
 		FailOn:     "",
 		Skipped:    nil, Groups: []tooling.TaskGroup{{
-			Priority: 0, Tasks: []tooling.Task{{
+			Tasks: []tooling.Task{{
 				ID:          "",
 				UnitDir:     "",
 				UnitMembers: nil,
@@ -248,7 +248,7 @@ func TestParseFailureThroughTheExecutor(t *testing.T) {
 				ToolName:    "hadolint",
 				Tool:        config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, Name: "hadolint", OutputParser: &config.OutputParser{Module: "core", Parser: "hadolint"}},
 				Operation:   config.OpLint,
-				OpConfig:    config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "hadolint", Scope: config.ToolScopePerFile, Args: []string{"{file}"}},
+				OpConfig:    config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "hadolint", Scope: config.ToolScopePerFile, Args: []string{"{file}"}},
 				Files:       files,
 				ProjectPath: root,
 			}},
@@ -318,7 +318,7 @@ func TestLevelsAndRuleURLThroughTheExecutor(t *testing.T) {
 				ConfigName: "",
 				FailOn:     "",
 				Skipped:    nil, Groups: []tooling.TaskGroup{{
-					Priority: 0, Tasks: []tooling.Task{{
+					Tasks: []tooling.Task{{
 						ID:          "",
 						UnitDir:     "",
 						UnitMembers: nil,
@@ -327,7 +327,7 @@ func TestLevelsAndRuleURLThroughTheExecutor(t *testing.T) {
 						ToolName:    tc.parser,
 						Tool:        config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, Name: tc.parser, OutputParser: &config.OutputParser{Module: "core", Parser: tc.parser}},
 						Operation:   config.OpLint,
-						OpConfig:    config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tool", Scope: config.ToolScopePerFile, Args: []string{"{file}"}},
+						OpConfig:    config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tool", Scope: config.ToolScopePerFile, Args: []string{"{file}"}},
 						Files:       []string{file},
 						ProjectPath: root,
 					}},
@@ -394,7 +394,7 @@ func TestThresholdFailsTheNamedFileOfABatch(t *testing.T) {
 				ConfigName: "",
 				FailOn:     "",
 				Skipped:    nil, Groups: []tooling.TaskGroup{{
-					Priority: 0, Tasks: []tooling.Task{{
+					Tasks: []tooling.Task{{
 						ID:          "",
 						UnitDir:     "",
 						UnitMembers: nil,
@@ -403,7 +403,7 @@ func TestThresholdFailsTheNamedFileOfABatch(t *testing.T) {
 						ToolName:    parser,
 						Tool:        config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, Name: parser, OutputParser: &config.OutputParser{Module: "core", Parser: parser}},
 						Operation:   config.OpLint,
-						OpConfig:    config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tool", Scope: config.ToolScopeRepository, Args: []string{"{files}"}},
+						OpConfig:    config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tool", Scope: config.ToolScopeRepository, Args: []string{"{files}"}},
 						Files:       files,
 						ProjectPath: root,
 					}},
@@ -454,7 +454,7 @@ func TestThresholdKeepsAFileNameAsPrinted(t *testing.T) {
 		ConfigName: "",
 		FailOn:     "",
 		Skipped:    nil, Groups: []tooling.TaskGroup{{
-			Priority: 0, Tasks: []tooling.Task{{
+			Tasks: []tooling.Task{{
 				ID:          "",
 				UnitDir:     "",
 				UnitMembers: nil,
@@ -463,7 +463,7 @@ func TestThresholdKeepsAFileNameAsPrinted(t *testing.T) {
 				ToolName:    "gccdiag",
 				Tool:        config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, Name: "gccdiag", OutputParser: &config.OutputParser{Module: "core", Parser: "gccdiag"}},
 				Operation:   config.OpLint,
-				OpConfig:    config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tool", Scope: config.ToolScopeRepository, Args: []string{"{files}"}},
+				OpConfig:    config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tool", Scope: config.ToolScopeRepository, Args: []string{"{files}"}},
 				Files:       files,
 				ProjectPath: root,
 			}},
@@ -505,9 +505,9 @@ func TestPlannedParserModulesIncludeTheFallback(t *testing.T) {
 		ConfigName: "",
 		FailOn:     "",
 		Skipped:    nil, Groups: []tooling.TaskGroup{{
-			Priority: 0, Tasks: []tooling.Task{
-				{ID: "", ToolName: "", Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: &config.OutputParser{Module: "core", Parser: "eslint"}}},
-				{ID: "", ToolName: "", Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}},
+			Tasks: []tooling.Task{
+				{ID: "", ToolName: "", Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: &config.OutputParser{Module: "core", Parser: "eslint"}}},
+				{ID: "", ToolName: "", Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}},
 			},
 		}},
 	}

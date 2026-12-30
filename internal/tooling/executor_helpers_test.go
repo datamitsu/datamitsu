@@ -154,7 +154,7 @@ func TestExecutorFilterFilesByCacheNilCache(t *testing.T) {
 		Coverage:     "",
 		ToolName:     "gofmt",
 		Files:        []string{"/repo/a.go", "/repo/b.go"},
-		OpConfig:     config.ToolOperation{App: "", Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile},
+		OpConfig:     config.ToolOperation{App: "", Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile},
 	}
 	// With no cache, every file passes through unchanged.
 	got, _ := e.filterFilesByCache(task)

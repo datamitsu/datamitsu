@@ -12,7 +12,8 @@ package e2e
 
 // OCIConfigSource is the canonical upstream location of the vendored,
 // digest-pinned config in testdata/datamitsu.config.oci-ghcr.js. It is the
-// single source of truth for that fixture.
+// source of the fixture's provisioning pins. The vendored copy migrates tool
+// operation priorities to dependencies without changing those pins.
 //
 // No stable datamitsu-config release declares a pnpm runtime yet, so the
 // fixture comes from the unstable npm package this repository already pins in

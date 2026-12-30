@@ -33,7 +33,7 @@ func placementDiag(rel string) diagnostic.Diagnostic {
 // failed on its threshold.
 func TestAddCoreFindings(t *testing.T) {
 	task := perFileTask("hadolint::1", "a/Dockerfile")
-	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Priority: 0, Tasks: []tooling.Task{task}}}}
+	plan := &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Tasks: []tooling.Task{task}}}}
 	pass := tooling.ExecutionResult{
 		Output:           "",
 		Error:            nil,

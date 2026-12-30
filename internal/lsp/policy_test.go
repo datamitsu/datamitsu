@@ -356,7 +356,7 @@ func TestFilterPlanForEditorClampsToTheProjectPolicy(t *testing.T) {
 			ConfigName: "",
 			FailOn:     "",
 			Skipped:    nil, Groups: []tooling.TaskGroup{{
-				Priority: 0, Tasks: []tooling.Task{
+				Tasks: []tooling.Task{
 					{ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "gofmt", OpConfig: unitOp, ProjectPath: "/repo/pkg"},
 					{ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "shfmt", OpConfig: fileOp, ProjectPath: "/repo/pkg"},
 				},
@@ -408,34 +408,34 @@ func TestTaskCoversPath(t *testing.T) {
 	}{
 		{
 			"file inside the unit",
-			tooling.Task{ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ProjectPath: unit},
+			tooling.Task{ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ProjectPath: unit},
 			filepath.Join(unit, "main.go"), true,
 		},
 		{
 			"file in a nested directory",
-			tooling.Task{ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ProjectPath: unit},
+			tooling.Task{ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ProjectPath: unit},
 			filepath.Join(unit, "internal", "x.go"), true,
 		},
 		{
 			"file in a sibling unit",
-			tooling.Task{ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ProjectPath: unit},
+			tooling.Task{ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ProjectPath: unit},
 			filepath.FromSlash("/repo/svc/b/main.go"), false,
 		},
 		{
 			// "/repo/svc/ab" must not count as inside "/repo/svc/a".
 			"sibling with a shared name prefix",
-			tooling.Task{ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ProjectPath: unit},
+			tooling.Task{ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ProjectPath: unit},
 			filepath.FromSlash("/repo/svc/ab/main.go"), false,
 		},
 		{
 			"file above the unit",
-			tooling.Task{ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ProjectPath: unit},
+			tooling.Task{ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ProjectPath: unit},
 			filepath.FromSlash("/repo/main.go"), false,
 		},
 		{
 			// No project path means the task is not unit-bound.
 			"task with no unit covers everything",
-			tooling.Task{ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: ""},
+			tooling.Task{ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: ""},
 			filepath.FromSlash("/repo/anywhere.go"), true,
 		},
 	}

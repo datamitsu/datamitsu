@@ -48,6 +48,7 @@ import (
 	"github.com/datamitsu/datamitsu/internal/ui"
 	"github.com/datamitsu/datamitsu/internal/uievent"
 
+	"github.com/mattn/go-runewidth"
 	"go.uber.org/zap"
 )
 
@@ -81,8 +82,7 @@ type executionInstance struct {
 // Progress tracking variables
 var (
 	progressMu  sync.Mutex
-	currentTask *ui.Task          // shared file-processing task for the active operation
-	activeTasks map[string]string // running tasks: task ID -> directory relative to the git root
+	currentTask *ui.Task // shared file-processing task for the active operation
 )
 
 // toolPlanner is the planning surface used by runSingleOperation (satisfied by *tooling.Planner).
@@ -640,7 +640,11 @@ func (sc *sharedContext) prepareTools(ctx context.Context, plans []*tooling.Exec
 			if retErr != nil {
 				display.PhaseClose("preparation failed", clr.Red("preparation failed"))
 			} else {
-				summary := fmt.Sprintf("ready · %d apps · %s", len(names), ui.FormatDurationShort(time.Since(started).Milliseconds()))
+				unit := "apps"
+				if len(names) == 1 {
+					unit = "app"
+				}
+				summary := fmt.Sprintf("%d %s ready · %s", len(names), unit, ui.FormatDurationShort(time.Since(started).Milliseconds()))
 				display.PhaseClose(summary, clr.Green(summary))
 			}
 			restore()
@@ -681,6 +685,11 @@ func (sc *sharedContext) prepareOperation(ctx context.Context, plan *tooling.Exe
 // runSingleOperation executes one operation (fix, lint, etc.) using a pre-initialized shared context
 func runSingleOperation(ctx context.Context, sc *sharedContext, operation config.OperationType) (retErr error) {
 	defer trace.Start(trace.CatCLI, "runSingleOperation").EndWith(trace.A("operation", string(operation)))
+
+	var cacheBefore cache.Stats
+	if sc.projectCache != nil {
+		cacheBefore = sc.projectCache.GetStats()
+	}
 
 	// Create execution plan
 	plan := &tooling.ExecutionPlan{
@@ -788,7 +797,7 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 		sc.recordSkips(plan.Skipped)
 		sc.recordCoverage(plan)
 		if coreHere || interrupted {
-			sc.reportEarlyOperation(operation, plan, opRecord, projectTypes, coreFindings, coreEvents, coreHere || cleanCore, coreFailed, interrupted, setupErr != nil)
+			sc.reportEarlyOperation(operation, plan, opRecord, coreFindings, coreEvents, coreHere || cleanCore, coreFailed, interrupted, setupErr != nil)
 			if coreFailed {
 				return errors.Join(coreFindingFailure(coreFindings), setupErr)
 			}
@@ -1011,21 +1020,191 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 	})
 	sc.emitDiagnostics(runOpID, coreEvents)
 
-	// Open the operation block: bold bracket header + dimmed project types. The
-	// matched-tool list is omitted — the per-tool results below cover it.
-	shortTypes := make([]string, len(projectTypes))
-	for i, pt := range projectTypes {
-		shortTypes[i] = shortProjectType(pt)
-	}
+	mode := term.DetectMode()
 	if !ui.Muted() {
 		fmt.Println()
-		fmt.Println(phaseTop(string(operation)))
-		if line := sc.targetLine(); line != "" {
-			fmt.Println(line)
+	}
+	printResultsHeader := func() {
+		if !ui.Muted() {
+			fmt.Println(phaseTop(string(operation)))
+			if line := sc.targetLine(); line != "" {
+				fmt.Println(line)
+			}
 		}
-		fmt.Println(clr.Faint("┃ " + strings.Join(shortTypes, " · ")))
+	}
+	if mode != term.Interactive {
+		printResultsHeader()
 	}
 
+	results, stopped, peakActive, execErr := sc.executeWithProgress(ctx, operation, plan, opRecord, runOpID, mode)
+	if mode == term.Interactive {
+		printResultsHeader()
+	}
+
+	cause := stopFailFast
+	if interruption(ctx) != nil {
+		cause = stopInterrupted
+	}
+	for _, task := range unreachedTasks(plan, results, sc.executor.TaskDir, cause) {
+		stopped = append(stopped, task)
+		emitStopped(runOpID, task)
+		opRecord.Stopped(task.cancel())
+	}
+	sc.emitDiagnostics(runOpID, opRecord.Flush())
+	// An interruption can stop a run between two groups that passed, with no
+	// failed result to show for it; the tasks it stopped still fail the
+	// operation.
+	incomplete := len(stopped) > 0
+
+	// The cache is shared across check phases; the footer describes only this one.
+	cacheHits, cacheMisses := 0, 0
+	if sc.projectCache != nil {
+		stats := sc.projectCache.GetStats()
+		cacheHits, cacheMisses = int(stats.Hits-cacheBefore.Hits), int(stats.Misses-cacheBefore.Misses)
+	}
+
+	// Calculate total wall-clock time and failure state. A core placement
+	// finding that reaches the threshold fails the lint operation like a
+	// gating tool finding does — the lint operation owns these findings, a
+	// fix-only operation never does.
+	hasFailures := execErr != nil || incomplete || coreFailed
+	var totalWallClockTime int64
+	for _, groupResult := range results {
+		totalWallClockTime += groupResult.WallClockDuration
+		if !groupResult.Success {
+			hasFailures = true
+		}
+	}
+
+	// Close the operation block: per-tool body lines, skipped-tool lines, then the
+	// summary footer (the footer doubles as the "complete" marker, so no separate
+	// line is printed). The print helpers self-suppress in JSON-L mode.
+	toolGroups := groupResultsByTool(results)
+	coreTools, coreFailures := 0, 0
+	if coreHere {
+		coreTools = 1
+		if coreFailed {
+			coreFailures = 1
+		}
+	}
+	if coreHere || len(toolGroups) > 0 {
+		sc.openCommandRegion()
+	}
+	if len(toolGroups) > 0 || len(plan.Skipped) > 0 || len(stopped) > 0 || coreHere {
+		printStoppedTasks(stopped, sc.nameWidth)
+		printUnrunFiles(results, sc.rootPath, sc.nameWidth, cause)
+		printSkippedTools(plan.Skipped, sc.nameWidth)
+		if coreHere && !coreFailed {
+			printCoreFindings(coreFindings, sc.nameWidth, sc.cwdPath)
+		}
+		var beforeFailures func()
+		if coreFailed {
+			beforeFailures = func() { printCoreFindings(coreFindings, sc.nameWidth, sc.cwdPath) }
+		}
+		printGroupedResults(toolGroups, sc.nameWidth, env.IsTimingsEnabled(), beforeFailures)
+		note := sc.footerNote(operation)
+		if mode == term.Interactive && peakActive > 1 {
+			if note != "" {
+				note += " · "
+			}
+			note += fmt.Sprintf("peak %d active tasks", peakActive)
+		}
+		printOperationFooter(toolGroups, totalWallClockTime, cacheHits, cacheMisses, len(plan.Skipped), len(stopped), note, coreTools, coreFailures)
+	}
+
+	// Typed completion event for this operation (the JSON-L twin of the footer).
+	totalRuns := 0
+	failedTools := 0
+	for _, group := range toolGroups {
+		totalRuns += group.totalRuns
+		if group.failedRuns > 0 {
+			failedTools++
+		}
+	}
+	totalTools := len(toolGroups) + coreTools
+	failedTools += coreFailures
+	ui.Emit(uievent.Event{
+		TS:              0,
+		ThrottleID:      "",
+		Tool:            "",
+		Dir:             "",
+		Name:            "",
+		BytesDone:       0,
+		BytesTotal:      0,
+		Percent:         0,
+		Index:           0,
+		Total:           0,
+		Success:         nil,
+		Msg:             "",
+		Level:           "",
+		Complete:        nil,
+		Format:          "",
+		Path:            "",
+		File:            "",
+		Row:             0,
+		Col:             0,
+		EndRow:          0,
+		EndCol:          0,
+		Severity:        "",
+		Code:            "",
+		Source:          "",
+		Fingerprint:     "",
+		Provenance:      "",
+		Reported:        nil,
+		Gates:           nil,
+		Baselined:       false,
+		FindingsError:   nil,
+		FindingsWarning: nil,
+		FindingsInfo:    nil,
+		FindingsHint:    nil,
+		Cached:          nil,
+		Schema:          "",
+		Events:          "",
+		Annotations:     "",
+
+		Type:       uievent.TypeDone,
+		OpID:       runOpID,
+		Status:     doneStatus(!hasFailures),
+		Op:         string(operation),
+		Tools:      totalTools,
+		Runs:       totalRuns,
+		Failed:     failedTools,
+		Skipped:    len(plan.Skipped),
+		Cancelled:  nonZero(len(stopped)),
+		DurationMs: totalWallClockTime,
+	})
+	opDuration = totalWallClockTime
+	summary := opSummary{
+		incomplete: false,
+		unstarted:  false,
+
+		op:         operation,
+		tools:      totalTools,
+		runs:       totalRuns,
+		failed:     failedTools,
+		skipped:    len(plan.Skipped),
+		cancelled:  len(stopped),
+		partial:    partialTasks(results),
+		durationMs: totalWallClockTime,
+	}
+	sc.recordOp(summary)
+	if sc.agentOutput() {
+		sc.printAgentOperation(agentOperation{
+			op: operation, record: opRecord, cause: cause, summary: summary, note: sc.footerNote(operation),
+		})
+	}
+
+	sc.recordSkips(plan.Skipped)
+	sc.recordCoverage(plan)
+
+	if hasFailures {
+		return errors.New("operation failed")
+	}
+
+	return nil
+}
+
+func (sc *sharedContext) executeWithProgress(ctx context.Context, operation config.OperationType, plan *tooling.ExecutionPlan, opRecord *report.OperationRecord, runOpID string, mode term.Mode) ([]tooling.GroupExecutionResult, []stoppedTask, int, error) {
 	// Calculate total file processing count for progress bar
 	totalFileProcessing := 0
 	for _, group := range plan.Groups {
@@ -1042,7 +1221,8 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 
 	// Track progress
 	progressTracker := make(map[string]*toolExecutionGroup)
-	activeTasks = make(map[string]string)
+	type activeTask struct{ dir, name, target string }
+	activeTasks := make(map[string]activeTask)
 
 	// Initialize tracker with all expected tools
 	toolOrder := 0
@@ -1072,22 +1252,21 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 		}
 	}
 
-	// Activate the process-wide display for this operation. Binary/runtime
-	// downloads during pre-install and the file-processing task all render into
-	// ONE shared container, so nothing fights over the terminal. Interactive
-	// terminals get animated bars; CI/pipes get throttled append-only lines.
-	disp := ui.New(term.DetectMode())
+	// Interactive runs redraw one activity frame; CI and pipes keep append-only progress.
+	disp := ui.New(mode)
 	restore := ui.Activate(disp)
 
 	// Ensure cleanup on exit. Completing the task and closing the display (which
 	// flushes and tears down the shared bar container) BEFORE any summaries are
 	// printed keeps result output free of progress artifacts.
 	progressFinalized := false
+	stopActivityWatch := func() {}
 	finalizeProgress := func() {
 		if progressFinalized {
 			return
 		}
 		progressFinalized = true
+		stopActivityWatch()
 
 		progressMu.Lock()
 		t := currentTask
@@ -1101,14 +1280,109 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 	}
 	defer finalizeProgress()
 
-	// ensureTask lazily creates the file-processing task on first activity, so a
-	// "0 / N" bar never lingers during the install phase (downloads render as
-	// their own bars meanwhile). Caller must hold progressMu.
+	// ensureTask lazily starts append-only progress. Caller must hold progressMu.
 	ensureTask := func() *ui.Task {
 		if currentTask == nil && totalFileProcessing > 0 {
-			currentTask = disp.Task("Starting...", int64(totalFileProcessing))
+			currentTask = disp.Task("Starting…", int64(totalFileProcessing))
 		}
 		return currentTask
+	}
+
+	peakActive := 0
+	fileTargets := make(map[string]string)
+	nameWidth := 0
+	if mode == term.Interactive {
+		for _, group := range plan.Groups {
+			for _, task := range group.Tasks {
+				nameWidth = max(nameWidth, runewidth.StringWidth(toolText(task.ToolName)))
+				if task.OpConfig.Scope == config.ToolScopePerFile && len(task.Files) == 1 {
+					fileTargets[task.ID] = filepath.Base(task.Files[0])
+				}
+			}
+		}
+	}
+	var activeLabels []ui.ActiveTool
+	var sortedTasks []activeTask
+	completedFiles, shownFiles := 0, 0
+	activityStarted := time.Now()
+	var shownElapsed time.Duration
+	rowsDirty := false
+	renderActive := func() {
+		shownFiles = completedFiles
+		shownElapsed = time.Since(activityStarted).Truncate(time.Second)
+		disp.ShowExecutionActivity(string(operation), completedFiles, totalFileProcessing, len(activeTasks), nameWidth, shownElapsed, activeLabels)
+	}
+	showActive := func() {
+		rowsDirty = false
+		sortedTasks = sortedTasks[:0]
+		for _, task := range activeTasks {
+			sortedTasks = append(sortedTasks, task)
+		}
+		sort.Slice(sortedTasks, func(i, j int) bool {
+			a, b := sortedTasks[i], sortedTasks[j]
+			if a.name != b.name {
+				return progressTracker[a.name].firstSeenIndex < progressTracker[b.name].firstSeenIndex
+			}
+			return a.target < b.target
+		})
+		activeLabels = activeLabels[:0]
+		for i := 0; i < len(sortedTasks); {
+			j := i + 1
+			for j < len(sortedTasks) && sortedTasks[j].name == sortedTasks[i].name {
+				j++
+			}
+			var row strings.Builder
+			count := j - i
+			if count > 1 {
+				for k, task := range sortedTasks[i:min(i+2, j)] {
+					if k > 0 {
+						row.WriteString(", ")
+					}
+					if task.target == "" {
+						row.WriteString("root")
+					} else {
+						row.WriteString(task.target)
+					}
+				}
+				if hidden := count - 2; hidden > 0 {
+					fmt.Fprintf(&row, " +%d", hidden)
+				}
+			}
+			activeLabels = append(activeLabels, ui.ActiveTool{
+				Name: toolText(sortedTasks[i].name), Count: count, Detail: toolText(row.String()),
+			})
+			i = j
+		}
+		renderActive()
+	}
+
+	if mode == term.Interactive && !ui.Quiet() && !ui.Muted() {
+		stop, stopped := make(chan struct{}), make(chan struct{})
+		go func() {
+			defer close(stopped)
+			ticker := time.NewTicker(120 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-stop:
+					return
+				case <-ticker.C:
+					progressMu.Lock()
+					switch {
+					case rowsDirty:
+						showActive()
+					case len(activeTasks) > 0 && (completedFiles != shownFiles ||
+						time.Since(activityStarted).Truncate(time.Second) != shownElapsed || disp.ExecutionActivityResized()):
+						renderActive()
+					}
+					progressMu.Unlock()
+				}
+			}
+		}()
+		stopActivityWatch = func() {
+			close(stop)
+			<-stopped
+		}
 	}
 
 	// Set up task start callback
@@ -1165,11 +1439,23 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 		})
 
 		progressMu.Lock()
-		activeTasks[taskID] = relativeDir
-		t := ensureTask()
+		if mode == term.Interactive {
+			target := relativeDir
+			if file := fileTargets[taskID]; file != "" {
+				target = filepath.Join(relativeDir, file)
+			}
+			activeTasks[taskID] = activeTask{dir: relativeDir, name: toolName, target: target}
+			peakActive = max(peakActive, len(activeTasks))
+			if len(activeTasks) == 1 {
+				showActive()
+			} else {
+				rowsDirty = true
+			}
+		} else {
+			activeTasks[taskID] = activeTask{name: "", dir: relativeDir, target: ""}
+			ensureTask().SetLabel(toolText(formatToolWithDir(toolName, relativeDir)))
+		}
 		progressMu.Unlock()
-
-		t.SetLabel(toolText(formatToolWithDir(toolName, relativeDir)))
 	})
 
 	// Set up file progress callback
@@ -1180,8 +1466,13 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 		}
 
 		progressMu.Lock()
-		t := ensureTask()
-		dir := activeTasks[taskID]
+		var t *ui.Task
+		if mode == term.Interactive {
+			completedFiles++
+		} else {
+			t = ensureTask()
+		}
+		dir := activeTasks[taskID].dir
 		progressMu.Unlock()
 
 		ui.Emit(uievent.Event{
@@ -1235,10 +1526,12 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 			Success: new(success),
 		})
 
-		if dir != "" {
-			t.SetLabel(toolText(fmt.Sprintf("%s %s (%s) [%d/%d]", status, toolName, dir, fileIndex, totalFiles)))
-		} else {
-			t.SetLabel(fmt.Sprintf("%s %s [%d/%d]", status, toolName, fileIndex, totalFiles))
+		if mode != term.Interactive {
+			label := status + " " + toolName
+			if dir != "" {
+				label += " (" + dir + ")"
+			}
+			t.SetLabel(toolText(fmt.Sprintf("%s [%d/%d]", label, fileIndex, totalFiles)))
 		}
 		t.Increment()
 	})
@@ -1376,7 +1669,11 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 			}
 
 			progressMu.Lock()
+			_, wasActive := activeTasks[result.TaskID]
 			delete(activeTasks, result.TaskID)
+			if mode == term.Interactive && wasActive {
+				showActive()
+			}
 			progressMu.Unlock()
 		}
 		sc.emitDiagnostics(runOpID, finished)
@@ -1388,164 +1685,10 @@ func runSingleOperation(ctx context.Context, sc *sharedContext, operation config
 	execSpan.EndWith(trace.A("groups", len(plan.Groups)))
 	// Finalize progress before printing any summaries/errors to avoid interleaved output.
 	finalizeProgress()
-
-	cause := stopFailFast
-	if interruption(ctx) != nil {
-		cause = stopInterrupted
-	}
-	for _, task := range unreachedTasks(plan, results, sc.executor.TaskDir, cause) {
-		stopped = append(stopped, task)
-		emitStopped(runOpID, task)
-		opRecord.Stopped(task.cancel())
-	}
-	sc.emitDiagnostics(runOpID, opRecord.Flush())
-	// An interruption can stop a run between two groups that passed, with no
-	// failed result to show for it; the tasks it stopped still fail the
-	// operation.
-	incomplete := len(stopped) > 0
-
-	// Cache hit/miss feeds the footer.
-	cacheHits, cacheMisses := 0, 0
-	if sc.projectCache != nil {
-		stats := sc.projectCache.GetStats()
-		cacheHits, cacheMisses = int(stats.Hits), int(stats.Misses)
-	}
-
-	// Calculate total wall-clock time and failure state. A core placement
-	// finding that reaches the threshold fails the lint operation like a
-	// gating tool finding does — the lint operation owns these findings, a
-	// fix-only operation never does.
-	hasFailures := execErr != nil || incomplete || coreFailed
-	var totalWallClockTime int64
-	for _, groupResult := range results {
-		totalWallClockTime += groupResult.WallClockDuration
-		if !groupResult.Success {
-			hasFailures = true
-		}
-	}
-
-	// Close the operation block: per-tool body lines, skipped-tool lines, then the
-	// summary footer (the footer doubles as the "complete" marker, so no separate
-	// line is printed). The print helpers self-suppress in JSON-L mode.
-	toolGroups := groupResultsByTool(results)
-	coreTools, coreFailures := 0, 0
-	if coreHere {
-		coreTools = 1
-		if coreFailed {
-			coreFailures = 1
-		}
-	}
-	if coreHere || len(toolGroups) > 0 {
-		sc.openCommandRegion()
-	}
-	if len(toolGroups) > 0 || len(plan.Skipped) > 0 || len(stopped) > 0 || coreHere {
-		printStoppedTasks(stopped, sc.nameWidth)
-		printUnrunFiles(results, sc.rootPath, sc.nameWidth, cause)
-		printSkippedTools(plan.Skipped, sc.nameWidth)
-		if coreHere && !coreFailed {
-			printCoreFindings(coreFindings, sc.nameWidth, sc.cwdPath)
-		}
-		var beforeFailures func()
-		if coreFailed {
-			beforeFailures = func() { printCoreFindings(coreFindings, sc.nameWidth, sc.cwdPath) }
-		}
-		printGroupedResults(toolGroups, sc.nameWidth, env.IsTimingsEnabled(), beforeFailures)
-		printOperationFooter(toolGroups, totalWallClockTime, cacheHits, cacheMisses, len(plan.Skipped), len(stopped), sc.footerNote(operation), coreTools, coreFailures)
-	}
-
-	// Typed completion event for this operation (the JSON-L twin of the footer).
-	totalRuns := 0
-	failedTools := 0
-	for _, group := range toolGroups {
-		totalRuns += group.totalRuns
-		if group.failedRuns > 0 {
-			failedTools++
-		}
-	}
-	totalTools := len(toolGroups) + coreTools
-	failedTools += coreFailures
-	ui.Emit(uievent.Event{
-		TS:              0,
-		ThrottleID:      "",
-		Tool:            "",
-		Dir:             "",
-		Name:            "",
-		BytesDone:       0,
-		BytesTotal:      0,
-		Percent:         0,
-		Index:           0,
-		Total:           0,
-		Success:         nil,
-		Msg:             "",
-		Level:           "",
-		Complete:        nil,
-		Format:          "",
-		Path:            "",
-		File:            "",
-		Row:             0,
-		Col:             0,
-		EndRow:          0,
-		EndCol:          0,
-		Severity:        "",
-		Code:            "",
-		Source:          "",
-		Fingerprint:     "",
-		Provenance:      "",
-		Reported:        nil,
-		Gates:           nil,
-		Baselined:       false,
-		FindingsError:   nil,
-		FindingsWarning: nil,
-		FindingsInfo:    nil,
-		FindingsHint:    nil,
-		Cached:          nil,
-		Schema:          "",
-		Events:          "",
-		Annotations:     "",
-
-		Type:       uievent.TypeDone,
-		OpID:       runOpID,
-		Status:     doneStatus(!hasFailures),
-		Op:         string(operation),
-		Tools:      totalTools,
-		Runs:       totalRuns,
-		Failed:     failedTools,
-		Skipped:    len(plan.Skipped),
-		Cancelled:  nonZero(len(stopped)),
-		DurationMs: totalWallClockTime,
-	})
-	opDuration = totalWallClockTime
-	summary := opSummary{
-		incomplete: false,
-		unstarted:  false,
-
-		op:         operation,
-		tools:      totalTools,
-		runs:       totalRuns,
-		failed:     failedTools,
-		skipped:    len(plan.Skipped),
-		cancelled:  len(stopped),
-		partial:    partialTasks(results),
-		durationMs: totalWallClockTime,
-	}
-	sc.recordOp(summary)
-	if sc.agentOutput() {
-		sc.printAgentOperation(agentOperation{
-			op: operation, record: opRecord, cause: cause, summary: summary, note: sc.footerNote(operation),
-		})
-	}
-
-	sc.recordSkips(plan.Skipped)
-	sc.recordCoverage(plan)
-
-	if hasFailures {
-		return errors.New("operation failed")
-	}
-
-	return nil
+	return results, stopped, peakActive, execErr
 }
 
-func (sc *sharedContext) reportEarlyOperation(operation config.OperationType, plan *tooling.ExecutionPlan, opRecord *report.OperationRecord, projectTypes []string, coreFindings []diagnostic.Diagnostic, coreEvents []report.ToolFinding, coreRan, coreFailed, interrupted, setupFailed bool) {
+func (sc *sharedContext) reportEarlyOperation(operation config.OperationType, plan *tooling.ExecutionPlan, opRecord *report.OperationRecord, coreFindings []diagnostic.Diagnostic, coreEvents []report.ToolFinding, coreRan, coreFailed, interrupted, setupFailed bool) {
 	var stopped []stoppedTask
 	if interrupted {
 		stopped = unreachedTasks(plan, nil, sc.executor.TaskDir, stopInterrupted)
@@ -1613,15 +1756,6 @@ func (sc *sharedContext) reportEarlyOperation(operation config.OperationType, pl
 		fmt.Println(phaseTop(string(operation)))
 		if line := sc.targetLine(); line != "" {
 			fmt.Println(line)
-		}
-		types := make([]string, len(projectTypes))
-		for i, projectType := range projectTypes {
-			types[i] = shortProjectType(projectType)
-		}
-		if len(types) == 0 {
-			fmt.Println(clr.Faint("┃"))
-		} else {
-			fmt.Println(clr.Faint("┃ " + strings.Join(types, " · ")))
 		}
 		if coreRan {
 			sc.openCommandRegion()
@@ -1896,15 +2030,6 @@ func (sc *sharedContext) footerNote(operation config.OperationType) string {
 		return "lint ran after a failed fix"
 	}
 	return ""
-}
-
-// shortProjectType trims the redundant "-package"/"-project" suffix from a
-// detected project type for the compact header line (e.g. "golang-package" →
-// "golang").
-func shortProjectType(s string) string {
-	s = strings.TrimSuffix(s, "-package")
-	s = strings.TrimSuffix(s, "-project")
-	return s
 }
 
 // RunSequential runs multiple operations in sequence, reusing shared context
@@ -2446,7 +2571,7 @@ func (sc *sharedContext) runOperations(ctx context.Context, operations []config.
 					sc.baselineMatcher.Mark(tooling.Task{
 						ID:          "",
 						Tool:        config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil},
-						OpConfig:    config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil},
+						OpConfig:    config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil},
 						Files:       nil,
 						ProjectPath: "",
 						UnitDir:     "",
@@ -3203,13 +3328,21 @@ func printOperationFooter(toolGroups []toolExecutionGroup, wallClockTime int64, 
 		colored += clr.Faint(baselinedText)
 	}
 	if skipped > 0 {
-		skipText := fmt.Sprintf(" · %d skipped", skipped)
+		unit := "tools"
+		if skipped == 1 {
+			unit = "tool"
+		}
+		skipText := fmt.Sprintf(" · %d %s skipped", skipped, unit)
 		plain += skipText
 		colored += clr.Faint(skipText)
 	}
 	if cacheHits+cacheMisses > 0 {
 		pct := float64(cacheHits) / float64(cacheHits+cacheMisses) * 100
-		cacheText := fmt.Sprintf(" · cache %.0f%%", pct)
+		hitLabel := "hits"
+		if cacheHits == 1 {
+			hitLabel = "hit"
+		}
+		cacheText := fmt.Sprintf(" · cache %.0f%% (%d %s)", pct, cacheHits, hitLabel)
 		plain += cacheText
 		colored += clr.Faint(cacheText)
 	}

@@ -30,8 +30,8 @@ func TestExplicitUnitFileArgsUseOwnedSources(t *testing.T) {
 					SkipReason:   "",
 					OutputParser: nil, Operations: map[config.OperationType]config.ToolOperation{
 						config.OpLint: {
-							Arity:             "",
-							Priority:          0,
+							Arity: "",
+
 							Cache:             nil,
 							InvalidateOn:      nil,
 							Env:               nil,
@@ -82,11 +82,11 @@ func TestExplicitUnitVerdictTracksSourceOwnership(t *testing.T) {
 		Coverage:     "",
 		ToolName:     "analyzer", Operation: config.OpLint,
 		OpConfig: config.ToolOperation{
-			App:               "",
-			Arity:             "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			App:          "",
+			Arity:        "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -138,11 +138,11 @@ func noArgvPathPlanner(cwd string) *Planner {
 				SkipReason:   "",
 				OutputParser: nil, Operations: map[config.OperationType]config.ToolOperation{
 					config.OpFix: {
-						Arity:             "",
-						Granularity:       "",
-						Globs:             nil,
-						ExcludeGlobs:      nil,
-						Priority:          0,
+						Arity:        "",
+						Granularity:  "",
+						Globs:        nil,
+						ExcludeGlobs: nil,
+
 						Cache:             nil,
 						InvalidateOn:      nil,
 						Env:               nil,
@@ -228,10 +228,10 @@ func TestCollectTasksLeavesFileCarryingArgsAlone(t *testing.T) {
 			SkipReason:   "",
 			OutputParser: nil, Operations: map[config.OperationType]config.ToolOperation{
 				config.OpFix: {
-					Arity:             "",
-					Granularity:       "",
-					ExcludeGlobs:      nil,
-					Priority:          0,
+					Arity:        "",
+					Granularity:  "",
+					ExcludeGlobs: nil,
+
 					Cache:             nil,
 					InvalidateOn:      nil,
 					Env:               nil,
@@ -302,10 +302,10 @@ func TestRepositoryScopeNeverSeesUnitGranularity(t *testing.T) {
 			SkipReason:   "",
 			OutputParser: nil, Operations: map[config.OperationType]config.ToolOperation{
 				config.OpLint: {
-					Arity:             "",
-					Globs:             nil,
-					ExcludeGlobs:      nil,
-					Priority:          0,
+					Arity:        "",
+					Globs:        nil,
+					ExcludeGlobs: nil,
+
 					Cache:             nil,
 					InvalidateOn:      nil,
 					Env:               nil,
@@ -360,10 +360,10 @@ func TestCollectTasksNarrowsRepositoryScopeByGranularity(t *testing.T) {
 					SkipReason:   "",
 					OutputParser: nil, Operations: map[config.OperationType]config.ToolOperation{
 						config.OpLint: {
-							Arity:             "",
-							Granularity:       "",
-							ExcludeGlobs:      nil,
-							Priority:          0,
+							Arity:        "",
+							Granularity:  "",
+							ExcludeGlobs: nil,
+
 							Cache:             nil,
 							InvalidateOn:      nil,
 							Env:               nil,

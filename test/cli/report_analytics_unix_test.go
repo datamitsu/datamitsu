@@ -23,7 +23,7 @@ func TestReportDiffCancelled(t *testing.T) {
 	spec := fixtureSpec
 	spec.Parsers = clitest.SeedParserModule(t, e.cache, currentParserModule)
 	waits := clitest.ShellTool("hadolint", `echo started >> "$MARKERS/started"; sleep 30`,
-		clitest.ToolOpSpec{Operation: "", Priority: 0, ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"**/Dockerfile"}, Args: []string{"{file}"}, Parser: "hadolint"})
+		clitest.ToolOpSpec{Operation: "", ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"**/Dockerfile"}, Args: []string{"{file}"}, Parser: "hadolint"})
 	e.p.WriteFile("exec.config.js", clitest.ShellConfig(spec, waits))
 
 	proc := clitest.Start(t, clitest.RunOptions{Env: nil, Stdin: "", Timeout: 0, Dir: e.p.Dir, CacheDir: e.cache},

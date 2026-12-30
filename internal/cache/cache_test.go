@@ -249,7 +249,7 @@ func TestInvalidationKeyIgnoresFailOn(t *testing.T) {
 					Skip:         false,
 					SkipReason:   "",
 					OutputParser: nil, Name: "lint", Operations: map[config.OperationType]config.ToolOperation{
-						config.OpLint: {Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "lint", Args: args, FailOn: failOn},
+						config.OpLint: {Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "lint", Args: args, FailOn: failOn},
 					},
 				},
 				// A tool kept only to be skipped declares no operations at all.

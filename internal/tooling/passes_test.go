@@ -189,7 +189,7 @@ func c1Task(op config.OperationType, scope config.ToolScope, args []string, file
 		ToolName:     "lint",
 		Tool:         config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, Name: "lint", OutputParser: &config.OutputParser{Module: "core", Parser: "lint"}},
 		Operation:    op,
-		OpConfig:     config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "lint", Scope: scope, Args: args},
+		OpConfig:     config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "lint", Scope: scope, Args: args},
 		Files:        files,
 		ProjectPath:  root,
 	}

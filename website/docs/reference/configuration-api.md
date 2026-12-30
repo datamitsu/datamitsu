@@ -970,7 +970,8 @@ interface ToolOperation {
   scope: "repository" | "per-project" | "per-file";
   arity?: "many" | "one" | "dir" | "none"; // argv path shape; inferred, assert-only
   granularity?: "file" | "unit" | "repo"; // smallest complete input set; inferred
-  priority?: number; // Execution order (lower = first, default: 0)
+  dependsOn?: string[]; // Tool keys that must complete the same operation first
+  allowFailedDependencies?: boolean; // Wait for dependsOn, but do not require success
   cache?: boolean; // Disable file/unit caching, or opt a repo verdict in
   invalidateOn?: string[]; // Additional unit/repo verdict inputs
   env?: Record<string, string>; // Extra environment variables; values support {root}, {cwd}, {toolCache}, {managedConfig:<key>}
@@ -981,6 +982,22 @@ interface ToolOperation {
   lsp?: boolean; // false keeps the operation out of the language server (format on save)
 }
 ```
+
+`dependsOn` lists tool keys for the same operation. For example, a formatter's
+`fix` operation can depend on a fixer that rewrites the formatter's input.
+Datamitsu rejects unknown targets, targets without the matching operation,
+duplicate keys and cycles when it loads the configuration.
+
+A dependency orders tasks that are already in the plan. It does not add a tool
+excluded by `--tools`, project scope or file selection. If a planned prerequisite
+fails, its dependents do not run unless they set `allowFailedDependencies: true`.
+Use that option for a formatter that can still process the selected files after a
+fixer fails. The formatter waits for the fixer to finish. The failure still fails
+the command, and fail-fast still stops dispatch.
+
+When migrating from `priority`, declare only dependencies that affect the
+result. Remove ordering between unrelated tools. Datamitsu prevents conflicting
+`fix` writes independently of `dependsOn`.
 
 **Example:**
 

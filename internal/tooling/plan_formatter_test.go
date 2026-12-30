@@ -41,12 +41,12 @@ func TestBuildCommandTemplate(t *testing.T) {
 	}{
 		{
 			name: "app with args",
-			task: Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", OpConfig: config.ToolOperation{Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "eslint", Args: []string{"--fix", "."}}},
+			task: Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", OpConfig: config.ToolOperation{Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "eslint", Args: []string{"--fix", "."}}},
 			want: "eslint --fix .",
 		},
 		{
 			name: "app without args",
-			task: Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", OpConfig: config.ToolOperation{Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "gofmt"}},
+			task: Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", OpConfig: config.ToolOperation{Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "gofmt"}},
 			want: "gofmt",
 		},
 	}
@@ -61,13 +61,13 @@ func TestBuildCommandTemplate(t *testing.T) {
 
 func TestGetWorkingDirForTask(t *testing.T) {
 	t.Run("uses ProjectPath when set", func(t *testing.T) {
-		task := Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ProjectPath: "/repo/pkg"}
+		task := Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ProjectPath: "/repo/pkg"}
 		if got := getWorkingDirForTask(task, "/repo"); got != "/repo/pkg" {
 			t.Errorf("getWorkingDirForTask() = %q, want %q", got, "/repo/pkg")
 		}
 	})
 	t.Run("falls back to rootPath when empty", func(t *testing.T) {
-		task := Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: ""}
+		task := Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", ToolName: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", OpConfig: config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil}, Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: ""}
 		if got := getWorkingDirForTask(task, "/repo"); got != "/repo" {
 			t.Errorf("getWorkingDirForTask() = %q, want %q", got, "/repo")
 		}
@@ -91,10 +91,10 @@ func perFileTask(name, file string) Task {
 		ToolName:     name,
 		Files:        []string{file},
 		OpConfig: config.ToolOperation{
-			Arity:             "",
-			Granularity:       "",
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Arity:        "",
+			Granularity:  "",
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -127,12 +127,12 @@ func repoTask(name string) Task {
 		Coverage:     "",
 		ToolName:     name,
 		OpConfig: config.ToolOperation{
-			Args:              nil,
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Args:         nil,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -156,14 +156,13 @@ func TestSummaryFormatter_EmptyPlan(t *testing.T) {
 }
 
 func TestSummaryFormatter_SingleTask(t *testing.T) {
-	plan := &ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []TaskGroup{{Priority: 10, Tasks: []Task{repoTask("golangci-lint")}}}}
+	plan := &ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []TaskGroup{{Tasks: []Task{repoTask("golangci-lint")}}}}
 	out := NewSummaryFormatter().Format(plan, "/repo", "/repo", config.OpLint)
 	for _, want := range []string{
 		"Execution Plan for 'lint' operation",
-		"Priority Group 1 (priority: 10)",
+		"1: golangci-lint",
 		"golangci-lint",
 		"Files: whole project",
-		"Single task (sequential)",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("summary missing %q in:\n%s", want, out)
@@ -177,36 +176,15 @@ func TestSummaryFormatter_AllParallel(t *testing.T) {
 		ConfigName: "",
 		FailOn:     "",
 		Skipped:    nil, Groups: []TaskGroup{{
-			Priority: 0, Tasks: []Task{
+			Tasks: []Task{
 				perFileTask("a", "/repo/x.go"),
 				perFileTask("b", "/repo/y.go"),
 			},
 		}},
 	}
 	out := NewSummaryFormatter().Format(plan, "/repo", "/repo", config.OpLint)
-	if !strings.Contains(out, "All 2 tasks can run in parallel") {
-		t.Errorf("expected all-parallel line, got:\n%s", out)
-	}
 	if !strings.Contains(out, "Files: 1 matched") {
 		t.Errorf("expected file-count line, got:\n%s", out)
-	}
-}
-
-func TestSummaryFormatter_MultipleParallelGroups(t *testing.T) {
-	// Two repository-scoped tasks always overlap → two parallel groups.
-	plan := &ExecutionPlan{
-		ConfigName: "",
-		FailOn:     "",
-		Skipped:    nil, Groups: []TaskGroup{{
-			Priority: 0, Tasks: []Task{
-				repoTask("a"),
-				repoTask("b"),
-			},
-		}},
-	}
-	out := NewSummaryFormatter().Format(plan, "/repo", "/repo", config.OpLint)
-	if !strings.Contains(out, "2 parallel groups") {
-		t.Errorf("expected multi-group line, got:\n%s", out)
 	}
 }
 
@@ -216,9 +194,9 @@ func TestSummaryFormatter_WorkerPoolLimit(t *testing.T) {
 	for i := 0; i <= maxWorkers; i++ {
 		tasks = append(tasks, perFileTask("t", "/repo/file"+string(rune('a'+i))+".go"))
 	}
-	plan := &ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []TaskGroup{{Priority: 0, Tasks: tasks}}}
+	plan := &ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []TaskGroup{{Tasks: tasks}}}
 	out := NewSummaryFormatter().Format(plan, "/repo", "/repo", config.OpLint)
-	if !strings.Contains(out, "Worker Pool Limit") {
+	if !strings.Contains(out, "Process limit:") {
 		t.Errorf("expected worker-pool-limit line with %d tasks, got:\n%s", len(tasks), out)
 	}
 }
@@ -228,7 +206,7 @@ func TestDetailedFormatter_FileLists(t *testing.T) {
 		ConfigName: "",
 		FailOn:     "",
 		Skipped:    nil, Groups: []TaskGroup{{
-			Priority: 0, Tasks: []Task{
+			Tasks: []Task{
 				{
 					perFileCache: "",
 					inherited:    zerovalue_toolenv.Inherited{},
@@ -242,7 +220,7 @@ func TestDetailedFormatter_FileLists(t *testing.T) {
 					Coverage:     "",
 					ToolName:     "gofmt",
 					Files:        []string{"/repo/pkg/a.go", "/repo/pkg/b.go"},
-					OpConfig:     config.ToolOperation{Args: nil, Arity: "", Granularity: "", ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "gofmt", Scope: config.ToolScopePerFile, Globs: []string{"**/*.go"}},
+					OpConfig:     config.ToolOperation{Args: nil, Arity: "", Granularity: "", ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "gofmt", Scope: config.ToolScopePerFile, Globs: []string{"**/*.go"}},
 				},
 			},
 		}},
@@ -252,7 +230,6 @@ func TestDetailedFormatter_FileLists(t *testing.T) {
 		"Files (2):",
 		"• pkg/a.go",
 		"• pkg/b.go",
-		"Single task (sequential)",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("detailed output missing %q in:\n%s", want, out)
@@ -266,7 +243,7 @@ func TestDetailedFormatter_EmptyAndWholeProject(t *testing.T) {
 		t.Errorf("empty detailed plan missing notice: %q", empty)
 	}
 
-	plan := &ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []TaskGroup{{Priority: 0, Tasks: []Task{repoTask("golangci-lint")}}}}
+	plan := &ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []TaskGroup{{Tasks: []Task{repoTask("golangci-lint")}}}}
 	out := NewDetailedFormatter().Format(plan, "/repo", "/repo", config.OpLint)
 	if !strings.Contains(out, "Files: whole project") {
 		t.Errorf("expected whole-project line, got:\n%s", out)
@@ -278,12 +255,12 @@ func TestDetailedFormatter_EmptyAndWholeProject(t *testing.T) {
 // the human ones only when it is not the default.
 func TestFormatters_EchoTheEffectiveFailOn(t *testing.T) {
 	task := func(name string, failOn config.Severity) Task {
-		return Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: name, OpConfig: config.ToolOperation{Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: name, Scope: config.ToolScopeRepository, FailOn: failOn}}
+		return Task{perFileCache: "", inherited: zerovalue_toolenv.Inherited{}, ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: name, OpConfig: config.ToolOperation{Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: name, Scope: config.ToolScopeRepository, FailOn: failOn}}
 	}
 	plan := func(global config.Severity) *ExecutionPlan {
 		return &ExecutionPlan{
 			ConfigName: "",
-			Skipped:    nil, FailOn: global, Groups: []TaskGroup{{Priority: 1, Tasks: []Task{
+			Skipped:    nil, FailOn: global, Groups: []TaskGroup{{Tasks: []Task{
 				task("plain", ""), task("strict", config.SeverityWarning), task("hinted", config.SeverityHint),
 			}}},
 		}
@@ -300,11 +277,9 @@ func TestFormatters_EchoTheEffectiveFailOn(t *testing.T) {
 		if err := json.Unmarshal([]byte(NewJSONFormatter().Format(plan(c.global), "/repo", "/repo", config.OpLint)), &parsed); err != nil {
 			t.Fatal(err)
 		}
-		for _, pg := range parsed.Groups[0].ParallelGroups {
-			for _, got := range pg.Tasks {
-				if want := c.want[got.ToolName]; got.FailOn != string(want) {
-					t.Errorf("global %q: %s failOn = %q, want %q", c.global, got.ToolName, got.FailOn, want)
-				}
+		for _, got := range parsed.Tasks {
+			if want := c.want[got.ToolName]; got.FailOn != string(want) {
+				t.Errorf("global %q: %s failOn = %q, want %q", c.global, got.ToolName, got.FailOn, want)
 			}
 		}
 		for _, f := range []PlanFormatter{NewSummaryFormatter(), NewDetailedFormatter()} {
@@ -327,7 +302,7 @@ func TestJSONFormatter_ReportsGranularityArityCoverage(t *testing.T) {
 	plan := &ExecutionPlan{
 		ConfigName: "",
 		FailOn:     "",
-		Skipped:    nil, Groups: []TaskGroup{{Priority: 5, Tasks: []Task{
+		Skipped:    nil, Groups: []TaskGroup{{Tasks: []Task{
 			{
 				perFileCache: "",
 				inherited:    zerovalue_toolenv.Inherited{},
@@ -339,7 +314,7 @@ func TestJSONFormatter_ReportsGranularityArityCoverage(t *testing.T) {
 				UnitMembers:  nil,
 				UnitGuards:   nil,
 				ToolName:     "oxfmt", Files: []string{"/repo/a.json"}, Coverage: CoverageComplete,
-				OpConfig: config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "oxfmt", Scope: config.ToolScopeRepository, Args: []string{"{files}"}},
+				OpConfig: config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "oxfmt", Scope: config.ToolScopeRepository, Args: []string{"{files}"}},
 			},
 			{
 				perFileCache: "",
@@ -353,7 +328,7 @@ func TestJSONFormatter_ReportsGranularityArityCoverage(t *testing.T) {
 				UnitMembers:  nil,
 				UnitGuards:   nil,
 				ToolName:     "tsc", Coverage: CoveragePartial,
-				OpConfig: config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tsc", Scope: config.ToolScopePerProject, Args: []string{"--noEmit"}},
+				OpConfig: config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "tsc", Scope: config.ToolScopePerProject, Args: []string{"--noEmit"}},
 			},
 		}}},
 	}
@@ -365,10 +340,8 @@ func TestJSONFormatter_ReportsGranularityArityCoverage(t *testing.T) {
 	}
 
 	got := map[string][3]string{}
-	for _, pg := range parsed.Groups[0].ParallelGroups {
-		for _, task := range pg.Tasks {
-			got[task.ToolName] = [3]string{task.Granularity, task.Arity, task.Coverage}
-		}
+	for _, task := range parsed.Tasks {
+		got[task.ToolName] = [3]string{task.Granularity, task.Arity, task.Coverage}
 	}
 	for tool, want := range map[string][3]string{
 		"oxfmt": {"file", "many", "complete"},

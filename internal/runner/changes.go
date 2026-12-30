@@ -38,22 +38,20 @@ func (sc *sharedContext) observeBundledFix(ctx context.Context, files []string, 
 	return err
 }
 
-func (sc *sharedContext) snapshotAfterWrite(ctx context.Context, env []string) (gitutil.Snapshot, error) {
+func (sc *sharedContext) snapshotAfterWrite(ctx context.Context, env []string, paths ...string) (gitutil.Snapshot, error) {
 	snapCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { time.AfterFunc(snapshotGrace, cancel) })
 	defer stop()
-	return takeSnapshot(snapCtx, sc.rootPath, env)
+	if len(paths) == 0 {
+		return takeSnapshot(snapCtx, sc.rootPath, env)
+	}
+	return gitutil.TakePaths(snapCtx, sc.rootPath, env, paths)
 }
 
-// stepCallback observes what a fix operation changes: a snapshot of the
-// working tree before its first step and after every step — the tasks of one
-// step ran over disjoint files, so each change belongs to the one whose files
-// hold it — recorded on the operation's record. It is nil for any other
-// operation, and for a run that records nothing, where no snapshot is taken.
-// A snapshot is taken after a failed or cancelled step too: a formatter may
-// have written part of its files. When one cannot be taken the operation's
-// changes are not observed from there on, and what was seen is kept.
+// stepCallback observes a completed writer's scope before a conflicting writer
+// can start. The final snapshot records changes outside those scopes without
+// assigning them to a tool.
 func (sc *sharedContext) stepCallback(ctx context.Context, operation config.OperationType, rec *report.OperationRecord) tooling.StepCallback {
 	if operation != config.OpFix || rec == nil {
 		return nil
@@ -69,10 +67,10 @@ func (sc *sharedContext) stepCallback(ctx context.Context, operation config.Oper
 		}
 	}
 	env := gitutil.Environ()
-	snapshot := func() (gitutil.Snapshot, error) {
+	snapshot := func(paths ...string) (gitutil.Snapshot, error) {
 		// A snapshot after an interruption must still run — a formatter may
 		// have written part of its files — but for a while only.
-		return sc.snapshotAfterWrite(ctx, env)
+		return sc.snapshotAfterWrite(ctx, env, paths...)
 	}
 	before, err := snapshot()
 	observing := err == nil
@@ -81,6 +79,7 @@ func (sc *sharedContext) stepCallback(ctx context.Context, operation config.Oper
 	} else {
 		rec.ChangesNotObserved(report.ChangesSnapshotFailed, err.Error())
 	}
+	scoped := false
 	return func(step int, tasks []tooling.Task) {
 		ids := make([]string, len(tasks))
 		for i, task := range tasks {
@@ -90,13 +89,20 @@ func (sc *sharedContext) stepCallback(ctx context.Context, operation config.Oper
 		if !observing {
 			return
 		}
-		after, err := snapshot()
+		if len(tasks) == 0 && !scoped {
+			return
+		}
+		var paths []string
+		if len(tasks) == 1 {
+			paths = tasks[0].FixPaths(sc.rootPath)
+		}
+		scoped = len(paths) != 0
+		after, err := snapshot(paths...)
 		if err != nil {
 			observing = false
 			rec.ChangesNotObserved(report.ChangesSnapshotFailed, err.Error())
 			return
 		}
-		rec.Changed(step, before.Diff(after))
-		before = after
+		rec.Changed(step, before.Advance(after, paths))
 	}
 }

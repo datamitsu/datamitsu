@@ -100,50 +100,15 @@ runner. Intentional config skips and not-narrowable skips do not fail that flag.
 Use `--require-coverage=unit` or `--require-coverage=repo` when an incomplete
 narrowed answer must fail CI.
 
-## Two-Layer Execution Model
+## Ready Tasks
 
-Execution follows a two-layer structure:
+The executor starts tasks as their prerequisites complete. An independent task
+does not delay a task on another branch of the graph. The worker limit applies
+to tool processes, including subprocesses for batches of files. `fix` also
+checks for conflicting writes before starting a task.
 
-1. **Outer layer (sequential):** Task groups execute one after another, ordered by priority. Group 1 must fully complete before Group 2 starts.
-2. **Inner layer (parallel):** Within each group, non-overlapping tasks run concurrently across available CPU cores.
-
-```mermaid
-graph TD
-    subgraph "Group 1 — priority 10 (sequential gate)"
-        direction LR
-        P["prettier fix"]
-    end
-
-    subgraph "Group 2 — priority 20 (parallel)"
-        direction LR
-        E["eslint lint"]
-        T["tsc lint"]
-    end
-
-    subgraph "Group 3 — priority 30 (sequential gate)"
-        direction LR
-        C["custom-lint"]
-    end
-
-    P -->|"all complete"| E
-    P -->|"all complete"| T
-    E -->|"all complete"| C
-    T -->|"all complete"| C
-
-    style P fill:#e8f5e9,stroke:#4caf50
-    style E fill:#fff3e0,stroke:#ff9800
-    style T fill:#fff3e0,stroke:#ff9800
-    style C fill:#f3e5f5,stroke:#9c27b0
-```
-
-### Why This Design
-
-The two-layer model balances two competing goals:
-
-- **Correctness:** Formatters must finish before linters run, because formatters change files that linters check. Sequential groups enforce this ordering.
-- **Performance:** Independent tools at the same priority level (like eslint and tsc checking different file types) can safely run at the same time. Parallel execution within groups exploits this.
-
-A fully sequential approach would be too slow in large monorepos. A fully parallel approach would produce incorrect results when tools depend on each other's output.
+`check` executes `fix` before `lint`, then plans `lint` against the files after
+`fix`. Dependencies never cross that operation boundary.
 
 ## Fail-Fast Semantics
 
@@ -201,7 +166,12 @@ When a run is asked for a report (`--report`), the runner folds every task's res
 
 ### Snapshots around the steps of a fix
 
-Inside a priority group the parallel groups run one after another, and the tasks of one parallel group run over disjoint file sets. Each parallel group is a **step**, numbered from 1 through the operation. When a run records anything and the operation is `fix`, the runner snapshots the working tree — `git status --porcelain=v2 -z --untracked-files=all` without optional locks, plus a hash of each file it lists — right before the first step and after every step, including one that failed or was cancelled, and attributes what moved between two snapshots to the task of that step whose files hold it:
+When a run records `fix` changes, the runner takes a working-tree snapshot before
+execution. As each task completes, the runner snapshots only that task's write
+scope, before another task can write to the same scope. Disjoint writers can keep
+running while this snapshot is taken. A failed or cancelled writer is observed in
+the same way. A final snapshot records changes outside these scopes at operation
+level.
 
 ```mermaid
 sequenceDiagram
@@ -209,12 +179,12 @@ sequenceDiagram
     participant E as Executor
     R->>R: snapshot 0
     R->>E: Execute(plan)
-    E->>E: step 1 (tasks over disjoint files)
-    E->>R: step 1 ended
-    R->>R: snapshot 1, diff 0→1 → step 1's tasks
-    E->>E: step 2
-    E->>R: step 2 ended
-    R->>R: snapshot 2, diff 1→2 → step 2's tasks
+    E->>R: writer A completed
+    R->>R: snapshot and diff only A's paths
+    E->>R: writer B completed
+    R->>R: snapshot and diff only B's paths
+    E->>R: all writers completed
+    R->>R: final snapshot for changes outside task scopes
 ```
 
 A snapshot that cannot be taken stops the observation for the rest of the operation, which then says it was not observed; `lint` takes none. A formatter that writes its result on stdout is applied by the executor itself, which keeps the unified diff of the change when `--report patch` asks for it — the only moment both versions exist.
@@ -222,8 +192,7 @@ A snapshot that cannot be taken stops the observation for the rest of the operat
 **Example scenario:**
 
 ```
-Group 2 contains: eslint (checking .ts files), tsc (checking .ts files)
-Both start in parallel. Group 3 contains custom-check.
+eslint and tsc start in parallel. custom-check depends on eslint.
 
 1. eslint finds errors → exits with code 1 → marked as Independent failure
 2. Context cancelled with the fail-fast cause
@@ -232,83 +201,13 @@ Both start in parallel. Group 3 contains custom-check.
    and "⊘ custom-check  not started (fail-fast)"
 ```
 
-## Tool Ordering Best Practices
+## Tool Ordering
 
-Priority values directly control the execution order. Here's a recommended pattern for a typical JavaScript/TypeScript project:
-
-```javascript
-export function getConfig(input) {
-  return {
-    ...input,
-    tools: {
-      // Priority 10: Formatters run first
-      // They modify files, so everything else must wait
-      prettier: {
-        name: "prettier",
-        operations: {
-          fix: {
-            app: "prettier",
-            args: ["--write", "{files}"],
-            priority: 10,
-            globs: ["**/*.{js,ts,tsx,css,json,md}"],
-          },
-        },
-      },
-
-      // Priority 20: Type checking and linting run after formatting
-      // These read files but don't modify them, so they can run in parallel
-      tsc: {
-        name: "tsc",
-        projectTypes: ["typescript"],
-        operations: {
-          lint: {
-            app: "tsc",
-            args: ["--noEmit"],
-            priority: 20,
-            globs: ["**/*.{ts,tsx}"],
-            scope: "per-project",
-          },
-        },
-      },
-      eslint: {
-        name: "eslint",
-        operations: {
-          lint: {
-            app: "eslint",
-            args: ["{files}"],
-            priority: 20,
-            globs: ["**/*.{js,ts,tsx}"],
-          },
-        },
-      },
-
-      // Priority 30: Custom checks that depend on lint passing
-      "custom-check": {
-        name: "custom-check",
-        operations: {
-          lint: {
-            app: "custom-check",
-            args: ["{files}"],
-            priority: 30,
-            globs: ["**/*.ts"],
-          },
-        },
-      },
-    },
-  };
-}
-```
-
-**Why this order matters with fail-fast (the default):**
-
-- If prettier fails at priority 10, eslint and tsc never run — there's no point linting unformatted code.
-- If eslint fails at priority 20, custom-check at priority 30 never starts — it would likely fail too.
-- tsc and eslint share `.ts`/`.tsx` extensions, so at the same priority they run in separate sequential sub-groups within that group. Overlapping tools always run sequentially — the executor enforces this automatically.
-
-**Common mistakes:**
-
-- Putting formatters and linters at the same priority: formatters modify files, so linters might see stale content if they run simultaneously.
-- Putting all tools at different priorities: this forces fully sequential execution, losing parallelism between independent tools.
+Add a dependency when one tool must see the result of another. For example,
+make a formatter's `fix` depend on the fixer that rewrites the formatter's
+input. Write conflicts alone are not dependencies: the scheduler prevents
+simultaneous writes, but it does not treat an unrelated writer's failure as a
+prerequisite failure.
 
 ## The Environment a Tool Receives
 

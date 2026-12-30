@@ -658,7 +658,6 @@ func TestToolOperation(t *testing.T) {
 		Args:              []string{"--fix"},
 		Scope:             ToolScopePerFile,
 		Globs:             []string{"*.js", "*.ts"},
-		Priority:          10,
 	}
 
 	if op.App != "eslint" {
@@ -676,10 +675,10 @@ func TestToolOperation(t *testing.T) {
 
 func TestToolOperationAppJSONMarshal(t *testing.T) {
 	op := ToolOperation{
-		Arity:             "",
-		Granularity:       "",
-		ExcludeGlobs:      nil,
-		Priority:          0,
+		Arity:        "",
+		Granularity:  "",
+		ExcludeGlobs: nil,
+
 		Cache:             nil,
 		InvalidateOn:      nil,
 		Env:               nil,
@@ -743,12 +742,12 @@ func TestTool(t *testing.T) {
 		ProjectTypes: []string{"node"},
 		Operations: map[OperationType]ToolOperation{
 			OpLint: {
-				Args:              nil,
-				Arity:             "",
-				Granularity:       "",
-				Globs:             nil,
-				ExcludeGlobs:      nil,
-				Priority:          0,
+				Args:         nil,
+				Arity:        "",
+				Granularity:  "",
+				Globs:        nil,
+				ExcludeGlobs: nil,
+
 				Cache:             nil,
 				InvalidateOn:      nil,
 				Env:               nil,
@@ -762,11 +761,11 @@ func TestTool(t *testing.T) {
 				Scope:             ToolScopePerFile,
 			},
 			OpFix: {
-				Arity:             "",
-				Granularity:       "",
-				Globs:             nil,
-				ExcludeGlobs:      nil,
-				Priority:          0,
+				Arity:        "",
+				Granularity:  "",
+				Globs:        nil,
+				ExcludeGlobs: nil,
+
 				Cache:             nil,
 				InvalidateOn:      nil,
 				Env:               nil,
@@ -809,7 +808,7 @@ func TestToolSkipFields(t *testing.T) {
 		Skip:         true,
 		SkipReason:   "runs in CI only",
 		Operations: map[OperationType]ToolOperation{
-			OpLint: {Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "trufflehog", Scope: ToolScopeRepository},
+			OpLint: {Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "trufflehog", Scope: ToolScopeRepository},
 		},
 	}
 	if !tool.Skip {

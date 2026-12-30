@@ -33,7 +33,7 @@ func repoScopedTool(name, app string) config.Tool {
 		OutputParser: nil,
 		Name:         name,
 		Operations: map[config.OperationType]config.ToolOperation{
-			config.OpLint: {Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: app, Scope: config.ToolScopeRepository},
+			config.OpLint: {Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: app, Scope: config.ToolScopeRepository},
 		},
 	}
 }

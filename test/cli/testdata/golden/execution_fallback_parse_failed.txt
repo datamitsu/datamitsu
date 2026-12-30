@@ -5,7 +5,6 @@ exit code: 1
 ╰<RULE>╯ ╰<RULE>╯
 
 ┏━ lint <RULE>
-┃ fixture
 ┃
 ┃ ✗ crasher  <DUR> (1 failed)
   ┌─ crasher [repository] (run #1) <RULE>

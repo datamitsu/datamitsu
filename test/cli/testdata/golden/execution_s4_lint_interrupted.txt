@@ -5,7 +5,6 @@ exit code: 130
 ╰<RULE>╯ ╰<RULE>╯
 
 ┏━ lint <RULE>
-┃ fixture
 ┃ ⊘ sleeper  cancelled (interrupted)
 ┃ ⊘ later    not started (interrupted)
 ┃

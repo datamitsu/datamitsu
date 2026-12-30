@@ -5,17 +5,15 @@ exit code: 0
 ╰<RULE>╯ ╰<RULE>╯
 
 ┏━ fix <RULE>
-┃ fixture
 ┃
 ┃ ✓ fixer   <DUR>
 ┗━ 1 tools · 1 runs · done in <DUR> <RULE>
 
 ┏━ lint <RULE>
-┃ fixture
 ┃
 ┃ ✓ linter  <DUR>
 ┗━ 1 tools · 1 runs · done in <DUR> <RULE>
 
-┗━ check · done in <DUR> · fix <DUR> · lint <DUR> · setup <DUR> <RULE>
+check · done in <DUR> · fix <DUR> · lint <DUR> · setup <DUR>
 
 ===STDERR===

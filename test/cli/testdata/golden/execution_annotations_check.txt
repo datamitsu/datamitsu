@@ -5,7 +5,6 @@ exit code: 1
 ╰<RULE>╯ ╰<RULE>╯
 
 ┏━ fix <RULE>
-┃ fixture
 ::stop-commands::<TOKEN>
 ┃
 ┃ ✗ hadolint  <DUR> (1 failed)
@@ -19,10 +18,9 @@ exit code: 1
   │  ::error::injected [DL3006]
   └<RULE>
 
-┗━ 1 tools · 1 runs · done in <DUR> · 1 failed · cache 0% <RULE>
+┗━ 1 tools · 1 runs · done in <DUR> · 1 failed · cache 0% (0 hits) <RULE>
 
 ┏━ lint <RULE>
-┃ fixture
 ┃
 ┃ ✗ beta      <DUR> (1 failed)
   ┌─ beta [repository] (run #1) <RULE>
@@ -34,12 +32,12 @@ exit code: 1
   │  ::error file=gone.txt,title=x::y
   └<RULE>
 
-┗━ 1 tools · 1 runs · done in <DUR> · 1 failed · cache 0% · lint ran after a failed fix <RULE>
+┗━ 1 tools · 1 runs · done in <DUR> · 1 failed · lint ran after a failed fix <RULE>
 ::<TOKEN>::
 ::error file=Dockerfile,line=1,col=1,title=hadolint(DL3006)::Always tag the version of an image explicitly%0A::error::injected
 ::error title=beta::beta exited 1 without parsable findings
 
-┗━ check · done in <DUR> · fix <DUR> · lint <DUR> · setup <DUR> <RULE>
+check · done in <DUR> · fix <DUR> · lint <DUR> · setup <DUR>
 
 ===STDERR===
 error: operation failed

@@ -15,9 +15,7 @@ import (
 // silences the findings it holds in the gate, never an exit code, and a diff
 // calls a finding fixed only where the second run looked.
 
-// gatedProject lints the Dockerfile at priority 10, prints output and exits with
-// exitCode; beta runs after it at priority 20, so fail-fast after hadolint
-// leaves beta unstarted.
+// gatedProject lints the Dockerfile before its dependent beta can run.
 func gatedProject(t *testing.T, output string, exitCode int) *execProject {
 	t.Helper()
 	e := newExecProject(t, map[string]string{"fixture.marker": "", "Dockerfile": "FROM debian\n"}, fixtureSpec)
@@ -25,8 +23,8 @@ func gatedProject(t *testing.T, output string, exitCode int) *execProject {
 	spec.Parsers = clitest.SeedParserModule(t, e.cache, currentParserModule)
 	hadolint := clitest.ShellTool("hadolint",
 		fmt.Sprintf("%s%s; echo '%s'; exit %d", settle, clitest.RecordRun, output, exitCode),
-		clitest.ToolOpSpec{Operation: "", ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"**/Dockerfile"}, Args: []string{"{file}"}, Parser: "hadolint", Priority: 10})
-	beta := clitest.ShellTool("beta", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Priority: 20})
+		clitest.ToolOpSpec{Operation: "", ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"**/Dockerfile"}, Args: []string{"{file}"}, Parser: "hadolint"})
+	beta := clitest.ShellTool("beta", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", DependsOn: []string{"hadolint"}})
 	e.p.WriteFile("exec.config.js", clitest.ShellConfig(spec, hadolint, beta))
 	return e
 }
@@ -66,7 +64,6 @@ func TestReportBaseline(t *testing.T) {
 		}
 		clitest.AssertGolden(t, "report_baseline_document", e.normalize(e.read("out/base.json")))
 		e.remove("out/run.json")
-		e.remove(".markers/beta")
 
 		res = e.run("", nil, "lint", "--baseline", "out/base.json")
 		e.wantExit(res, 0)
@@ -175,8 +172,8 @@ func diffProject(t *testing.T, findings string) *execProject {
 	spec := fixtureSpec
 	spec.Parsers = clitest.SeedParserModule(t, e.cache, currentParserModule)
 	hadolint := clitest.ShellTool("hadolint", settle+clitest.RecordRun+`; cat "$MARKERS/findings"`,
-		clitest.ToolOpSpec{Operation: "", Priority: 0, ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"**/Dockerfile"}, Args: []string{"{file}"}, Parser: "hadolint"})
-	e.p.WriteFile("exec.config.js", clitest.ShellConfig(spec, clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}), hadolint))
+		clitest.ToolOpSpec{Operation: "", ProjectTypes: nil, ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"**/Dockerfile"}, Args: []string{"{file}"}, Parser: "hadolint"})
+	e.p.WriteFile("exec.config.js", clitest.ShellConfig(spec, clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}), hadolint))
 	e.p.WriteFile(filepath.Join(clitest.MarkerDirName, "findings"), findings)
 	return e
 }

@@ -34,7 +34,7 @@ func eventsProject(t *testing.T) *execProject {
 	spec.Parsers = clitest.SeedParserModule(t, e.cache, currentParserModule)
 	e.p.WriteFile("exec.config.js", clitest.ShellConfig(spec,
 		parsedTool(hadolintErrorAndWarning, 0),
-		clitest.ShellTool("broken", failScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
+		clitest.ShellTool("broken", failScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
 	))
 	return e
 }
@@ -156,7 +156,7 @@ func TestEventsBrokenStream(t *testing.T) {
 		t.Skip("/dev/full is Linux's; the property that a failed stream fails the run is left unverified here")
 	}
 	e := newExecProject(t, map[string]string{"fixture.marker": ""}, fixtureSpec,
-		clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}))
+		clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}))
 	for _, args := range [][]string{{"lint"}, {"lint", "--explain"}, {"config", "runtime"}} {
 		t.Run(strings.Join(args, "_"), func(t *testing.T) {
 			full, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
@@ -217,7 +217,7 @@ func TestEventsClosedStream(t *testing.T) {
 		t.Skip("a closed pipe raises SIGPIPE on Unix only; the property is left unverified on Windows")
 	}
 	e := newExecProject(t, map[string]string{"fixture.marker": ""}, fixtureSpec,
-		clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}))
+		clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}))
 	reader, writer, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)

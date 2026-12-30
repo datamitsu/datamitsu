@@ -5,9 +5,8 @@ exit code: 0
 ╰<RULE>╯ ╰<RULE>╯
 
 ┏━ lint <RULE>
-┃ fixture
 ┃
 ┃ ✓ alpha  <DUR> ×3
-┗━ 1 tools · 3 runs · done in <DUR> · cache 0% <RULE>
+┗━ 1 tools · 3 runs · done in <DUR> · cache 0% (0 hits) <RULE>
 
 ===STDERR===

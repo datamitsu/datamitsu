@@ -20,6 +20,7 @@ const (
 	stopFailFast stopCause = "fail-fast"
 	// stopInterrupted: the run was interrupted (SIGINT, SIGTERM).
 	stopInterrupted stopCause = "interrupted"
+	stopDependency  stopCause = "dependency-failed"
 )
 
 // stoppedTask is a planned task that did not run to completion: cancelled after
@@ -62,8 +63,13 @@ func (t stoppedTask) label() string {
 // cancelled while it waited for a worker never started, whatever its result says.
 func stoppedFromResult(result tooling.ExecutionResult) stoppedTask {
 	cause := stopFailFast
-	if result.FailureReason == tooling.FailureReasonInterrupted {
+	switch result.FailureReason {
+	case tooling.FailureReasonInterrupted:
 		cause = stopInterrupted
+	case tooling.FailureReasonDependency:
+		cause = stopDependency
+	case tooling.FailureReasonNone, tooling.FailureReasonIndependent, tooling.FailureReasonCancelled, tooling.FailureReasonThreshold:
+		// Keep the default fail-fast cause.
 	}
 	return stoppedTask{
 		taskID:     result.TaskID,

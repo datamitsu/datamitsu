@@ -25,7 +25,7 @@ func planWith(ops ...config.ToolOperation) *tooling.ExecutionPlan {
 			Files:       []string{"/repo/pkg/a.ts"},
 		})
 	}
-	return &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Priority: 0, Tasks: tasks}}}
+	return &tooling.ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []tooling.TaskGroup{{Tasks: tasks}}}
 }
 
 func toolNames(plan *tooling.ExecutionPlan) []string {
@@ -39,11 +39,11 @@ func toolNames(plan *tooling.ExecutionPlan) []string {
 }
 
 var (
-	fileOp = config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile, Args: []string{"{file}"}}
-	unitOp = config.ToolOperation{App: "", Arity: "", Granularity: "", ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerProject, Args: []string{"fmt"}, Globs: []string{"**/*.go"}}
+	fileOp = config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile, Args: []string{"{file}"}}
+	unitOp = config.ToolOperation{App: "", Arity: "", Granularity: "", ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerProject, Args: []string{"fmt"}, Globs: []string{"**/*.go"}}
 	// noGlobsOp claims every file in its unit, like `golangci-lint fmt`.
-	noGlobsOp = config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerProject, Args: []string{"fmt"}}
-	repoOp    = config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopeRepository, Args: []string{"run"}}
+	noGlobsOp = config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerProject, Args: []string{"fmt"}}
+	repoOp    = config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopeRepository, Args: []string{"run"}}
 )
 
 func withLSP(op config.ToolOperation, on bool) config.ToolOperation {
@@ -162,7 +162,7 @@ func TestEditorDecision(t *testing.T) {
 		{
 			tools:      nil,
 			wantReason: "",
-			name:       "glob-less file task is unaffected", op: config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile, Args: []string{"{file}"}},
+			name:       "glob-less file task is unaffected", op: config.ToolOperation{App: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, Scope: config.ToolScopePerFile, Args: []string{"{file}"}},
 			unit: "/repo/pkg", project: config.WidenToUnit, session: config.WidenToUnit, wantRun: true,
 		},
 		{
@@ -226,11 +226,11 @@ func TestFilterPlanForEditorDefaultKeepsUnitTasks(t *testing.T) {
 	t.Setenv("DATAMITSU_LSP_FORMAT_WIDEN_TO", "")
 
 	plan := planWith(config.ToolOperation{
-		App:               "",
-		Arity:             "",
-		Granularity:       "",
-		ExcludeGlobs:      nil,
-		Priority:          0,
+		App:          "",
+		Arity:        "",
+		Granularity:  "",
+		ExcludeGlobs: nil,
+
 		Cache:             nil,
 		InvalidateOn:      nil,
 		Env:               nil,
@@ -261,7 +261,7 @@ func TestFilterPlanForEditorSkipsOtherUnits(t *testing.T) {
 		ConfigName: "",
 		FailOn:     "",
 		Skipped:    nil, Groups: []tooling.TaskGroup{{
-			Priority: 0, Tasks: []tooling.Task{
+			Tasks: []tooling.Task{
 				{ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "mine", OpConfig: unitOp, ProjectPath: "/repo/svc/a"},
 				{ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "theirs", OpConfig: unitOp, ProjectPath: "/repo/svc/b"},
 			},
@@ -285,15 +285,15 @@ func TestFilterPlanForEditorDropsEmptyGroups(t *testing.T) {
 		ConfigName: "",
 		FailOn:     "",
 		Skipped:    nil, Groups: []tooling.TaskGroup{
-			{Priority: 0, Tasks: []tooling.Task{{ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "repo-only", OpConfig: repoOp, ProjectPath: "/repo"}}},
-			{Priority: 1, Tasks: []tooling.Task{{ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "fmt", OpConfig: fileOp, ProjectPath: "/repo/pkg"}}},
+			{Tasks: []tooling.Task{{ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "repo-only", OpConfig: repoOp, ProjectPath: "/repo"}}},
+			{Tasks: []tooling.Task{{ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "fmt", OpConfig: fileOp, ProjectPath: "/repo/pkg"}}},
 		},
 	}
 
 	filterPlanForEditor(plan, "/repo/pkg/a.ts", "", sessionPolicy(config.WidenToUnit, nil))
 
-	if len(plan.Groups) != 1 || plan.Groups[0].Priority != 1 {
-		t.Errorf("groups = %+v, want only the priority-1 group", plan.Groups)
+	if got := toolNames(plan); len(got) != 1 || got[0] != "fmt" {
+		t.Errorf("kept %v, want only the file formatter", got)
 	}
 }
 

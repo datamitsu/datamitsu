@@ -62,7 +62,7 @@ func shellApp(script string) binmanager.App {
 	return binmanager.App{Required: false, Lazy: false, Description: "", VersionCheck: nil, DependsOn: nil, OfficialURL: "", OfficialURLDerived: false, Binary: nil, Bun: nil, Uv: nil, Node: nil, Jvm: nil, Go: nil, Env: nil, RuntimeEnv: nil, Caches: nil, Files: nil, Links: nil, Archives: nil, Prepare: nil, Shell: &binmanager.AppConfigShell{Name: "sh", Args: []string{"-c", script, "sh"}}}
 }
 
-func fixOp(app string, priority int) map[config.OperationType]config.ToolOperation {
+func fixOp(app string, dependsOn ...string) map[config.OperationType]config.ToolOperation {
 	return map[config.OperationType]config.ToolOperation{config.OpFix: {
 		Arity:             "",
 		Granularity:       "",
@@ -80,14 +80,14 @@ func fixOp(app string, priority int) map[config.OperationType]config.ToolOperati
 		Scope:             config.ToolScopePerFile,
 		Args:              []string{"{file}"},
 		Globs:             []string{"**/*.txt"},
-		Priority:          priority,
+		DependsOn:         dependsOn,
 	}}
 }
 
 // formatConfig has three fix groups on *.txt: first appends "1", then a group
 // with a failing tool and a vetoed one, then last appends "3".
 func formatConfig() *config.Config {
-	vetoed := fixOp("append-2", 1)
+	vetoed := fixOp("append-2")
 	op := vetoed[config.OpFix]
 	op.LSP = new(false)
 	vetoed[config.OpFix] = op
@@ -115,10 +115,10 @@ func formatConfig() *config.Config {
 			"boom":     shellApp(`echo "cannot format $1" >&2; exit 3`),
 		},
 		Tools: config.MapOfTools{
-			"first":   {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "first", Operations: fixOp("append-1", 0)},
-			"failing": {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "failing", Operations: fixOp("boom", 1)},
+			"first":   {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "first", Operations: fixOp("append-1")},
+			"failing": {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "failing", Operations: fixOp("boom", "first")},
 			"vetoed":  {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "vetoed", Operations: vetoed},
-			"last":    {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "last", Operations: fixOp("append-3", 2)},
+			"last":    {ProjectTypes: nil, Skip: false, SkipReason: "", OutputParser: nil, Name: "last", Operations: fixOp("append-3", "first")},
 		},
 	}
 }
@@ -285,7 +285,7 @@ func unitFixConfig(project config.WidenTo, globs []string) *config.Config {
 			Skip:         false,
 			SkipReason:   "",
 			OutputParser: nil, Name: "unit-fmt", Operations: map[config.OperationType]config.ToolOperation{
-				config.OpFix: {Args: nil, Arity: "", Granularity: "", ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "append-u", Scope: config.ToolScopePerProject, Globs: globs},
+				config.OpFix: {Args: nil, Arity: "", Granularity: "", ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "append-u", Scope: config.ToolScopePerProject, Globs: globs},
 			},
 		}},
 		Execution: &config.Execution{WidenTo: map[config.OperationType]config.WidenTo{config.OpFix: project}},

@@ -1,7 +1,6 @@
 package tooling
 
 import (
-	"context"
 	"testing"
 
 	"github.com/datamitsu/datamitsu/internal/config"
@@ -46,10 +45,10 @@ func TestExecuteGroupRecordsDurationOnFailFast(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			e := NewExecutor(t.TempDir(), false, tt.failFast,
 				&mockAppManager{err: nil, commands: nil, binaries: map[string]string{"sh": "/bin/sh"}}, nil)
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
+			ctx := t.Context()
 
-			got := e.executeGroup(ctx, TaskGroup{Priority: 1, Tasks: tt.tasks}, cancel)
+			results, _ := e.Execute(ctx, &ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []TaskGroup{{Tasks: tt.tasks}}})
+			got := results[0]
 
 			if got.WallClockDuration < 0 {
 				t.Fatalf("WallClockDuration = %d, want >= 0", got.WallClockDuration)
@@ -83,11 +82,11 @@ func sleepTask(t *testing.T, tool string, fail bool) Task {
 		ToolName:     tool,
 		Tool:         config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil, Name: tool},
 		OpConfig: config.ToolOperation{
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,

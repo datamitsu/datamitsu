@@ -30,12 +30,12 @@ func TestShellToolDeclaration(t *testing.T) {
 			Scope:        "per-file",
 			Args:         []string{"--flag", "{file}"},
 			Globs:        []string{"**/*.txt"},
-			Priority:     7,
+
 			ProjectTypes: []string{"fixture"},
 			Parser:       "hadolint",
 			FailOn:       "warning",
 		}),
-		ShellTool("beta", "true", ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
+		ShellTool("beta", "true", ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
 	))
 
 	res := Run(t, RunOptions{Env: nil, Stdin: "", Timeout: 0, Dir: p.Dir, CacheDir: cache}, "--no-auto-config", "--config", cfg, "config", "show")
@@ -78,13 +78,12 @@ func TestShellToolDeclaration(t *testing.T) {
 		t.Fatalf("alpha has no fix operation: %v", alpha.Operations)
 	}
 	want := map[string]any{
-		"app":      "alpha",
-		"args":     []any{"--flag", "{file}"},
-		"scope":    "per-file",
-		"globs":    []any{"**/*.txt"},
-		"priority": float64(7),
-		"env":      map[string]any{"MARKERS": "{root}/" + MarkerDirName},
-		"failOn":   "warning",
+		"app":    "alpha",
+		"args":   []any{"--flag", "{file}"},
+		"scope":  "per-file",
+		"globs":  []any{"**/*.txt"},
+		"env":    map[string]any{"MARKERS": "{root}/" + MarkerDirName},
+		"failOn": "warning",
 	}
 	for key, value := range want {
 		if !reflect.DeepEqual(fix[key], value) {
@@ -95,9 +94,6 @@ func TestShellToolDeclaration(t *testing.T) {
 	beta := shown.Tools["beta"].Operations["lint"]
 	if beta["scope"] != "repository" || !reflect.DeepEqual(beta["args"], []any{}) {
 		t.Errorf("beta defaults to a lint operation of repository scope with no args, got %v", beta)
-	}
-	if _, ok := beta["priority"]; ok {
-		t.Errorf("beta declares no priority, got %v", beta["priority"])
 	}
 	if _, ok := shown.Apps["extra"]; !ok {
 		t.Error("ShellConfigSpec.Extra did not run")
@@ -122,8 +118,8 @@ func TestShellToolRecordsRuns(t *testing.T) {
 	p.WriteFile("a.txt", "a\n")
 	cfg := p.WriteFile("shell.config.js", ShellConfig(
 		ShellConfigSpec{Parsers: "", Extra: "", ProjectTypes: map[string][]string{"fixture": {"fixture.marker"}}},
-		ShellTool("alpha", RecordRun, ToolOpSpec{Operation: "", Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"*.txt"}, Args: []string{"{file}"}}),
-		ShellTool("beta", "exit 0", ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, Priority: 0, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
+		ShellTool("alpha", RecordRun, ToolOpSpec{Operation: "", ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: "", Scope: "per-file", Globs: []string{"*.txt"}, Args: []string{"{file}"}}),
+		ShellTool("beta", "exit 0", ToolOpSpec{Operation: "", Scope: "", Args: nil, Globs: nil, ProjectTypes: nil, Parser: "", ParserModule: "", Env: nil, InheritEnv: nil, FailOn: "", Input: "", Output: ""}),
 	))
 
 	if got := p.Markers(); len(got) != 0 {

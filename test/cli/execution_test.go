@@ -253,11 +253,11 @@ func TestExecutionTwoToolsPass(t *testing.T) {
 	files := map[string]string{"fixture.marker": ""}
 	tools := []string{
 		clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{
-			Operation:    "",
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Operation: "",
+			Scope:     "",
+			Args:      nil,
+			Globs:     nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",
@@ -268,11 +268,11 @@ func TestExecutionTwoToolsPass(t *testing.T) {
 			Output:       "",
 		}),
 		clitest.ShellTool("beta", passScript, clitest.ToolOpSpec{
-			Operation:    "",
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Operation: "",
+			Scope:     "",
+			Args:      nil,
+			Globs:     nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",
@@ -337,7 +337,6 @@ func TestExecutionFailuresStayNearFooter(t *testing.T) {
 			FailOn:       "",
 			Input:        "",
 			Output:       "",
-			Priority:     10,
 		}),
 		clitest.ShellTool("beta", passScript, clitest.ToolOpSpec{
 			Operation:    "",
@@ -352,7 +351,6 @@ func TestExecutionFailuresStayNearFooter(t *testing.T) {
 			FailOn:       "",
 			Input:        "",
 			Output:       "",
-			Priority:     20,
 		}),
 		clitest.ShellTool("gamma", passScript, clitest.ToolOpSpec{
 			Operation:    "",
@@ -367,7 +365,6 @@ func TestExecutionFailuresStayNearFooter(t *testing.T) {
 			FailOn:       "",
 			Input:        "",
 			Output:       "",
-			Priority:     30,
 		}))
 	res := e.run("", nil, "lint", "--fail-fast=false")
 	e.wantExit(res, 1)
@@ -401,7 +398,6 @@ func TestExecutionFailFastBetweenPriorities(t *testing.T) {
 			FailOn:       "",
 			Input:        "",
 			Output:       "",
-			Priority:     10,
 		}),
 		clitest.ShellTool("beta", passScript, clitest.ToolOpSpec{
 			Operation:    "",
@@ -416,13 +412,12 @@ func TestExecutionFailFastBetweenPriorities(t *testing.T) {
 			FailOn:       "",
 			Input:        "",
 			Output:       "",
-			Priority:     20,
 		}),
 	}
 
 	t.Run("console", func(t *testing.T) {
 		e := newExecProject(t, files, fixtureSpec, tools...)
-		res := e.run("", nil, "lint")
+		res := e.run("", []string{"DATAMITSU_MAX_PARALLEL_WORKERS=1"}, "lint")
 		e.wantExit(res, 1)
 		e.wantMarker("alpha", "alpha \n")
 		e.wantMarker("beta", "")
@@ -434,7 +429,7 @@ func TestExecutionFailFastBetweenPriorities(t *testing.T) {
 
 	t.Run("jsonl", func(t *testing.T) {
 		e := newExecProject(t, files, fixtureSpec, tools...)
-		res := e.run("", nil, jsonl("lint")...)
+		res := e.run("", []string{"DATAMITSU_MAX_PARALLEL_WORKERS=1"}, jsonl("lint")...)
 		e.wantExit(res, 1)
 		e.wantMarker("beta", "")
 		events := clitest.MustParseJSONL(t, res.Stderr)
@@ -455,7 +450,7 @@ func TestExecutionFailFastBetweenPriorities(t *testing.T) {
 
 	t.Run("keep_going", func(t *testing.T) {
 		e := newExecProject(t, files, fixtureSpec, tools...)
-		res := e.run("", nil, "lint", keepGoing)
+		res := e.run("", []string{"DATAMITSU_MAX_PARALLEL_WORKERS=1"}, "lint", keepGoing)
 		e.wantExit(res, 1)
 		e.wantMarker("alpha", "alpha \n")
 		e.wantMarker("beta", "beta \n")
@@ -464,7 +459,7 @@ func TestExecutionFailFastBetweenPriorities(t *testing.T) {
 
 	t.Run("keep_going_jsonl", func(t *testing.T) {
 		e := newExecProject(t, files, fixtureSpec, tools...)
-		res := e.run("", nil, jsonl("lint", keepGoing)...)
+		res := e.run("", []string{"DATAMITSU_MAX_PARALLEL_WORKERS=1"}, jsonl("lint", keepGoing)...)
 		e.wantExit(res, 1)
 		events := clitest.MustParseJSONL(t, res.Stderr)
 		clitest.AssertChains(t, events)
@@ -477,14 +472,14 @@ func TestExecutionFailFastBetweenPriorities(t *testing.T) {
 
 	t.Run("env", func(t *testing.T) {
 		e := newExecProject(t, files, fixtureSpec, tools...)
-		res := e.run("", []string{"DATAMITSU_FAIL_FAST=false"}, "lint")
+		res := e.run("", []string{"DATAMITSU_FAIL_FAST=false", "DATAMITSU_MAX_PARALLEL_WORKERS=1"}, "lint")
 		e.wantExit(res, 1)
 		e.wantMarker("beta", "beta \n")
 	})
 
 	t.Run("flag_wins_over_env", func(t *testing.T) {
 		e := newExecProject(t, files, fixtureSpec, tools...)
-		res := e.run("", []string{"DATAMITSU_FAIL_FAST=false"}, "lint", "--fail-fast")
+		res := e.run("", []string{"DATAMITSU_FAIL_FAST=false", "DATAMITSU_MAX_PARALLEL_WORKERS=1"}, "lint", "--fail-fast")
 		e.wantExit(res, 1)
 		e.wantMarker("beta", "")
 	})
@@ -498,11 +493,11 @@ func TestExecutionFailFastBetweenSubGroups(t *testing.T) {
 	files := map[string]string{"fixture.marker": ""}
 	tools := []string{
 		clitest.ShellTool("alpha", failScript, clitest.ToolOpSpec{
-			Operation:    "",
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Operation: "",
+			Scope:     "",
+			Args:      nil,
+			Globs:     nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",
@@ -513,11 +508,11 @@ func TestExecutionFailFastBetweenSubGroups(t *testing.T) {
 			Output:       "",
 		}),
 		clitest.ShellTool("beta", passScript, clitest.ToolOpSpec{
-			Operation:    "",
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Operation: "",
+			Scope:     "",
+			Args:      nil,
+			Globs:     nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",
@@ -531,7 +526,7 @@ func TestExecutionFailFastBetweenSubGroups(t *testing.T) {
 
 	t.Run("fail_fast", func(t *testing.T) {
 		e := newExecProject(t, files, fixtureSpec, tools...)
-		res := e.run("", nil, "lint")
+		res := e.run("", []string{"DATAMITSU_MAX_PARALLEL_WORKERS=1"}, "lint")
 		e.wantExit(res, 1)
 		e.wantMarker("alpha", "alpha \n")
 		e.wantMarker("beta", "")
@@ -540,7 +535,7 @@ func TestExecutionFailFastBetweenSubGroups(t *testing.T) {
 
 	t.Run("keep_going", func(t *testing.T) {
 		e := newExecProject(t, files, fixtureSpec, tools...)
-		res := e.run("", nil, "lint", keepGoing)
+		res := e.run("", []string{"DATAMITSU_MAX_PARALLEL_WORKERS=1"}, "lint", keepGoing)
 		e.wantExit(res, 1)
 		e.wantMarker("alpha", "alpha \n")
 		e.wantMarker("beta", "beta \n")
@@ -596,9 +591,9 @@ func TestExecutionFailFastKillsSiblings(t *testing.T) {
 	tools := []string{
 		clitest.ShellTool("alpha", alphaFailsOnceBetaStarted,
 			clitest.ToolOpSpec{
-				Operation:    "",
-				Args:         nil,
-				Priority:     0,
+				Operation: "",
+				Args:      nil,
+
 				ProjectTypes: nil,
 				Parser:       "",
 				ParserModule: "",
@@ -611,9 +606,9 @@ func TestExecutionFailFastKillsSiblings(t *testing.T) {
 			}),
 		clitest.ShellTool("beta", betaSleeps,
 			clitest.ToolOpSpec{
-				Operation:    "",
-				Args:         nil,
-				Priority:     0,
+				Operation: "",
+				Args:      nil,
+
 				ProjectTypes: nil,
 				Parser:       "",
 				ParserModule: "",
@@ -704,10 +699,10 @@ func maskPkgDir(s string) string { return pkgDirRE.ReplaceAllString(s, "pkg/<FIR
 func TestExecutionFailFastBeforeWorker(t *testing.T) {
 	files, spec := packagesFiles, packagesSpec
 	tool := clitest.ShellTool("claim", claimFirst, clitest.ToolOpSpec{
-		Operation:    "",
-		Args:         nil,
-		Globs:        nil,
-		Priority:     0,
+		Operation: "",
+		Args:      nil,
+		Globs:     nil,
+
 		ProjectTypes: nil,
 		Parser:       "",
 		ParserModule: "",
@@ -779,8 +774,8 @@ func TestExecutionFailFastBeforeWorker(t *testing.T) {
 var perFileLoopTool = clitest.ShellTool("alpha",
 	settle+clitest.RecordRun+`; case "${1##*/}" in bad*) echo "$0: ${1##*/} failed"; exit 1;; esac`,
 	clitest.ToolOpSpec{
-		Operation:    "",
-		Priority:     0,
+		Operation: "",
+
 		ProjectTypes: nil,
 		Parser:       "",
 		ParserModule: "",
@@ -869,10 +864,10 @@ func TestExecutionCheckStopsAfterFix(t *testing.T) {
 	files := map[string]string{"fixture.marker": ""}
 	tools := []string{
 		clitest.ShellTool("fixer", failScript, clitest.ToolOpSpec{
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Scope: "",
+			Args:  nil,
+			Globs: nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",
@@ -884,11 +879,11 @@ func TestExecutionCheckStopsAfterFix(t *testing.T) {
 			Operation:    "fix",
 		}),
 		clitest.ShellTool("linter", passScript, clitest.ToolOpSpec{
-			Operation:    "",
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Operation: "",
+			Scope:     "",
+			Args:      nil,
+			Globs:     nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",
@@ -985,10 +980,10 @@ func TestExecutionSetupErrorIsReported(t *testing.T) {
 	files := map[string]string{"fixture.marker": "", ".datamitsuignore": "no separator here\n"}
 	tools := []string{
 		clitest.ShellTool("fixer", passScript, clitest.ToolOpSpec{
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Scope: "",
+			Args:  nil,
+			Globs: nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",
@@ -1000,11 +995,11 @@ func TestExecutionSetupErrorIsReported(t *testing.T) {
 			Operation:    "fix",
 		}),
 		clitest.ShellTool("linter", passScript, clitest.ToolOpSpec{
-			Operation:    "",
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Operation: "",
+			Scope:     "",
+			Args:      nil,
+			Globs:     nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",
@@ -1053,10 +1048,10 @@ func TestExecutionLintPreparationFailureLeavesFixResult(t *testing.T) {
 		ProjectTypes: fixtureTypes, Extra: hostUninstallable("installer", "lint"),
 	}
 	fixer := clitest.ShellTool("fixer", failScript, clitest.ToolOpSpec{
-		Scope:        "",
-		Args:         nil,
-		Globs:        nil,
-		Priority:     0,
+		Scope: "",
+		Args:  nil,
+		Globs: nil,
+
 		ProjectTypes: nil,
 		Parser:       "",
 		ParserModule: "",
@@ -1122,11 +1117,11 @@ func TestExecutionRunThatCannotStart(t *testing.T) {
 	t.Run("usage_error", func(t *testing.T) {
 		e := newExecProject(t, map[string]string{"fixture.marker": ""}, fixtureSpec,
 			clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{
-				Operation:    "",
-				Scope:        "",
-				Args:         nil,
-				Globs:        nil,
-				Priority:     0,
+				Operation: "",
+				Scope:     "",
+				Args:      nil,
+				Globs:     nil,
+
 				ProjectTypes: nil,
 				Parser:       "",
 				ParserModule: "",
@@ -1161,7 +1156,7 @@ func TestExecutionRunThatCannotStart(t *testing.T) {
 	})
 }
 
-var checkClosingRE = regexp.MustCompile(`(?m)^┗━ check · done in \S+ · fix (\S+|not run) · lint (\S+|not run) · setup \S+ ━+$`)
+var checkClosingRE = regexp.MustCompile(`(?m)^check · done in \S+ · fix (\S+|not run) · lint (\S+|not run) · setup \S+$`)
 
 // TestExecutionCheckTotalTime: check closes with the wall clock of the whole
 // command, each operation's execution time and the setup around them, and every
@@ -1171,10 +1166,10 @@ func TestExecutionCheckTotalTime(t *testing.T) {
 	files := map[string]string{"fixture.marker": ""}
 	tools := []string{
 		clitest.ShellTool("fixer", passScript, clitest.ToolOpSpec{
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Scope: "",
+			Args:  nil,
+			Globs: nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",
@@ -1186,11 +1181,11 @@ func TestExecutionCheckTotalTime(t *testing.T) {
 			Operation:    "fix",
 		}),
 		clitest.ShellTool("linter", passScript, clitest.ToolOpSpec{
-			Operation:    "",
-			Scope:        "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Operation: "",
+			Scope:     "",
+			Args:      nil,
+			Globs:     nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",
@@ -1239,7 +1234,7 @@ func TestExecutionCheckTotalTime(t *testing.T) {
 			e := newExecProject(t, files, fixtureSpec, tools...)
 			res := e.run("", nil, op)
 			e.wantExit(res, 0)
-			if strings.Contains(res.Stdout, "┗━ check") || strings.Contains(res.Stdout, "setup") {
+			if strings.Contains(res.Stdout, "check · done in") || strings.Contains(res.Stdout, "setup") {
 				t.Errorf("%s alone printed check's closing line:\n%s", op, res.Stdout)
 			}
 			events := e.run("", nil, jsonl(op)...)
@@ -1255,7 +1250,7 @@ func TestExecutionCheckTotalTime(t *testing.T) {
 			e := newExecProject(t, files, fixtureSpec, tools...)
 			res := e.run("", nil, jsonl("check", "--explain="+mode)...)
 			e.wantExit(res, 0)
-			if strings.Contains(res.Stdout, "┗━ check") {
+			if strings.Contains(res.Stdout, "check · done in") {
 				t.Errorf("check --explain=%s printed the closing line:\n%s", mode, res.Stdout)
 			}
 			if done := eventsOf(clitest.MustParseJSONL(t, res.Stderr), func(e clitest.Event) bool { return e.Type == "done" }); len(done) != 0 {
@@ -1279,8 +1274,8 @@ func TestExecutionPerFileCache(t *testing.T) {
 		fixtureSpec,
 		clitest.ShellTool("alpha", passScript,
 			clitest.ToolOpSpec{
-				Operation:    "",
-				Priority:     0,
+				Operation: "",
+
 				ProjectTypes: nil,
 				Parser:       "",
 				ParserModule: "",
@@ -1306,8 +1301,8 @@ func TestExecutionPerFileCache(t *testing.T) {
 	if _, again := e.p.Marker("alpha"); again != recorded {
 		t.Errorf("the warm run ran the tool again:\n%s", again)
 	}
-	if !strings.Contains(warm.Stdout, "cache 100%") {
-		t.Errorf("the warm run's footer should report cache 100%%:\n%s", warm.Stdout)
+	if !strings.Contains(warm.Stdout, "cache 100% (3 hits)") {
+		t.Errorf("the warm run's footer should report three cache hits:\n%s", warm.Stdout)
 	}
 	e.golden("s7_lint_cache_warm", warm)
 
@@ -1318,6 +1313,16 @@ func TestExecutionPerFileCache(t *testing.T) {
 	}
 	clitest.AssertChains(t, clitest.MustParseJSONL(t, events.Stderr))
 	e.goldenJSONL("s7_jsonl_cache_warm", events, dropDurations)
+
+	e.p.WriteFile("b.txt", "changed\n")
+	mixed := e.run("", nil, "lint")
+	e.wantExit(mixed, 0)
+	if !strings.Contains(mixed.Stdout, "cache 67% (2 hits)") {
+		t.Errorf("the mixed run's footer should report two cache hits:\n%s", mixed.Stdout)
+	}
+	if _, got := e.p.Marker("alpha"); strings.Count(got, "\n") != 4 || !strings.Contains(strings.TrimPrefix(got, recorded), "b.txt") {
+		t.Errorf("only b.txt should run again:\n%s", got)
+	}
 }
 
 // hadolintFinding is one finding in hadolint's --format=json shape.
@@ -1330,8 +1335,8 @@ func parsedTool(output string, exitCode int) string {
 	return clitest.ShellTool("hadolint",
 		fmt.Sprintf("%s%s; echo '%s'; exit %d", settle, clitest.RecordRun, output, exitCode),
 		clitest.ToolOpSpec{
-			Operation:    "",
-			Priority:     0,
+			Operation: "",
+
 			ProjectTypes: nil,
 			ParserModule: "",
 			Env:          nil,
@@ -1393,8 +1398,8 @@ func TestExecutionParsedFailure(t *testing.T) {
 		e.p.WriteFile("exec.config.js", clitest.ShellConfig(spec, clitest.ShellTool("checkmake",
 			settle+clitest.RecordRun+`; echo '1:minphony:Required target "all" is missing from the Makefile.'; exit 1`,
 			clitest.ToolOpSpec{
-				Operation:    "",
-				Priority:     0,
+				Operation: "",
+
 				ProjectTypes: nil,
 				ParserModule: "",
 				Env:          nil,
@@ -1432,8 +1437,8 @@ func TestExecutionParsedPassKeepsFindingsUncached(t *testing.T) {
 	second := e.run("", nil, "lint")
 	e.wantExit(second, 0)
 	e.wantMarker("hadolint", "hadolint <TMP>/Dockerfile\nhadolint <TMP>/Dockerfile\n")
-	if !strings.Contains(second.Stdout, "cache 0%") {
-		t.Errorf("the second run's footer should report cache 0%%:\n%s", second.Stdout)
+	if !strings.Contains(second.Stdout, "cache 0% (0 hits)") {
+		t.Errorf("the second run's footer should report zero cache hits:\n%s", second.Stdout)
 	}
 	e.golden("s9_lint_parsed_pass_rerun", second)
 
@@ -1454,8 +1459,8 @@ func TestExecutionParsedCleanPassIsCached(t *testing.T) {
 	second := e.run("", nil, "lint")
 	e.wantExit(second, 0)
 	e.wantMarker("hadolint", "hadolint <TMP>/Dockerfile\n")
-	if !strings.Contains(second.Stdout, "cache 100%") {
-		t.Errorf("the second run's footer should report cache 100%%:\n%s", second.Stdout)
+	if !strings.Contains(second.Stdout, "cache 100% (1 hit)") {
+		t.Errorf("the second run's footer should report one cache hit:\n%s", second.Stdout)
 	}
 	e.golden("lint_parsed_clean_cached", second)
 
@@ -1501,8 +1506,8 @@ func newGatedProject(t *testing.T, module, output string, exitCode int, failOn s
 	e.p.WriteFile("exec.config.js", clitest.ShellConfig(spec, clitest.ShellTool("hadolint",
 		fmt.Sprintf("%s%s; echo '%s'; exit %d", settle, clitest.RecordRun, output, exitCode),
 		clitest.ToolOpSpec{
-			Operation:    "",
-			Priority:     0,
+			Operation: "",
+
 			ProjectTypes: nil,
 			ParserModule: "",
 			Env:          nil,
@@ -1618,9 +1623,9 @@ func TestExecutionParsedPositions(t *testing.T) {
 	e.p.WriteFile("exec.config.js", clitest.ShellConfig(spec, clitest.ShellTool("yamllint",
 		settle+clitest.RecordRun+"; echo 'stdin:3:0: [error] too many blank lines (3 > 0) (empty-lines)'; exit 1",
 		clitest.ToolOpSpec{
-			Operation:    "",
-			Scope:        "",
-			Priority:     0,
+			Operation: "",
+			Scope:     "",
+
 			ProjectTypes: nil,
 			ParserModule: "",
 			Env:          nil,
@@ -1649,9 +1654,9 @@ func TestExecutionParsedANSI(t *testing.T) {
 	e.p.WriteFile("exec.config.js", clitest.ShellConfig(spec, clitest.ShellTool("yamllint",
 		settle+clitest.RecordRun+`; printf 'stdin:3:0: [\033[31merror\033[0m] too many blank lines (3 > 0) (empty-lines)\n'; exit 1`,
 		clitest.ToolOpSpec{
-			Operation:    "",
-			Scope:        "",
-			Priority:     0,
+			Operation: "",
+			Scope:     "",
+
 			ProjectTypes: nil,
 			ParserModule: "",
 			Env:          nil,
@@ -1684,8 +1689,8 @@ func TestExecutionParserProblems(t *testing.T) {
 		`{"missing":{"url":"https://parsers.example.invalid/missing.wasm","hash":"sha256:`+strings.Repeat("1", 64)+`"},`, 1)
 	perFile := func(name, parser, parserModule string) string {
 		return clitest.ShellTool(name, passScript+"; echo finding", clitest.ToolOpSpec{
-			Operation:    "",
-			Priority:     0,
+			Operation: "",
+
 			ProjectTypes: nil,
 			Env:          nil,
 			InheritEnv:   nil,
@@ -1725,7 +1730,6 @@ func TestExecutionParserProblems(t *testing.T) {
 	// check reports once, after both operations, naming every tool the
 	// module failed: the fixer and the linter alike.
 	fixer := clitest.ShellTool("fixer", passScript, clitest.ToolOpSpec{
-		Priority:     0,
 		ProjectTypes: nil,
 		Env:          nil,
 		InheritEnv:   nil,
@@ -1776,11 +1780,11 @@ func TestExecutionFailOnSkip(t *testing.T) {
 	t.Run("skip", func(t *testing.T) {
 		e := newExecProject(t, map[string]string{"fixture.marker": ""}, spec,
 			clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{
-				Operation:    "",
-				Scope:        "",
-				Args:         nil,
-				Globs:        nil,
-				Priority:     0,
+				Operation: "",
+				Scope:     "",
+				Args:      nil,
+				Globs:     nil,
+
 				ProjectTypes: nil,
 				Parser:       "",
 				ParserModule: "",
@@ -1813,11 +1817,11 @@ func TestExecutionFailOnSkip(t *testing.T) {
 	t.Run("tool_failure_wins", func(t *testing.T) {
 		e := newExecProject(t, map[string]string{"fixture.marker": ""}, spec,
 			clitest.ShellTool("alpha", failScript, clitest.ToolOpSpec{
-				Operation:    "",
-				Scope:        "",
-				Args:         nil,
-				Globs:        nil,
-				Priority:     0,
+				Operation: "",
+				Scope:     "",
+				Args:      nil,
+				Globs:     nil,
+
 				ProjectTypes: nil,
 				Parser:       "",
 				ParserModule: "",
@@ -1838,10 +1842,10 @@ func TestExecutionFailOnSkip(t *testing.T) {
 	t.Run("with_require_coverage", func(t *testing.T) {
 		e := newExecProject(t, map[string]string{"fixture.marker": "", "sub/file.txt": "x\n"}, spec,
 			clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{
-				Operation:    "",
-				Args:         nil,
-				Globs:        nil,
-				Priority:     0,
+				Operation: "",
+				Args:      nil,
+				Globs:     nil,
+
 				ProjectTypes: nil,
 				Parser:       "",
 				ParserModule: "",
@@ -1867,10 +1871,10 @@ func TestExecutionFailOnSkip(t *testing.T) {
 func TestExecutionRequireCoverage(t *testing.T) {
 	e := newExecProject(t, packagesFiles, packagesSpec,
 		clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{
-			Operation:    "",
-			Args:         nil,
-			Globs:        nil,
-			Priority:     0,
+			Operation: "",
+			Args:      nil,
+			Globs:     nil,
+
 			ProjectTypes: nil,
 			Parser:       "",
 			ParserModule: "",
@@ -1918,11 +1922,11 @@ func TestExecutionUsageErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newExecProject(t, map[string]string{"fixture.marker": ""}, fixtureSpec,
 				clitest.ShellTool("alpha", passScript, clitest.ToolOpSpec{
-					Operation:    "",
-					Scope:        "",
-					Args:         nil,
-					Globs:        nil,
-					Priority:     0,
+					Operation: "",
+					Scope:     "",
+					Args:      nil,
+					Globs:     nil,
+
 					ProjectTypes: nil,
 					Parser:       "",
 					ParserModule: "",
@@ -1972,7 +1976,6 @@ func TestExecutionFixCache(t *testing.T) {
 	e := newExecProject(t, map[string]string{"fixture.marker": "", "a.txt": "original\n"}, fixtureSpec,
 		clitest.ShellTool("appender", settle+clitest.RecordRun+`; echo appended >> "$1"`,
 			clitest.ToolOpSpec{
-				Priority:     0,
 				ProjectTypes: nil,
 				Parser:       "",
 				ParserModule: "",
@@ -1985,8 +1988,8 @@ func TestExecutionFixCache(t *testing.T) {
 			}),
 		clitest.ShellTool("linter", passScript,
 			clitest.ToolOpSpec{
-				Operation:    "",
-				Priority:     0,
+				Operation: "",
+
 				ProjectTypes: nil,
 				Parser:       "",
 				ParserModule: "",
@@ -2016,9 +2019,7 @@ func TestExecutionFixCache(t *testing.T) {
 	}
 	e.golden("s14_fix_cached", second)
 
-	// The lint footer of this check reports cache 50%: the hit and miss counters
-	// span the whole process, so the lint operation's rate includes the fix
-	// operation's hit.
+	// The cached fix must not count as a lint cache hit in the following phase.
 	check := e.run("", nil, "check")
 	e.wantExit(check, 0)
 	e.wantMarker("appender", "appender <TMP>/a.txt\n")
@@ -2028,7 +2029,7 @@ func TestExecutionFixCache(t *testing.T) {
 
 // TestExecutionInterrupted: SIGINT stops a run the way fail-fast does, and is
 // reported as its own cause. The running tool is killed and listed as
-// cancelled, the tool of a later priority as not started, and the run exits
+// cancelled, the dependent tool as not started, and the run exits
 // 130, the status a shell reported when the signal simply killed datamitsu.
 func TestExecutionInterrupted(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -2050,7 +2051,6 @@ func TestExecutionInterrupted(t *testing.T) {
 				FailOn:       "",
 				Input:        "",
 				Output:       "",
-				Priority:     10,
 			}),
 		clitest.ShellTool("later", passScript, clitest.ToolOpSpec{
 			Operation:    "",
@@ -2065,13 +2065,14 @@ func TestExecutionInterrupted(t *testing.T) {
 			FailOn:       "",
 			Input:        "",
 			Output:       "",
-			Priority:     20,
 		}),
 	}
 
+	spec := fixtureSpec
+	spec.Extra = `c.tools.later.operations.lint.dependsOn = ["sleeper"];`
 	interrupt := func(t *testing.T, sig syscall.Signal, wantExit int, args ...string) (*execProject, clitest.Result) {
 		t.Helper()
-		e := newExecProject(t, files, fixtureSpec, tools...)
+		e := newExecProject(t, files, spec, tools...)
 		start := time.Now()
 		proc := clitest.Start(t, clitest.RunOptions{
 			Env:     nil,

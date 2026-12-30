@@ -56,7 +56,7 @@ func TestPrintRunClosing(t *testing.T) {
 				tools:      0, runs: 0, failed: 0, skipped: 0, cancelled: 0, partial: 0, op: config.OpLint, durationMs: 1500,
 			}},
 			elapsed: 2300,
-			want:    "┗━ check · done in 2.30s · fix 400ms · lint 1.50s · setup 400ms",
+			want:    "check · done in 2.30s · fix 400ms · lint 1.50s · setup 400ms",
 		},
 		{
 			name: "lint not run",
@@ -66,7 +66,7 @@ func TestPrintRunClosing(t *testing.T) {
 				tools:      0, runs: 0, failed: 0, skipped: 0, cancelled: 0, partial: 0, op: config.OpFix, durationMs: 400,
 			}},
 			elapsed: 700,
-			want:    "┗━ check · done in 700ms · fix 400ms · lint not run · setup 300ms",
+			want:    "check · done in 700ms · fix 400ms · lint not run · setup 300ms",
 		},
 	}
 	for _, tt := range tests {
@@ -83,7 +83,7 @@ func TestPrintRunClosing(t *testing.T) {
 				cfg:                  nil, rootPath: "", cwdPath: "", selection: zerovalue_tooling.Selection{Mode: 0, Dir: "", Paths: nil}, opts: Options{WidenTo: "", RequireCoverage: "", FailFast: nil, FailOn: "", Reports: nil, AllowPartial: false, AllDiagnostics: false, Annotations: "", Output: "", Baseline: nil}, files: nil, selectedTools: nil, explainLevel: "", planner: nil, projectCache: nil, executor: nil, binMgr: nil, timings: nil, parserMgr: nil, parseProblems: nil, ignoredFailOn: nil, nameWidth: 0, failOnSkip: false, platformSkipped: nil, narrowed: nil, failFast: false, afterFailedFix: false, fileScoped: false, report: nil, secrets: nil, annotator: nil, baselineMatcher: nil, placement: nil, startedAt: zerovalue_time.Time{}, ci: zerovalue_cienv.Info{Vendor: "", IsCI: false, IsPR: false, SHA: "", Ref: "", BaseRef: "", PRNumber: ""}, ciRuntime: zerovalue_cienv.Runtime{EventName: "", Workspace: "", StepSummaryPath: "", EventPath: ""}, annotations: annotationState{mode: "", export: "", why: "", recorded: false, regionOpen: false, executed: false}, summaries: tt.summaries,
 			}
 			out := captureStdout(t, func() { sc.printRunClosing("check", ops, tt.elapsed) })
-			if !strings.HasPrefix(out, "\n"+tt.want+" ━") {
+			if strings.TrimSpace(out) != tt.want {
 				t.Errorf("printRunClosing() printed %q, want %q", out, tt.want)
 			}
 		})

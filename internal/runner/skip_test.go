@@ -38,7 +38,7 @@ func captureStdout(t *testing.T, fn func()) string {
 
 func TestPrintOperationFooterShowsSkipped(t *testing.T) {
 	out := captureStdout(t, func() { printOperationFooter(nil, 0, 0, 0, 2, 0, "", 0, 0) })
-	if !strings.Contains(out, "2 skipped") {
+	if !strings.Contains(out, "2 tools skipped") {
 		t.Errorf("footer missing skipped count: %q", out)
 	}
 }
@@ -146,8 +146,8 @@ func TestRunSingleOperationRendersAndRecordsSkips(t *testing.T) {
 		ConfigName: "",
 		FailOn:     "",
 		Groups: []tooling.TaskGroup{{
-			Priority: 0, Tasks: []tooling.Task{
-				{ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "shellcheck", OpConfig: config.ToolOperation{Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "shellcheck", Scope: config.ToolScopeRepository}},
+			Tasks: []tooling.Task{
+				{ID: "", Tool: config.Tool{Name: "", ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, OutputParser: nil}, Operation: "", Files: nil, ProjectPath: "", UnitDir: "", UnitMembers: nil, UnitGuards: nil, Coverage: "", ToolName: "shellcheck", OpConfig: config.ToolOperation{Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "shellcheck", Scope: config.ToolScopeRepository}},
 			},
 		}},
 		Skipped: []tooling.SkippedTool{
@@ -212,7 +212,7 @@ func TestRunSingleOperationRendersAndRecordsSkips(t *testing.T) {
 	if !strings.Contains(out, "trufflehog") || !strings.Contains(out, "typstyle") {
 		t.Errorf("skip lines missing from output: %s", out)
 	}
-	if !strings.Contains(out, "2 skipped") {
+	if !strings.Contains(out, "2 tools skipped") {
 		t.Errorf("footer skipped count missing: %s", out)
 	}
 	if _, ok := sc.platformSkipped["typstyle"]; !ok {
@@ -291,7 +291,7 @@ func TestRunSingleOperationAllSkipped(t *testing.T) {
 		}
 	})
 
-	if !strings.Contains(out, "typstyle") || !strings.Contains(out, "1 skipped") {
+	if !strings.Contains(out, "typstyle") || !strings.Contains(out, "1 tool skipped") {
 		t.Errorf("all-skipped block missing skip details: %s", out)
 	}
 	if _, ok := sc.platformSkipped["typstyle"]; !ok {

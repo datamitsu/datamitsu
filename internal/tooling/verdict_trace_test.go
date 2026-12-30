@@ -61,11 +61,11 @@ func tracedVerdictFixture(t *testing.T, n int) (*Executor, Task) {
 		ToolName:     "tsc",
 		Operation:    config.OpLint,
 		OpConfig: config.ToolOperation{
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,

@@ -27,12 +27,12 @@ func formatTask(appName, projectPath string) Task {
 		ToolName:     appName,
 		Operation:    config.OpFix,
 		OpConfig: config.ToolOperation{
-			Args:              nil,
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Args:         nil,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,

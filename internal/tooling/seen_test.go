@@ -113,11 +113,11 @@ func TestPerFileCacheRecordsAgainstTheBytesTheToolSaw(t *testing.T) {
 			ToolName:     tool,
 			Operation:    config.OpLint,
 			OpConfig: config.ToolOperation{
-				Arity:             "",
-				Granularity:       "",
-				Globs:             nil,
-				ExcludeGlobs:      nil,
-				Priority:          0,
+				Arity:        "",
+				Granularity:  "",
+				Globs:        nil,
+				ExcludeGlobs: nil,
+
 				Cache:             nil,
 				InvalidateOn:      nil,
 				InheritEnv:        nil,
@@ -190,7 +190,7 @@ func TestLintPassIsNotRecordedForAFileThatChangedDuringTheRun(t *testing.T) {
 		Coverage:     "",
 		ToolName:     "edits",
 		Operation:    config.OpLint,
-		OpConfig:     config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "edits", Scope: config.ToolScopePerFile, Args: []string{"{file}"}},
+		OpConfig:     config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "edits", Scope: config.ToolScopePerFile, Args: []string{"{file}"}},
 		Files:        []string{file},
 		ProjectPath:  root,
 	}

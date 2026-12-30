@@ -33,7 +33,7 @@ type ToolOpSpec struct {
 	// executor's placeholders.
 	Args         []string
 	Globs        []string
-	Priority     int
+	DependsOn    []string //exhaustruct:optional
 	ProjectTypes []string
 	// Parser, when set, declares an outputParser dispatching to this parser of
 	// the module ParserModule (SeededParserModule when empty).
@@ -90,8 +90,8 @@ func ShellTool(name, script string, op ToolOpSpec) string {
 	if len(op.Globs) > 0 {
 		opJS["globs"] = op.Globs
 	}
-	if op.Priority != 0 {
-		opJS["priority"] = op.Priority
+	if len(op.DependsOn) != 0 {
+		opJS["dependsOn"] = op.DependsOn
 	}
 	tool := map[string]any{
 		"name":       name,

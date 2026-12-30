@@ -42,7 +42,7 @@ func lintTask(t *testing.T, tool string, scope config.ToolScope, projectPath str
 		ToolName:     tool,
 		Operation:    config.OpLint,
 		ProjectPath:  projectPath,
-		OpConfig:     config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: tool, Scope: scope, Args: args},
+		OpConfig:     config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: tool, Scope: scope, Args: args},
 	}
 }
 
@@ -77,16 +77,17 @@ func TestKeepGoingRunsEveryLevel(t *testing.T) {
 		ConfigName: "",
 		FailOn:     "",
 		Skipped:    nil, Groups: []TaskGroup{
-			{Priority: 10, Tasks: []Task{
+			{Tasks: []Task{
 				lintTask(t, "fails", config.ToolScopePerProject, filepath.Join(root, "a")),
 				lintTask(t, "slow", config.ToolScopePerProject, filepath.Join(root, "b")),
 				// Repository scope overlaps everything, so it forms a later sub-group.
 				lintTask(t, "overlap", config.ToolScopeRepository, ""),
 			}},
-			{Priority: 20, Tasks: []Task{lintTask(t, "later", config.ToolScopeRepository, "")}},
+			{Tasks: []Task{lintTask(t, "later", config.ToolScopeRepository, "")}},
 		},
 	}
 
+	t.Setenv("DATAMITSU_MAX_PARALLEL_WORKERS", "2")
 	tests := []struct {
 		failFast bool
 		want     map[string]string
@@ -102,9 +103,6 @@ func TestKeepGoingRunsEveryLevel(t *testing.T) {
 			groups, err := e.Execute(context.Background(), plan)
 			if tt.failFast != (err != nil) {
 				t.Errorf("Execute() error = %v, want an error only under fail-fast", err)
-			}
-			if !tt.failFast && len(groups) != 2 {
-				t.Fatalf("got %d group results, want 2", len(groups))
 			}
 			byTool := resultsByTool(groups)
 			for tool, want := range tt.want {
@@ -124,7 +122,7 @@ func TestKeepGoingRunsEveryLevel(t *testing.T) {
 				}
 			}
 			for _, g := range groups {
-				if g.Priority == 10 && g.Success {
+				if g.Success {
 					t.Error("the group holding the failed task reports success")
 				}
 			}
@@ -149,10 +147,14 @@ func TestKeepGoingDoesNotKillSiblings(t *testing.T) {
 	}
 	t.Setenv("DATAMITSU_MAX_PARALLEL_WORKERS", "2")
 	e := NewExecutor(root, false, false, appManager, nil)
-	results := e.executeTasksParallel(context.Background(), []Task{
+	groups, err := e.Execute(context.Background(), &ExecutionPlan{ConfigName: "", FailOn: "", Skipped: nil, Groups: []TaskGroup{{Tasks: []Task{
 		lintTask(t, "fails", config.ToolScopePerProject, filepath.Join(root, "a")),
 		lintTask(t, "slow", config.ToolScopePerProject, filepath.Join(root, "b")),
-	}, func() { t.Error("keep-going triggered fail-fast") })
+	}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := groups[0].Results
 
 	byTool := map[string]ExecutionResult{}
 	for _, r := range results {
@@ -656,7 +658,7 @@ func TestFailFastKilledSiblingIsStartedAndCancelled(t *testing.T) {
 			groups, err := e.Execute(context.Background(), &ExecutionPlan{
 				ConfigName: "",
 				FailOn:     "",
-				Skipped:    nil, Groups: []TaskGroup{{Priority: 1, Tasks: []Task{
+				Skipped:    nil, Groups: []TaskGroup{{Tasks: []Task{
 					lintTask(t, "fails", config.ToolScopePerProject, filepath.Join(root, "a")),
 					lintTask(t, "slow", config.ToolScopePerProject, filepath.Join(root, "b")),
 				}}},

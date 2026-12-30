@@ -952,7 +952,7 @@ func ValidateTools(tools MapOfTools, parsers MapOfParsers, apps binmanager.MapOf
 	}
 	sort.Strings(toolNames)
 
-	var errs []string
+	errs := toolDependencyErrors(tools, toolNames)
 	for _, toolName := range toolNames {
 		if toolName == BuiltinToolName || toolName == BuiltinFixDriverName {
 			errs = append(errs, fmt.Sprintf("tool %q: the key is reserved for built-in checks; rename the tools entry and its references", toolName))

@@ -78,7 +78,7 @@ func parseTask(module, parser string) Task {
 		inherited:    zerovalue_toolenv.Inherited{},
 		ID:           "",
 		Operation:    "",
-		OpConfig:     config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil},
+		OpConfig:     config.ToolOperation{App: "", Args: nil, Scope: "", Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil},
 		Files:        nil,
 		ProjectPath:  "",
 		UnitDir:      "",
@@ -280,12 +280,12 @@ func TestExecuteBatchChunkParses(t *testing.T) {
 		Operation:    config.OpLint,
 		Tool:         config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, Name: "eslint", OutputParser: &config.OutputParser{Module: "core", Parser: "eslint"}},
 		OpConfig: config.ToolOperation{
-			Args:              nil,
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Args:         nil,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -340,7 +340,7 @@ func TestParserReadsOutputWithoutANSI(t *testing.T) {
 	executor.SetParser(fp)
 	task := parseTask("core", "yamllint")
 	task.ToolName, task.Operation = "yamllint", config.OpLint
-	task.OpConfig = config.ToolOperation{Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "yamllint", Scope: config.ToolScopePerProject}
+	task.OpConfig = config.ToolOperation{Args: nil, Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "yamllint", Scope: config.ToolScopePerProject}
 	task.ProjectPath = tmpDir
 
 	result := executor.executeTask(context.Background(), task)
@@ -388,7 +388,7 @@ func TestExecuteBatchStampsASingleFile(t *testing.T) {
 				ToolName:     "vale",
 				Operation:    config.OpLint,
 				Tool:         config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, Name: "vale", OutputParser: &config.OutputParser{Module: "core", Parser: "vale"}},
-				OpConfig:     config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Priority: 0, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "vale", Scope: config.ToolScopeRepository, Args: []string{"{files}"}},
+				OpConfig:     config.ToolOperation{Arity: "", Granularity: "", Globs: nil, ExcludeGlobs: nil, Cache: nil, InvalidateOn: nil, Env: nil, InheritEnv: nil, FailOn: "", Input: "", LSP: nil, Output: "", ManagedConfigRefs: nil, App: "vale", Scope: config.ToolScopeRepository, Args: []string{"{files}"}},
 				Files:        files,
 				ProjectPath:  tmpDir,
 			})
@@ -463,11 +463,11 @@ func TestExecuteBatchChunksParallelMergesDiagnostics(t *testing.T) {
 		Operation:    config.OpLint,
 		Tool:         config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, Name: "eslint", OutputParser: &config.OutputParser{Module: "core", Parser: "eslint"}},
 		OpConfig: config.ToolOperation{
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
@@ -540,11 +540,11 @@ func TestExecuteBatchRunsOnceWhenArgsIgnoreFiles(t *testing.T) {
 		Operation:    config.OpLint,
 		Tool:         config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, Name: "tsc", OutputParser: &config.OutputParser{Module: "core", Parser: "tsc"}},
 		OpConfig: config.ToolOperation{
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,

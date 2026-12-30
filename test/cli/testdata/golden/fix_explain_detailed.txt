@@ -1,12 +1,12 @@
 
 Execution Plan for 'fix' operation (datamitsu.config):
 
-Priority Group 1 (priority: 0):
-  ┌─ alpha
+Process limit: 2
+
+  ┌─ 1: alpha
   │  Scope: repository
   │  Command: alpha-bin --write
   │  Working Dir: <TMP>
   │  Files: whole project
   │
-  Parallelization: Single task (sequential)
 

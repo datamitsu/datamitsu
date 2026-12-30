@@ -359,11 +359,11 @@ func TestAFormattersStdoutReachesNoParser(t *testing.T) {
 		Operation:    config.OpFix,
 		Tool:         config.Tool{ProjectTypes: nil, Skip: false, SkipReason: "", Operations: nil, Name: "fmt", OutputParser: &config.OutputParser{Module: "core", Parser: "gcc"}},
 		OpConfig: config.ToolOperation{
-			Arity:             "",
-			Granularity:       "",
-			Globs:             nil,
-			ExcludeGlobs:      nil,
-			Priority:          0,
+			Arity:        "",
+			Granularity:  "",
+			Globs:        nil,
+			ExcludeGlobs: nil,
+
 			Cache:             nil,
 			InvalidateOn:      nil,
 			Env:               nil,
