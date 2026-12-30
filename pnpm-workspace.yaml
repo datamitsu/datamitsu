@@ -10,11 +10,9 @@ audit:
 autoInstallPeers: true
 blockExoticSubdeps: true
 catalog:
-  "@shibanet0/datamitsu-config": 0.0.0-unstable.20261229.3c67b14
+  "@shibanet0/datamitsu-config": 0.0.0-unstable.20261230.f8d66f5
 dangerouslyAllowAllBuilds: false
 dedupeDirectDeps: true
-dedupePeerDependents: true
-enableGlobalVirtualStore: true
 enablePrePostScripts: false
 engineStrict: true
 hoistPattern: []
@@ -27,6 +25,8 @@ minimumReleaseAgeExclude:
 optimisticRepeatInstall: true
 overrides:
   "@docusaurus/plugin-ideal-image": 3.10.2
+  "@shibanet0/datamitsu-config": "catalog:"
+  datamitsu-config-workspace: link:../../../../../ghq/github.com/shibanet0/datamitsu-config
 packages:
   - inspector
   - packaging/action
@@ -52,3 +52,4 @@ unsafePerm: false
 updateNotifier: false
 verifyDepsBeforeRun: install
 verifyStoreIntegrity: true
+virtualStoreType: global

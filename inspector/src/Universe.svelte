@@ -80,12 +80,11 @@
         </p>
       </div>
       <div class="scene-controls segmented" role="group" aria-label="Scene layout">
-        {#each ["sphere", "helix", "clusters"] as layout (layout)}<button
-            aria-pressed={route.layout === layout}
-            onclick={() => (route.layout = layout)}
-          >
+        {#each ["sphere", "helix", "clusters"] as layout (layout)}
+          <button aria-pressed={route.layout === layout} onclick={() => (route.layout = layout)}>
             {layout}
-          </button>{/each}
+          </button>
+        {/each}
       </div>
       <div class="camera-controls">
         <button
@@ -102,9 +101,11 @@
         </button><button aria-label="Reset camera" onclick={() => scene?.reset()}>⤾</button>
       </div>
       <div class="stats">
-        {#each counters as [shown, total, label] (label)}<div>
+        {#each counters as [shown, total, label] (label)}
+          <div>
             <strong>{shown}</strong><span>{shown === total ? label : `of ${total} ${label}`}</span>
-          </div>{/each}
+          </div>
+        {/each}
       </div>
       <p class="scene-hint">DRAG TO ROTATE ↔ SELECT TO EXPLORE</p>
     </div>
@@ -115,28 +116,35 @@
       onClose={() => (route.app = "")}
     >
       <aside class="detail-panel app-detail" aria-label="App inspector">
-        {#if app}<p class="eyebrow">APP / INSPECTOR</p>
+        {#if app}
+          <p class="eyebrow">APP / INSPECTOR</p>
           <h2>{app.name}</h2>
           <span class="badge" style:color={runtimeColor(app.runtime)}>
             {runtimeNames[app.runtime] ?? app.runtime}
           </span>{#if app.version}<span class="badge">{app.version}</span>{/if}
           <p class="muted">{app.description}</p>
-          {#if app.officialUrl}<p class="app-link">
+          {#if app.officialUrl}
+            <p class="app-link">
               <a href={app.officialUrl} target="_blank" rel="noopener noreferrer">
                 {officialUrlLabel(app)} ↗
               </a>
-            </p>{/if}
+            </p>
+          {/if}
           <h3>TOOL DEFINITIONS · {tools.length}</h3>
-          {#each tools as tool (tool.id)}<button class="app-tool" onclick={() => showTool(tool.id)}>
+          {#each tools as tool (tool.id)}
+            <button class="app-tool" onclick={() => showTool(tool.id)}>
               <strong>{tool.id} ↗</strong><span>
                 {tool.operations.map((op) => `${op.kind} · ${op.scope}`).join(" / ")}
               </span>
-            </button>{:else}<p class="muted">
-              Available on demand. No automatic operation references this app.
-            </p>{/each}
-          {#if app.dependsOn.length}<h3>APP DEPENDENCIES</h3>
+            </button>
+          {:else}
+            <p class="muted">Available on demand. No automatic operation references this app.</p>
+          {/each}
+          {#if app.dependsOn.length}
+            <h3>APP DEPENDENCIES</h3>
             <div class="chips">
-              {#each app.dependsOn as dependency (dependency.alias)}<button
+              {#each app.dependsOn as dependency (dependency.alias)}
+                <button
                   onclick={() => {
                     route.q = "";
                     route.project = "";
@@ -145,18 +153,22 @@
                   }}
                 >
                   {dependency.alias}
-                </button>{/each}
-            </div>{/if}
+                </button>
+              {/each}
+            </div>
+          {/if}
           <h3>MANAGED FILES · {files.length}</h3>
-          {#each files as file (file.name)}<code class="managed-file">{file.name}</code>{:else}<p
-              class="muted"
-            >
-              No managed file declares ownership by these tools.
-            </p>{/each}
+          {#each files as file (file.name)}
+            <code class="managed-file">{file.name}</code>
+          {:else}
+            <p class="muted">No managed file declares ownership by these tools.</p>
+          {/each}
           <h3>RUN ON DEMAND</h3>
           <code class="command">datamitsu exec {app.name} -- --help</code>
-        {:else}<h2>No matching apps.</h2>
-          <p class="muted">Try another search or reset the filters.</p>{/if}
+        {:else}
+          <h2>No matching apps.</h2>
+          <p class="muted">Try another search or reset the filters.</p>
+        {/if}
       </aside>
     </DetailDrawer>
   </div>
@@ -165,36 +177,39 @@
     <div class="legend">
       <button aria-pressed={!route.runtime} onclick={() => (route.runtime = "")}>
         All <span>{selection.families.reduce((total, family) => total + family.count, 0)}</span>
-      </button>{#each selection.families as family (family.runtime)}<button
+      </button>{#each selection.families as family (family.runtime)}
+        <button
           class="runtime-filter"
           style:--runtime-color={runtimeColor(family.runtime)}
           aria-pressed={route.runtime === family.runtime}
           onclick={() => (route.runtime = family.runtime)}
         >
-          <span class="runtime-dot" style:--runtime-color={runtimeColor(family.runtime)}
-          ></span>{family.label} <span>{family.count}</span>
-        </button>{/each}
+          <span class="runtime-dot" style:--runtime-color={runtimeColor(family.runtime)}></span
+          >{family.label} <span>{family.count}</span>
+        </button>
+      {/each}
     </div>
   </div>
   <div class="runtime-distribution" role="group" aria-label="Runtime distribution">
-    {#each selection.families as family (family.runtime)}<button
+    {#each selection.families as family (family.runtime)}
+      <button
         title={`${family.label}: ${family.count} apps`}
         style:flex-grow={family.count}
         style:background={runtimeColor(family.runtime)}
         aria-label={`${family.label}: ${family.count} apps`}
         aria-pressed={route.runtime === family.runtime}
         onclick={() => (route.runtime = family.runtime)}
-      ></button>{/each}
+      ></button>
+    {/each}
   </div>
   <details class="app-directory">
     <summary>Browse matching apps · {apps.length} of {selection.totals.apps}</summary>
     <div class="chips">
-      {#each apps as item (item.name)}<button
-          aria-pressed={app?.name === item.name}
-          onclick={() => selectApp(item.name)}
-        >
+      {#each apps as item (item.name)}
+        <button aria-pressed={app?.name === item.name} onclick={() => selectApp(item.name)}>
           {item.name}
-        </button>{/each}
+        </button>
+      {/each}
     </div>
   </details>
   <p class="footnote">

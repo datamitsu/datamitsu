@@ -9,7 +9,7 @@ import {
   parseEvent,
   toNotice,
   toStatusUpdate,
-} from "./events";
+} from "./events.ts";
 
 test("parseEvent decodes a typed line", () => {
   const event = parseEvent(

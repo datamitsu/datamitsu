@@ -36,7 +36,7 @@ runs:
     - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       with:
         package_json_file: product/package.json
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: product/.node-version
         package-manager-cache: "false"
@@ -44,6 +44,10 @@ runs:
       with:
         cache: "false"
         go-version-file: product/go.mod
+    - name: Set up uv
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        enable-cache: false
     - name: Install product dependencies
       run: |
         pnpm install --frozen-lockfile
@@ -116,7 +120,7 @@ runs:
       with:
         args: release ${{ !(inputs.mode == 'stable' || inputs.mode == 'rc') && '--snapshot' || '' }} --skip=sign,publish --clean --config "${{ steps.release-config.outputs.path }}"
         distribution: goreleaser
-        version: v2.20.0
+        version: v2.20.7
         workdir: product
     - name: Assert WASM is in checksums.txt
       run: .github/scripts/assert-wasm-checksum.sh
@@ -222,14 +226,10 @@ runs:
         (cd dist/setup-action && sha256sum -- action.yml dist/index.mjs README.md > SHA256SUMS)
       shell: bash
       working-directory: product
-    - name: Install uv for wheel preparation
-      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      with:
-        enable-cache: false
     - name: Set up Ruby for gem preparation
       uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
       with:
-        ruby-version: "3.3"
+        ruby-version: "3.3.14"
     - env:
         UNSTABLE_VERSION: ${{ !(inputs.mode == 'stable' || inputs.mode == 'rc') && inputs.version || '' }}
         VERSION_TAG: ${{ (inputs.mode == 'stable' || inputs.mode == 'rc') && inputs.tag || '' }}

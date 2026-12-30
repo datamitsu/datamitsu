@@ -1,4 +1,4 @@
-#!/usr/bin/env tsx
+#!/usr/bin/env node
 
 // npm Publishing Flow
 //
@@ -200,7 +200,7 @@ async function buildPythonWheels() {
     const target = `${platform.pythonPlatform}-${platform.pythonArch}`;
 
     console.log(`\nBuilding wheel for ${target}...`);
-    const buildResult = await execSafe("uv build --wheel", PYTHON_DIR, {
+    const buildResult = await execSafe("pnpm dm exec uv -- build --wheel", PYTHON_DIR, {
       DATAMITSU_TARGET_ARCH: platform.pythonArch,
       DATAMITSU_TARGET_PLATFORM: platform.pythonPlatform,
     });
@@ -573,7 +573,7 @@ async function publishPyPI(isDryRun = true) {
     console.log("\n[DRY RUN] Would publish datamitsu wheels");
   } else {
     console.log("\n📤 Publishing wheels...");
-    const result = await execSafe("uv publish", PYTHON_DIR);
+    const result = await execSafe("pnpm dm exec uv -- publish", PYTHON_DIR);
 
     if (result.success) {
       console.log("✓ Published all wheels");
@@ -710,9 +710,9 @@ async function main() {
 
       console.log("\n✅ All packages prepared!");
       console.log("\nTo publish:");
-      console.log("  npm:    tsx pack.ts publish [--dry-run]");
-      console.log("  Python: tsx pack.ts publish-python [--dry-run]");
-      console.log("  Ruby:   tsx pack.ts publish-ruby [--dry-run]");
+      console.log("  npm:    node packaging/pack.ts publish [--dry-run]");
+      console.log("  Python: node packaging/pack.ts publish-python [--dry-run]");
+      console.log("  Ruby:   node packaging/pack.ts publish-ruby [--dry-run]");
       break;
     }
 
@@ -765,7 +765,7 @@ async function main() {
 
     default: {
       console.log(`
-Usage: tsx pack.ts <command>
+Usage: node packaging/pack.ts <command>
 
 Commands:
   clean              Clean npm packages
@@ -779,14 +779,14 @@ Commands:
   all                Prepare npm, Python, and Ruby packages
 
 Examples:
-  tsx pack.ts prepare
-  tsx pack.ts publish --dry-run
-  tsx pack.ts prepare-python
-  tsx pack.ts build-python
-  tsx pack.ts publish-python --dry-run
-  tsx pack.ts prepare-ruby
-  tsx pack.ts publish-ruby --dry-run
-  VERSION=1.0.0 tsx pack.ts all
+  node packaging/pack.ts prepare
+  node packaging/pack.ts publish --dry-run
+  node packaging/pack.ts prepare-python
+  node packaging/pack.ts build-python
+  node packaging/pack.ts publish-python --dry-run
+  node packaging/pack.ts prepare-ruby
+  node packaging/pack.ts publish-ruby --dry-run
+  VERSION=1.0.0 node packaging/pack.ts all
 
 Note: Binaries are built by GoReleaser. This script only handles packaging.
       The lib/ directory (programmable API) is built by Taskfile (pack:build-api).

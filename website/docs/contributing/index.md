@@ -65,8 +65,8 @@ Help other users:
 ### Prerequisites
 
 - Go 1.21 or later
-- Node.js 20 or later (for website development)
-- pnpm (for website dependencies)
+- The Node.js version pinned in the repository's [`.node-version`](https://github.com/datamitsu/datamitsu/blob/main/.node-version)
+- The pnpm version in the root `package.json`
 
 ### Building from Source
 
@@ -83,6 +83,8 @@ go test ./...
 ```
 
 ### Working on Documentation
+
+The workspace install runs the root `postinstall` hook. It uses Datamitsu's managed `uv` to install Python dependencies for type checking.
 
 ```bash
 # Navigate to website directory

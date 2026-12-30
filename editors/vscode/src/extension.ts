@@ -7,11 +7,15 @@ import {
   type StreamInfo,
 } from "vscode-languageclient/node";
 
-import { type BinaryMode, resolveBinary } from "./binary";
-import { reportFormat } from "./format";
-import { InFlight } from "./inflight";
-import { buildInitializationOptions, describeEffectiveFormat, describeServedRoot } from "./options";
-import { JsonlProgress } from "./progress";
+import { type BinaryMode, resolveBinary } from "./binary.ts";
+import { reportFormat } from "./format.ts";
+import { InFlight } from "./inflight.ts";
+import {
+  buildInitializationOptions,
+  describeEffectiveFormat,
+  describeServedRoot,
+} from "./options.ts";
+import { JsonlProgress } from "./progress.ts";
 
 // The server reads these once per session (binary location, initializationOptions),
 // so a change to any of them takes a restart to apply.

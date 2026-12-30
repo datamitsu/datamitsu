@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "d313f646ee00e720139190305af1de67",
+  "pageSetHash": "989672f11642bf07d2b75fd0f7263163",
   "pages": [
     {
       "slug": "about",
@@ -42,8 +42,8 @@
       "url": "https://datamitsu.com/docs/contributing/index.md",
       "title": "Contributing to datamitsu",
       "description": "How to contribute to datamitsu development, documentation, and ecosystem",
-      "bytes": 7933,
-      "contentHash": "8ff875c6d35dd35e3fa0cecd6811f448"
+      "bytes": 8168,
+      "contentHash": "10cc2bb2a87bb9bc2b590be134a276eb"
     },
     {
       "slug": "contributing/showcase",

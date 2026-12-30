@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 describe("index module exports", () => {
   it("named imports work for all commands", async () => {
-    const { cache, check, exec, fix, lint, parseToolList, version } = await import("./index.js");
+    const { cache, check, exec, fix, lint, parseToolList, version } = await import("./index.ts");
     assert.equal(typeof fix, "function");
     assert.equal(typeof lint, "function");
     assert.equal(typeof check, "function");
@@ -17,7 +17,7 @@ describe("index module exports", () => {
   });
 
   it("default import contains all methods", async () => {
-    const { default: datamitsu } = await import("./index.js");
+    const { default: datamitsu } = await import("./index.ts");
     assert.equal(typeof datamitsu, "object");
     assert.equal(typeof datamitsu.fix, "function");
     assert.equal(typeof datamitsu.lint, "function");
@@ -31,7 +31,7 @@ describe("index module exports", () => {
   });
 
   it("named exports are the same references as default export methods", async () => {
-    const module_ = await import("./index.js");
+    const module_ = await import("./index.ts");
     assert.equal(module_.fix, module_.default.fix);
     assert.equal(module_.lint, module_.default.lint);
     assert.equal(module_.check, module_.default.check);

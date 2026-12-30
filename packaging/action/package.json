@@ -7,8 +7,8 @@
   "type": "module",
   "scripts": {
     "build": "tsdown",
-    "codegen": "tsx scripts/gen-hashes.ts",
-    "test": "node --import tsx --test 'src/**/*.test.ts'"
+    "codegen": "node scripts/gen-hashes.ts",
+    "test": "node --test 'src/**/*.test.ts'"
   },
   "devDependencies": {
     "@actions/core": "3.0.1",
@@ -17,10 +17,9 @@
     "@actions/tool-cache": "4.0.0",
     "@shibanet0/datamitsu-config": "catalog:",
     "@types/node": "26.6.12",
-    "tsdown": "0.23.10",
-    "tsx": "4.23.16"
+    "tsdown": "0.23.11"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=26.15.1"
   }
 }

@@ -4,8 +4,8 @@ import * as tc from "@actions/tool-cache";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 
-import { RELEASES, VERSION } from "./generated";
-import { resolveTarget } from "./platform";
+import { RELEASES, VERSION } from "./generated.ts";
+import { resolveTarget } from "./platform.ts";
 
 const TOOL = "datamitsu";
 const REPO = "datamitsu/datamitsu";

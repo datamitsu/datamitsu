@@ -3,7 +3,7 @@ import { beforeEach, describe, it, mock } from "node:test";
 
 const mockSpawn = mock.fn();
 
-mock.module("../spawn.js", {
+mock.module("../spawn.ts", {
   namedExports: {
     spawn: mockSpawn,
   },
@@ -136,13 +136,13 @@ describe("fix", () => {
       }),
     );
 
-    await fix({ config: ["./custom.config.js"] });
+    await fix({ config: ["./custom.config.ts"] });
 
     const call = mockSpawn.mock.calls[0];
     const arguments_ = call.arguments[0];
     const index = arguments_.indexOf("--config");
     assert.ok(index !== -1);
-    assert.equal(arguments_[index + 1], "./custom.config.js");
+    assert.equal(arguments_[index + 1], "./custom.config.ts");
   });
 
   it("fix with beforeConfig adds --before-config flag", async () => {
@@ -155,13 +155,13 @@ describe("fix", () => {
       }),
     );
 
-    await fix({ beforeConfig: ["./base.config.js"] });
+    await fix({ beforeConfig: ["./base.config.ts"] });
 
     const call = mockSpawn.mock.calls[0];
     const arguments_ = call.arguments[0];
     const index = arguments_.indexOf("--before-config");
     assert.ok(index !== -1);
-    assert.equal(arguments_[index + 1], "./base.config.js");
+    assert.equal(arguments_[index + 1], "./base.config.ts");
   });
 
   it("fix handles tool errors (exit code != 0) gracefully", async () => {
@@ -240,15 +240,15 @@ describe("fix", () => {
       }),
     );
 
-    await fix({ config: ["./a.config.js", "./b.config.js"] });
+    await fix({ config: ["./a.config.ts", "./b.config.ts"] });
 
     const call = mockSpawn.mock.calls[0];
     const arguments_ = call.arguments[0];
     const firstIndex = arguments_.indexOf("--config");
     assert.ok(firstIndex !== -1);
-    assert.equal(arguments_[firstIndex + 1], "./a.config.js");
+    assert.equal(arguments_[firstIndex + 1], "./a.config.ts");
     const secondIndex = arguments_.indexOf("--config", firstIndex + 1);
     assert.ok(secondIndex !== -1);
-    assert.equal(arguments_[secondIndex + 1], "./b.config.js");
+    assert.equal(arguments_[secondIndex + 1], "./b.config.ts");
   });
 });

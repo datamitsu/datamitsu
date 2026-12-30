@@ -6,7 +6,7 @@ import {
   type Disposable,
   isCancellation,
   REQUEST_CANCELLED,
-} from "./cancellation";
+} from "./cancellation.ts";
 
 // cancellationError mirrors vscode.CancellationError: an Error named "Canceled".
 // DOMException takes its name as an argument, so the name is never reassigned.

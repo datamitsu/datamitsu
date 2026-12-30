@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CancellationSource, type CancellationToken } from "./cancellation";
-import { InFlight } from "./inflight";
+import { CancellationSource, type CancellationToken } from "./cancellation.ts";
+import { InFlight } from "./inflight.ts";
 
 function deferred<T>(): {
   promise: Promise<T>;

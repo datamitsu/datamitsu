@@ -1,8 +1,8 @@
-import type { PlanJSON, SpawnRaw } from "../types.js";
+import type { PlanJSON, SpawnRaw } from "../types.ts";
 
-import { extractAllJSON } from "../json.js";
-import { spawn } from "../spawn.js";
-import { buildArguments, createToolCommand, type ToolCommandOptions } from "../tool-command.js";
+import { extractAllJSON } from "../json.ts";
+import { spawn } from "../spawn.ts";
+import { buildArguments, createToolCommand, type ToolCommandOptions } from "../tool-command.ts";
 
 export type CheckOptions = ToolCommandOptions;
 

@@ -4,6 +4,8 @@ This website is built using [Docusaurus](https://docusaurus.io/), a modern stati
 
 ## Installation
 
+The workspace `postinstall` hook uses Datamitsu's managed `uv`.
+
 ```bash
 pnpm install
 ```

@@ -12,10 +12,10 @@
     "build": "pnpm dm exec task -- build",
     "demo:capture": "pnpm dm exec task demo:capture",
     "generate:go-config": "node config/scripts/generate-go-config.ts",
-    "postinstall": "pnpm dm exec task -- build:lib",
-    "pack:clean": "tsx packaging/pack.ts clean",
-    "pack:prepare": "tsx packaging/pack.ts prepare",
-    "pack:publish": "tsx packaging/pack.ts publish",
+    "postinstall": "pnpm dm exec task -- postinstall",
+    "pack:clean": "node packaging/pack.ts clean",
+    "pack:prepare": "node packaging/pack.ts prepare",
+    "pack:publish": "node packaging/pack.ts publish",
     "prepare": "datamitsu init --quiet",
     "pull:node": "./datamitsu devtools pull-node --no-auto-config ./config/src/nodeApps.json",
     "pull:node:update": "./datamitsu devtools pull-node --no-auto-config --update ./config/src/nodeApps.json",
@@ -28,24 +28,27 @@
     "test": "go test -coverprofile=coverage.out ./...",
     "test:coverage": "go test -coverprofile=coverage.out ./... && go tool cover -func=coverage.out | grep total",
     "test:coverage:all": "bash scripts/coverage-all.sh",
-    "test:packaging": "tsx --test packaging/*.test.ts",
-    "test:packaging:launcher-smoke": "env DATAMITSU_TEST_REQUIRE_REPLAY=1 tsx --test packaging/npm-launcher.test.ts",
+    "test:packaging": "node --test packaging/*.test.ts",
+    "test:packaging:launcher-smoke": "env DATAMITSU_TEST_REQUIRE_REPLAY=1 node --test packaging/npm-launcher.test.ts",
     "test:release": "pnpm dm exec task -- test:release"
+  },
+  "dependencies": {
+    "datamitsu-config-workspace": "link:../../../../../ghq/github.com/shibanet0/datamitsu-config"
   },
   "devDependencies": {
     "@shibanet0/datamitsu-config": "catalog:",
     "@types/node": "26.6.12",
-    "tsdown": "0.23.10"
+    "tsdown": "0.23.11"
   },
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.30.1",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=26.15.1"
   },
   "devEngines": {
     "runtime": {
       "name": "node",
       "onFail": "warn",
-      "version": ">=26.15.0"
+      "version": ">=26.15.1"
     }
   }
 }

@@ -1,7 +1,7 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
 
-import { downloadBundled, type DownloadDependencies } from "./download";
+import { downloadBundled, type DownloadDependencies } from "./download.ts";
 
 export type BinaryMode = "auto" | "bundled" | "system";
 

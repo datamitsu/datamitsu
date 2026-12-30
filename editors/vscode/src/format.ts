@@ -1,4 +1,4 @@
-import { type CancellationToken, isCancellation } from "./cancellation";
+import { type CancellationToken, isCancellation } from "./cancellation.ts";
 
 // reportFormat runs one format request and logs it to the output channel. A count
 // of 0 is not "no change": when the buffer already matched disk the server fixes

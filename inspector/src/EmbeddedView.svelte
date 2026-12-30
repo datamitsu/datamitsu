@@ -96,9 +96,10 @@
 </script>
 
 <main
-  class="embedded"
-  class:embedded-strip={route.view === "blueprints"}
-  class:embedded-minimal={minimal}
+  class={[
+    "embedded",
+    { "embedded-minimal": minimal, "embedded-strip": route.view === "blueprints" },
+  ]}
   aria-label={`datamitsu ${route.view} snapshot`}
 >
   {#if route.view === "blueprints"}
@@ -112,17 +113,18 @@
       role="img"
       aria-label={groups.map((group) => `${group.label}: ${group.count}`).join(", ")}
     >
-      {#each groups as group (group.runtime)}<span
-          style:flex-grow={group.count}
-          style:background={runtimeColor(group.runtime)}
-        ></span>{/each}
+      {#each groups as group (group.runtime)}
+        <span style:flex-grow={group.count} style:background={runtimeColor(group.runtime)}></span>
+      {/each}
     </div>
     <ul class="embed-legend">
-      {#each groups as group (group.runtime)}<li>
+      {#each groups as group (group.runtime)}
+        <li>
           <i style:background={runtimeColor(group.runtime)}></i><span>{group.label}</span><strong>
             {group.count}
           </strong>
-        </li>{/each}
+        </li>
+      {/each}
     </ul>
     {#if !apps.length}<p>No apps match these filters.</p>{/if}
   {:else if route.view === "operations"}
@@ -131,9 +133,10 @@
         Resolved configuration
       </span>
     </div>
-    {#each tools as tool (tool.id)}<details class="embed-tool" open={tool.id === route.tool}>
+    {#each tools as tool (tool.id)}
+      <details class="embed-tool" open={tool.id === route.tool}>
         <summary>
-          <strong>{tool.id}</strong><span class:skipped={tool.skipped} class="badge">
+          <strong>{tool.id}</strong><span class={["badge", { skipped: tool.skipped }]}>
             {tool.skipped ? "Skipped" : "Enabled"}
           </span><span class="muted">
             {[...new Set(tool.operations.map((op) => op.scope))].join(" · ")}
@@ -142,16 +145,21 @@
         <div class="embed-tool-body">
           <h1>{tool.name}</h1>
           {#if tool.skipReason}<p>{tool.skipReason}</p>{/if}
-          {#each tool.operations as op, index (index)}<article>
+          {#each tool.operations as op, index (index)}
+            <article>
               <h2>{op.kind} <span class="muted">via {op.app}</span></h2>
               <p>{op.scope}{op.dependsOn?.length ? ` · After ${op.dependsOn.join(", ")}` : ""}</p>
               <p>Patterns: <code>{op.globs.join(", ") || "All files"}</code></p>
-              {#if op.excludeGlobs.length}<p>
-                  Excluded: <code>{op.excludeGlobs.join(", ")}</code>
-                </p>{/if}
-            </article>{/each}
+              {#if op.excludeGlobs.length}
+                <p>Excluded: <code>{op.excludeGlobs.join(", ")}</code></p>
+              {/if}
+            </article>
+          {/each}
         </div>
-      </details>{:else}<p>No tools match these filters.</p>{/each}
+      </details>
+    {:else}
+      <p>No tools match these filters.</p>
+    {/each}
     <p class="footnote">Status reflects configuration, not an execution plan.</p>
   {:else if minimal}
     <div class="map-panel embed-map">
@@ -160,51 +168,54 @@
         aria-label="App orbit, grouped by runtime. An accessible app directory follows."
       ></canvas>
       <div bind:this={labels} class="scene-labels"></div>
-      {#if hoveredApp}<p
-          class="orbit-tip"
-          aria-hidden="true"
-          style:left={`${tip.x}px`}
-          style:top={`${tip.y}px`}
-        >
+      {#if hoveredApp}
+        <p class="orbit-tip" aria-hidden="true" style:left={`${tip.x}px`} style:top={`${tip.y}px`}>
           <strong>{hoveredApp.name}</strong><span>
             {runtimeNames[hoveredApp.runtime] ?? hoveredApp.runtime}{hoveredApp.version
               ? ` · ${hoveredApp.version}`
               : ""}
           </span>
-        </p>{/if}
+        </p>
+      {/if}
     </div>
     <div class="minimal-rail">
       <div class="runtime-strip">
         <div class="legend">
           <button aria-pressed={!runtime} onclick={() => (runtime = "")}>
             All <span>{selection.families.reduce((total, family) => total + family.count, 0)}</span>
-          </button>{#each groups as group (group.runtime)}<button
+          </button>{#each groups as group (group.runtime)}
+            <button
               class="runtime-filter"
               style:--runtime-color={runtimeColor(group.runtime)}
               aria-pressed={runtime === group.runtime}
               onclick={() => (runtime = runtime === group.runtime ? "" : group.runtime)}
             >
-              <span class="runtime-dot" style:--runtime-color={runtimeColor(group.runtime)}
-              ></span>{group.label} <span>{group.count}</span>
-            </button>{/each}
+              <span class="runtime-dot" style:--runtime-color={runtimeColor(group.runtime)}></span
+              >{group.label} <span>{group.count}</span>
+            </button>
+          {/each}
         </div>
       </div>
       <div class="runtime-distribution" role="group" aria-label="Runtime distribution">
-        {#each groups as group (group.runtime)}<button
+        {#each groups as group (group.runtime)}
+          <button
             title={`${group.label}: ${group.count} apps`}
             style:flex-grow={group.count}
             style:background={runtimeColor(group.runtime)}
             aria-label={`${group.label}: ${group.count} apps`}
             aria-pressed={runtime === group.runtime}
             onclick={() => (runtime = runtime === group.runtime ? "" : group.runtime)}
-          ></button>{/each}
+          ></button>
+        {/each}
       </div>
       <!-- The minimal preset shows no chrome, but a pointer is not the only way in:
         the directory stays for a screen reader and for the keyboard. -->
       <ul class="sr-only">
-        {#each apps as app (app.name)}<li>
+        {#each apps as app (app.name)}
+          <li>
             <a href={appURL(app.name)} target="_blank" rel="noopener">{app.name} {app.version}</a>
-          </li>{/each}
+          </li>
+        {/each}
       </ul>
       <p class="minimal-footer">
         <strong>{data.name}</strong><a href={fullURL} target="_blank" rel="noopener">
@@ -224,29 +235,31 @@
       </div>
     </div>
     <ul class="embed-legend">
-      {#each groups as group (group.runtime)}<li>
+      {#each groups as group (group.runtime)}
+        <li>
           <i style:background={runtimeColor(group.runtime)}></i><span>{group.label}</span><strong>
             {group.count}
           </strong>
-        </li>{/each}
+        </li>
+      {/each}
     </ul>
     <details class="app-directory">
       <summary>App directory · {apps.length}</summary>
       <div class="chips">
-        {#each apps as app (app.name)}<button
-            aria-pressed={selected === app.name}
-            onclick={() => (selected = app.name)}
-          >
+        {#each apps as app (app.name)}
+          <button aria-pressed={selected === app.name} onclick={() => (selected = app.name)}>
             {app.name}
-          </button>{/each}
+          </button>
+        {/each}
       </div>
     </details>
-    {#if selected}{@const app = apps.find((item) => item.name === selected)}{#if app}<p
-          class="embed-selection"
-          role="status"
-        >
-          <strong>{app.name}</strong> · {app.runtime}
-          {app.version}<br />{app.description}
-        </p>{/if}{/if}
+    {#if selected}
+      {const app = $derived(apps.find((item) => item.name === selected))}
+      {#if app}
+        <p class="embed-selection" role="status">
+          <strong>{app.name}</strong> · {app.runtime} {app.version}<br />{app.description}
+        </p>
+      {/if}
+    {/if}
   {/if}
 </main>

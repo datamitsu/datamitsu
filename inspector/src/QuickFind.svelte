@@ -90,7 +90,8 @@
     aria-label="Search configuration"
   />
   <div class="quick-results" bind:this={results}>
-    {#each matches as entry (entry.kind + "/" + entry.label)}<button
+    {#each matches as entry (entry.kind + "/" + entry.label)}
+      <button
         class="quick-result"
         onclick={() => {
           dialog.close();
@@ -102,7 +103,10 @@
         </span><span class="quick-title">
           <strong>{entry.label}</strong><span>{entry.description}</span>
         </span><span class="mono muted">{entry.kind}</span>
-      </button>{:else}<p class="empty">No matches. Try another search.</p>{/each}
+      </button>
+    {:else}
+      <p class="empty">No matches. Try another search.</p>
+    {/each}
   </div>
   <div class="quick-footer">
     <span>Showing {matches.length} results</span><span>↑ ↓ Navigate · ↵ Open · Esc Close</span>

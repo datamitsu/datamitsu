@@ -1,6 +1,6 @@
-import type { SpawnRaw } from "../types.js";
+import type { SpawnRaw } from "../types.ts";
 
-import { spawn } from "../spawn.js";
+import { spawn } from "../spawn.ts";
 
 export interface CacheClearOptions {
   all?: boolean;

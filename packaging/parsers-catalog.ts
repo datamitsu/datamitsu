@@ -8,7 +8,7 @@
 // only changes when the parsers actually change.
 //
 //   datamitsu devtools parsers list --wasm <module>.wasm --json \
-//     | tsx packaging/parsers-catalog.ts > website/docs/reference/parser-catalog.md
+//     | node packaging/parsers-catalog.ts > website/docs/reference/parser-catalog.md
 
 import process from "node:process";
 import { pathToFileURL } from "node:url";

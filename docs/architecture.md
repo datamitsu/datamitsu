@@ -265,7 +265,7 @@ Tool operation arguments support template placeholders that the executor resolve
 - Provides `@datamitsu/datamitsu` npm package exports: `fix`, `lint`, `check`, `exec`, `cache`, `version`
 - Workspace member in `pnpm-workspace.yaml` (`@datamitsu/programmable-api-js`)
 - Build flow: `pnpm build` (tsdown) -> `pnpm copy-to-package` (copies dist to `packaging/npm/datamitsu/lib/`)
-- Tests: `node --experimental-test-module-mocks --import tsx --test src/**/*.test.ts`
+- Tests: `pnpm --filter @datamitsu/programmable-api-js test`
 - Key files: `index.ts` (entry point with named + default exports), `spawn.ts` (process spawning via tinyexec), `tool-command.ts` (shared command factory for fix/lint), `json.ts` (JSON extraction from CLI output), `types.ts` (shared interfaces: PlanJSON, SpawnRaw)
 - `check.ts` handles multi-JSON extraction (fix+lint plans) separately from the shared factory
 - Imports `getExePath` from `@datamitsu/datamitsu/get-exe.js` to locate the Go binary

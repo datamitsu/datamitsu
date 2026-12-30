@@ -1,6 +1,6 @@
-import type { SpawnRaw } from "../types.js";
+import type { SpawnRaw } from "../types.ts";
 
-import { spawn, spawnWithBinaryStdout } from "../spawn.js";
+import { spawn, spawnWithBinaryStdout } from "../spawn.ts";
 
 export type BinaryExecOptions = Omit<ExecOptions, "stdio"> & {
   encoding: "buffer";

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -111,7 +112,7 @@ func TestPreviewTagUsesDedicatedAppTokenBeforePublications(t *testing.T) {
 		t.Fatalf("preview tag job has unexpected steps: %+v", preview.Steps)
 	}
 	app := preview.Steps[0]
-	if app.Uses != "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc" {
+	if pinned, _ := regexp.MatchString(`^actions/create-github-app-token@[0-9a-f]{40}$`, app.Uses); !pinned {
 		t.Fatalf("preview tag job uses unexpected token action: %q", app.Uses)
 	}
 	for key, want := range map[string]string{

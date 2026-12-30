@@ -2,7 +2,7 @@ import {
   createToolCommand,
   type ToolCommandOptions,
   type ToolCommandResult,
-} from "../tool-command.js";
+} from "../tool-command.ts";
 
 export type FixOptions = ToolCommandOptions;
 export type FixResult = ToolCommandResult;

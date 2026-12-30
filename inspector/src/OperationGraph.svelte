@@ -94,7 +94,7 @@
     <p class="muted">An arrow points from a prerequisite to the operation that waits for it.</p>
     <div class="diagrams" aria-label="Connected dependency groups">
       {#each diagrams as diagram, i (i)}
-        <div class="diagram-cell" class:wide={diagram.width > step + nodeWidth + 16}>
+        <div class={["diagram-cell", { wide: diagram.width > step + nodeWidth + 16 }]}>
           <div class="diagram" style:width={`${diagram.width + 2}px`}>
             <svg
               role="group"
@@ -118,7 +118,7 @@
               </defs>
               {#each diagram.paths as path (path)}
                 <path
-                  class:dimmed={active !== "" && path.from !== active && path.to !== active}
+                  class={{ dimmed: active !== "" && path.from !== active && path.to !== active }}
                   d={path.d}
                   fill="none"
                   stroke="var(--accent-base)"
@@ -130,8 +130,7 @@
                   role="button"
                   tabindex="0"
                   aria-label={`${node.name} · ${node.kind}${node.skipped ? " · skipped" : ""}`}
-                  class="graph-node"
-                  class:dimmed={active !== "" && !related.has(node.id)}
+                  class={["graph-node", { dimmed: active !== "" && !related.has(node.id) }]}
                   transform={`translate(${x} ${y})`}
                   onpointerenter={() => highlight(node.id)}
                   onpointerleave={releaseHighlight}
@@ -168,7 +167,9 @@
   <details class="dependency-text" open={!diagrams.length}>
     <summary>Dependencies as text</summary>
     {#each ["fix", "lint"] as kind (kind)}
-      {@const dependencies = graph.dependencies.filter(({ target }) => target.kind === kind)}
+      {const dependencies = $derived(
+        graph.dependencies.filter(({ target }) => target.kind === kind),
+      )}
       {#if dependencies.length}
         <section class="kind" aria-label={`${kind} dependencies`}>
           <h2>{kind === "fix" ? "Fix" : "Lint"}</h2>
@@ -208,8 +209,7 @@
       <div class="chips">
         {#each graph.isolated as node (node.id)}
           <button
-            class="badge"
-            class:dimmed={active !== "" && active !== node.id}
+            class={["badge", { dimmed: active !== "" && active !== node.id }]}
             onpointerenter={() => highlight(node.id)}
             onpointerleave={releaseHighlight}
             onfocus={() => (focused = node.id)}
