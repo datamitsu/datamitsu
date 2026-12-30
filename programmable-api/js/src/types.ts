@@ -1,22 +1,14 @@
-export interface GroupJSON {
-  parallelGroups: ParallelGroupJSON[];
-  priority: number;
-}
-
-export interface ParallelGroupJSON {
-  canRunInParallel: boolean;
-  tasks: TaskJSON[];
-}
-
 export interface PlanJSON {
+  configuration?: string;
   cwdPath: string;
-  groups: GroupJSON[];
+  maxWorkers: number;
   operation: string;
   rootPath: string;
   /**
    * Tools that will not run, and why. Always present; empty when none.
    */
   skipped: SkippedToolJSON[];
+  tasks: TaskJSON[];
 }
 
 export interface SkippedToolJSON {
@@ -38,11 +30,14 @@ export interface TaskJSON {
   args: string[];
   arity: string;
   coverage: string;
+  dependsOn?: number[];
   excludeGlobs?: string[];
+  failOn: string;
   fileCount: number;
   files: string[];
   globs?: string[];
   granularity: string;
+  id: number;
   scope: string;
   toolName: string;
   workingDir: string;

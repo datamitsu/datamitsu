@@ -5,7 +5,7 @@
   "siteTitle": "Datamitsu",
   "siteTagline": "Your toolchain deserves a home.",
   "pageCount": 57,
-  "pageSetHash": "777e637de5c93e87fa80885b5fccaaa1",
+  "pageSetHash": "b03af1a0ea936b09c0321432858cbf17",
   "pages": [
     {
       "slug": "about",
@@ -496,8 +496,8 @@
       "url": "https://datamitsu.com/docs/reference/js-api.md",
       "title": "JavaScript API",
       "description": "Programmatic API reference for the @datamitsu/datamitsu npm package",
-      "bytes": 15098,
-      "contentHash": "a83a669667f69e93fc048a787661646b"
+      "bytes": 14949,
+      "contentHash": "3f14f01e71f842786bb6a1341e92d536"
     },
     {
       "slug": "reference/parser-catalog",

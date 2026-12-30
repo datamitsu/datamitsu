@@ -19,9 +19,11 @@ describe("fix", () => {
   it("fix with explain='json' parses and returns PlanJSON", async () => {
     const planJSON = {
       cwdPath: "/root",
-      groups: [],
+      maxWorkers: 4,
       operation: "fix",
       rootPath: "/root",
+      skipped: [],
+      tasks: [],
     };
     mockSpawn.mock.mockImplementation(() =>
       Promise.resolve({

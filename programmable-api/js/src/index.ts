@@ -31,4 +31,4 @@ export { lint } from "./commands/lint.js";
 export type { LintOptions, LintResult } from "./commands/lint.js";
 export { version } from "./commands/version.js";
 export type { VersionResult } from "./commands/version.js";
-export type { GroupJSON, ParallelGroupJSON, PlanJSON, SpawnRaw, TaskJSON } from "./types.js";
+export type { PlanJSON, SkippedToolJSON, SpawnRaw, TaskJSON } from "./types.js";
