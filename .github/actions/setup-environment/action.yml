@@ -51,9 +51,6 @@ runs:
         restore-keys: |
           datamitsu-store-${{ hashFiles('package.json', 'pnpm-lock.yaml') }}
     - if: ${{ inputs.install-dependencies == 'true' && inputs.setup-node == 'true' }}
-      name: Set up uv
-      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-    - if: ${{ inputs.install-dependencies == 'true' && inputs.setup-node == 'true' }}
       name: Install dependencies
       run: pnpm install --frozen-lockfile
       shell: bash

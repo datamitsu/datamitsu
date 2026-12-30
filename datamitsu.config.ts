@@ -145,6 +145,12 @@ export default defineConfig({
   }
 
   config.apps ??= {};
+  const uvBinaries = config.runtimes.uv?.managed?.binaries;
+  if (!uvBinaries) {
+    throw new Error("Python packaging requires a managed uv runtime with pinned binaries");
+  }
+  config.apps.uv = { binary: { binaries: uvBinaries } };
+
   // GoCritic must use a decoder built with the Go toolchain whose export data it reads.
   const golangciLint = config.apps["golangci-lint"];
   delete golangciLint.binary;

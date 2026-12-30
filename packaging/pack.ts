@@ -200,7 +200,7 @@ async function buildPythonWheels() {
     const target = `${platform.pythonPlatform}-${platform.pythonArch}`;
 
     console.log(`\nBuilding wheel for ${target}...`);
-    const buildResult = await execSafe("uv build --wheel", PYTHON_DIR, {
+    const buildResult = await execSafe("pnpm dm exec uv -- build --wheel", PYTHON_DIR, {
       DATAMITSU_TARGET_ARCH: platform.pythonArch,
       DATAMITSU_TARGET_PLATFORM: platform.pythonPlatform,
     });
@@ -573,7 +573,7 @@ async function publishPyPI(isDryRun = true) {
     console.log("\n[DRY RUN] Would publish datamitsu wheels");
   } else {
     console.log("\n📤 Publishing wheels...");
-    const result = await execSafe("uv publish", PYTHON_DIR);
+    const result = await execSafe("pnpm dm exec uv -- publish", PYTHON_DIR);
 
     if (result.success) {
       console.log("✓ Published all wheels");

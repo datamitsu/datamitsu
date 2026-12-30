@@ -84,7 +84,7 @@ go test ./...
 
 ### Working on Documentation
 
-Make sure `uv` is on `PATH`. The workspace install runs the root `postinstall` hook, which installs Python dependencies for type checking.
+The workspace install runs the root `postinstall` hook. It uses Datamitsu's managed `uv` to install Python dependencies for type checking.
 
 ```bash
 # Navigate to website directory

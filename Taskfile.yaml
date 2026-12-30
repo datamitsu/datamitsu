@@ -223,7 +223,7 @@ tasks:
     desc: Dry-run npm publish
   postinstall:
     cmds:
-      - uv sync --project packaging/python --locked --only-group dev --no-install-project
+      - pnpm dm exec uv -- sync --project packaging/python --locked --only-group dev --no-install-project
     deps:
       - "build:lib"
     desc: Build embedded assets and install Python packaging development dependencies
