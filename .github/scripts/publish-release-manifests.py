@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -60,7 +61,8 @@ def gh_api(method, path, payload=None, expected=(200,), missing_ok=False):
             body = response.read()
             return json.loads(body) if body else None
     except urllib.error.HTTPError as error:
-        body = error.read()
+        with error:
+            body = error.read()
         try:
             body_json = json.loads(body) if body else None
         except json.JSONDecodeError:
@@ -473,13 +475,28 @@ def verify_winget_version_directory(repository, commit_sha, version, files):
 def require_ancestor(repository, base_sha, head_sha, message):
     if base_sha == head_sha:
         return
-    comparison = gh_api("GET", f"/repos/{repository}/compare/{base_sha}...{head_sha}")
-    require(
-        comparison.get("base_commit", {}).get("sha") == base_sha
-        and comparison.get("merge_base_commit", {}).get("sha") == base_sha
-        and comparison.get("status") == "ahead",
-        message,
-    )
+    # Compare includes file diffs on page one. Ancestry only needs the metadata.
+    path = f"/repos/{repository}/compare/{base_sha}...{head_sha}?per_page=1&page=2"
+    for delay in (1, 2, 4, 0):
+        try:
+            comparison = gh_api("GET", path)
+        except ValueError as error:
+            cause = error.__cause__
+            if (
+                not delay
+                or not isinstance(cause, urllib.error.HTTPError)
+                or cause.code != 422
+            ):
+                raise
+            time.sleep(delay)
+            continue
+        require(
+            comparison.get("base_commit", {}).get("sha") == base_sha
+            and comparison.get("merge_base_commit", {}).get("sha") == base_sha
+            and comparison.get("status") == "ahead",
+            message,
+        )
+        return
 
 
 def require_winget_targets_unchanged(parent_sha, master_sha, expected_files):
