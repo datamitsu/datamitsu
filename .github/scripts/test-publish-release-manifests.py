@@ -10,7 +10,7 @@ from contextlib import redirect_stdout
 from email.message import Message
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 SCRIPT = Path(__file__).with_name("publish-release-manifests.py")
 SPEC = importlib.util.spec_from_file_location("publish_release_manifests", SCRIPT)
@@ -29,6 +29,57 @@ class ReleaseManifestTests(unittest.TestCase):
         token = patch.dict(PUBLISHER.os.environ, {"GH_TOKEN": "offline-fixture"})
         token.start()
         self.addCleanup(token.stop)
+
+    def test_winget_compare_retries_only_http_422(self):
+        repository = "microsoft/winget-pkgs"
+        base, head = "a" * 40, "b" * 40
+        url = f"https://api.github.com/repos/{repository}/compare/{base}...{head}?per_page=1&page=2"
+        for codes, delays, failure in (
+            ((422, 200), (1,), None),
+            ((422, 422, 422, 422), (1, 2, 4), 422),
+            ((403,), (), 403),
+        ):
+            with self.subTest(codes=codes):
+                response = MagicMock()
+                response.__enter__.return_value.status = 200
+                response.__enter__.return_value.read.return_value = json.dumps(
+                    {
+                        "base_commit": {"sha": base},
+                        "merge_base_commit": {"sha": base},
+                        "status": "ahead",
+                    }
+                ).encode()
+                outcomes = [
+                    response
+                    if code == 200
+                    else urllib.error.HTTPError(
+                        url, code, "test failure", Message(), io.BytesIO(b"{}")
+                    )
+                    for code in codes
+                ]
+                with (
+                    patch.object(
+                        PUBLISHER.urllib.request, "urlopen", side_effect=outcomes
+                    ) as request,
+                    patch("time.sleep") as sleep,
+                ):
+                    if failure is None:
+                        PUBLISHER.require_ancestor(repository, base, head, "diverged")
+                    else:
+                        with self.assertRaisesRegex(ValueError, f"HTTP {failure}"):
+                            PUBLISHER.require_ancestor(
+                                repository, base, head, "diverged"
+                            )
+                    self.assertEqual(
+                        [
+                            (call.args[0].get_method(), call.args[0].full_url)
+                            for call in request.call_args_list
+                        ],
+                        [("GET", url)] * len(codes),
+                    )
+                    self.assertEqual(
+                        [call.args[0] for call in sleep.call_args_list], list(delays)
+                    )
 
     def numbered_winget_pr_api(self, created_number, observed_number):
         branch = "datamitsu-v1.2.3"
@@ -64,7 +115,7 @@ class ReleaseManifestTests(unittest.TestCase):
                 list_calls.append(path)
                 return []
             if "/compare/" in path:
-                base, head = path.split("/compare/", 1)[1].split("...")
+                base, head = path.split("/compare/", 1)[1].split("?", 1)[0].split("...")
                 return {
                     "base_commit": {"sha": base},
                     "merge_base_commit": {"sha": base},
@@ -250,7 +301,7 @@ class ReleaseManifestTests(unittest.TestCase):
                     raise AssertionError("release branch ref is missing")
                 return {"ref": branch_ref, "object": {"sha": state["branch_sha"]}}
             if "/compare/" in path:
-                base, head = path.split("/compare/", 1)[1].split("...")
+                base, head = path.split("/compare/", 1)[1].split("?", 1)[0].split("...")
                 lineage = []
                 for sha in (branch_parent_sha, fork_sha, *upstream_master_values):
                     if sha not in lineage:
@@ -459,7 +510,7 @@ class ReleaseManifestTests(unittest.TestCase):
             self.assertIn(
                 (
                     "GET",
-                    f"/repos/microsoft/winget-pkgs/compare/{fork_sha}...{upstream_sha}",
+                    f"/repos/microsoft/winget-pkgs/compare/{fork_sha}...{upstream_sha}?per_page=1&page=2",
                     None,
                 ),
                 state["calls"],
@@ -521,7 +572,7 @@ class ReleaseManifestTests(unittest.TestCase):
             self.assertIn(
                 (
                     "GET",
-                    f"/repos/microsoft/winget-pkgs/compare/{fork_parent_sha}...{upstream_sha}",
+                    f"/repos/microsoft/winget-pkgs/compare/{fork_parent_sha}...{upstream_sha}?per_page=1&page=2",
                     None,
                 ),
                 state["calls"],
@@ -866,7 +917,13 @@ class ReleaseManifestTests(unittest.TestCase):
                 calls.append(path)
                 if "/compare/" in path:
                     self.assertTrue(
-                        path.endswith("/compare/" + "a" * 40 + "..." + "c" * 40)
+                        path.endswith(
+                            "/compare/"
+                            + "a" * 40
+                            + "..."
+                            + "c" * 40
+                            + "?per_page=1&page=2"
+                        )
                     )
                     return {
                         "base_commit": {"sha": "a" * 40},
@@ -1044,13 +1101,17 @@ class ReleaseManifestTests(unittest.TestCase):
 
             def api(method, path, *args, **kwargs):
                 calls.append(path)
-                if path.endswith("/compare/" + "a" * 40 + "..." + "d" * 40):
+                if path.endswith(
+                    "/compare/" + "a" * 40 + "..." + "d" * 40 + "?per_page=1&page=2"
+                ):
                     return {
                         "base_commit": {"sha": "a" * 40},
                         "merge_base_commit": {"sha": "a" * 40},
                         "status": "ahead",
                     }
-                if path.endswith("/compare/" + "d" * 40 + "..." + "e" * 40):
+                if path.endswith(
+                    "/compare/" + "d" * 40 + "..." + "e" * 40 + "?per_page=1&page=2"
+                ):
                     return {
                         "base_commit": {"sha": "d" * 40},
                         "merge_base_commit": {"sha": "d" * 40},
@@ -1251,7 +1312,7 @@ class ReleaseManifestTests(unittest.TestCase):
             if path == "/repos/microsoft/winget-pkgs/pulls/123":
                 return current_pr()
             if "/compare/" in path:
-                base, head = path.split("/compare/", 1)[1].split("...")
+                base, head = path.split("/compare/", 1)[1].split("?", 1)[0].split("...")
                 rank = {letter * 40: index for index, letter in enumerate("acdef01")}
                 self.assertLessEqual(rank[base], rank[head])
                 return {
