@@ -3,6 +3,7 @@ package ui
 import (
 	"bytes"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -40,6 +41,107 @@ func (w *partialFailWriter) Write(p []byte) (int, error) {
 		return written, errors.New("temporary partial write")
 	}
 	return w.output.Write(p)
+}
+
+func TestLiveTerminalDrainsRedirectedRowsOnce(t *testing.T) {
+	var output bytes.Buffer
+	writer := &liveTerminal{
+		Writer: terminal.New(&output, false), out: &output, vt: false,
+		cursorHidden: false, unboundedRows: false, restoreMode: nil,
+		flushNative: nil, isTerminal: func() bool { return false }, frameLines: 0,
+		pendingRows: nil, pendingPermanent: nil, permanentWrites: nil, flushErr: nil,
+		getTermSize: func() (int, int, error) {
+			t.Fatal("redirected output must not query terminal dimensions")
+			return 0, 0, errors.New("not a terminal")
+		},
+	}
+	if _, err := writer.Write([]byte("diagnostic\n")); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []string{"header\n", "active tool\n"} {
+		if _, err := writer.ReadFrom(strings.NewReader(row)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Flush(99); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := output.String(), "diagnostic\nheader\nactive tool\n"; got != want {
+		t.Fatalf("redirected output = %q, want %q", got, want)
+	}
+	if _, err := writer.Write([]byte("next diagnostic\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Flush(99); err != nil {
+		t.Fatal(err)
+	}
+	writer.Close()
+	if got, want := output.String(), "diagnostic\nheader\nactive tool\nnext diagnostic\n"; got != want {
+		t.Fatalf("redirected output repeated rows or diagnostics: got %q, want %q", got, want)
+	}
+}
+
+func TestLiveTerminalReplaysRedirectedDiagnosticAfterPartialWrite(t *testing.T) {
+	output := &partialFailWriter{calls: 0, output: bytes.Buffer{}}
+	writer := &liveTerminal{
+		Writer: terminal.New(output, false), out: output, vt: false,
+		cursorHidden: false, unboundedRows: false, restoreMode: nil,
+		flushNative: nil, isTerminal: func() bool { return false }, frameLines: 0,
+		pendingRows: nil, pendingPermanent: nil, permanentWrites: nil, flushErr: nil,
+		getTermSize: nil,
+	}
+	if _, err := writer.Write([]byte("diagnostic\n")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.ReadFrom(strings.NewReader("stale live row\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Flush(1); err == nil {
+		t.Fatal("Flush succeeded after a partial output failure")
+	}
+	if got := output.output.String(); got != "di" {
+		t.Fatalf("partial output = %q, want %q", got, "di")
+	}
+	writer.Close()
+	writer.Close()
+	if got, want := output.output.String(), "diagnostic\n"; got != want {
+		t.Fatalf("redirected diagnostic replay lost or repeated bytes: got %q, want %q", got, want)
+	}
+}
+
+func TestLiveTerminalSeparatesProgressHeightFromViewport(t *testing.T) {
+	var output bytes.Buffer
+	writer := &liveTerminal{
+		Writer: terminal.New(&output, false), out: &output, vt: true,
+		cursorHidden: false, unboundedRows: true, restoreMode: nil,
+		flushNative: nil, isTerminal: func() bool { return true }, frameLines: 0,
+		pendingRows: nil, pendingPermanent: nil, permanentWrites: nil, flushErr: nil,
+		getTermSize: func() (int, int, error) { return 80, 3, nil },
+	}
+	writer.flushNative = func(lines int) error {
+		if lines > 2 {
+			t.Fatalf("frame would rewind beyond the viewport: %d rows", lines)
+		}
+		_, _ = output.Write(writer.Bytes())
+		writer.Reset()
+		return nil
+	}
+	width, height, err := writer.GetTermSize()
+	if err != nil || width != 80 || height != math.MaxInt {
+		t.Fatalf("progress dimensions = %dx%d, %v; want 80xMaxInt", width, height, err)
+	}
+	if _, err := writer.ReadFrom(strings.NewReader("header\nfirst tool\nhidden tool\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Flush(99); err != nil {
+		t.Fatal(err)
+	}
+	writer.Close()
+	want := "\x1b[?25l"
+	want += "header\nfirst tool\n\x1b[J\x1b[?25h"
+	if got := output.String(); got != want {
+		t.Fatalf("physical viewport clipping or cursor cleanup failed: got %q, want %q", got, want)
+	}
 }
 
 func TestLiveTerminalRetriesCursorShow(t *testing.T) {
