@@ -45,12 +45,9 @@ type provisionRow struct {
 
 // RenderProvisionQueue keeps pending work in one transient row below active rows.
 func (d *Display) RenderProvisionQueue(detail string) {
-	if d.mode != term.Interactive || Quiet() || Muted() || d.quiet {
-		return
-	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.closing {
+	if !d.liveEnabledLocked() || Quiet() {
 		return
 	}
 	// Provisioning events require a nonempty OpID; the queue is display-local.
@@ -65,7 +62,6 @@ func (d *Display) RenderProvisionQueue(detail string) {
 		}
 		return
 	}
-	detail = "┃ " + detail
 	if row != nil {
 		row.detail.Store(detail)
 		return
@@ -93,10 +89,15 @@ func (d *Display) RenderProvisionQueue(detail string) {
 		waitUpdatedAt:   0,
 	}
 	row.detail.Store(detail)
-	row.bar = p.New(0, mpb.SpinnerStyle(" "), mpb.BarWidth(1), mpb.BarPriority(math.MaxInt), mpb.PrependDecorators(decor.Any(func(s decor.Statistics) string {
+	bar, err := liveText(p, math.MaxInt, mpb.PrependDecorators(decor.Any(func(s decor.Statistics) string {
 		label, _ := row.detail.Load().(string)
 		return runewidth.Truncate(label, max(0, s.AvailableWidth-1), "…")
 	})))
+	if err != nil {
+		d.retireFailedProgressLocked(p)
+		return
+	}
+	row.bar = bar
 	if d.provision == nil {
 		d.provision = make(map[string]*provisionRow)
 	}
@@ -399,7 +400,6 @@ func (d *Display) replaceProvisionVisualLocked(row *provisionRow, event uievent.
 	if p == nil {
 		return
 	}
-	d.bars++
 	label := row.name
 	if event.Type == uievent.TypeDownload && event.Name != "" {
 		label = strings.TrimPrefix(event.Name, "binary ")
@@ -422,7 +422,7 @@ func (d *Display) replaceProvisionVisualLocked(row *provisionRow, event uievent.
 		if waiting {
 			w = min(w, max(0, s.AvailableWidth-13))
 		}
-		return runewidth.FillRight(runewidth.Truncate("┃ "+label, w, "…"), w)
+		return runewidth.FillRight(runewidth.Truncate(label, w, "…"), w)
 	})
 	if event.Type == uievent.TypeDownload && event.BytesTotal > 0 {
 		artifact := strings.TrimPrefix(event.Name, "binary ")
@@ -436,12 +436,12 @@ func (d *Display) replaceProvisionVisualLocked(row *provisionRow, event uievent.
 			if waiting {
 				artifactName := strings.TrimPrefix(artifact, "runtime ")
 				marker := "Waiting: "
-				if w-4 < len(marker)+runewidth.StringWidth(artifactName) {
+				if w-barGap < len(marker)+runewidth.StringWidth(artifactName) {
 					marker = "~ "
 				}
 				label = marker + artifactName
 			}
-			text := "┃ " + runewidth.FillRight(runewidth.Truncate(label, w-4, "…"), w-4) + "  "
+			text := runewidth.FillRight(runewidth.Truncate(label, w-barGap, "…"), w-barGap) + "  "
 			text += fmt.Sprintf(" %3.0f%%  ", math.Floor(100*float64(s.Current)/float64(max(1, s.Total))))
 			budget := s.AvailableWidth - w - percentWidth - barGap - minBarWidth
 			if budget >= byteWidth {
@@ -467,12 +467,18 @@ func (d *Display) replaceProvisionVisualLocked(row *provisionRow, event uievent.
 			}
 			return "  " + runewidth.FillRight(runewidth.Truncate(row.transferDetail(now()), estimateWidth-2, "…"), estimateWidth-2)
 		})
-		row.bar = p.AddBar(0, mpb.BarPriority(row.priority), mpb.BarWidth(barWidth), mpb.BarRemoveOnComplete(), mpb.PrependDecorators(prefix), mpb.AppendDecorators(estimate))
+		bar, err := liveCounter(p, 0, mpb.BarPriority(row.priority), mpb.BarWidth(barWidth), mpb.PrependDecorators(prefix), mpb.AppendDecorators(estimate))
+		if err != nil {
+			d.retireFailedProgressLocked(p)
+			return
+		}
+		row.bar = bar
+		d.bars++
 		row.bar.SetTotal(event.BytesTotal, false)
 		row.bar.SetCurrent(event.BytesDone)
 		return
 	}
-	row.bar = p.AddSpinner(0, mpb.BarPriority(row.priority), mpb.BarWidth(1), mpb.BarRemoveOnComplete(), mpb.PrependDecorators(
+	bar, err := liveSpinner(p, mpb.BarPriority(row.priority), mpb.PrependDecorators(
 		name,
 		decor.Any(func(s decor.Statistics) string {
 			detail, _ := row.detail.Load().(string)
@@ -485,6 +491,12 @@ func (d *Display) replaceProvisionVisualLocked(row *provisionRow, event uievent.
 			return ""
 		}),
 	))
+	if err != nil {
+		d.retireFailedProgressLocked(p)
+		return
+	}
+	row.bar = bar
+	d.bars++
 }
 
 func provisionName(event uievent.Event) string {

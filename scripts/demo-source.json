@@ -1,0 +1,20 @@
+{
+  "hash": "sha256:a396d51f6ccb3f484337499d1d3eda67df350a75e219d84adb8209c028fdd9f4",
+  "recordings": {
+    "cold": {
+      "command": "pnpm datamitsu check",
+      "cwd": ""
+    },
+    "scope": {
+      "command": "pnpm datamitsu lint src/main.ts --tools eslint,syncpack --widen-to=target --explain",
+      "cwd": "packages/clean-pkg-json",
+      "file": "src/main.ts"
+    },
+    "warm": {
+      "command": "pnpm datamitsu check",
+      "cwd": ""
+    }
+  },
+  "repository": "https://github.com/ovineko/ovineko",
+  "revision": "bdc3eec1383ce150fb373a029118a677d54547de"
+}

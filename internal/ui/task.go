@@ -32,21 +32,13 @@ type Task struct {
 // Task creates a count-based progress task of `total` units with an initial
 // label. total <= 0 renders an indeterminate counter.
 func (d *Display) Task(label string, total int64) *Task {
+	t := &Task{bar: nil, label: atomic.Value{}, release: sync.Once{}, mu: sync.Mutex{}, current: 0, lastAt: time.Time{}, done: false, d: d, total: total, lastPct: -1}
+	t.label.Store(label)
 	d.mu.Lock()
 	prog := d.ensureProg()
 	if prog != nil {
 		d.bars++
-	}
-	d.mu.Unlock()
-
-	t := &Task{bar: nil, label: atomic.Value{}, release: sync.Once{}, mu: sync.Mutex{}, current: 0, lastAt: time.Time{}, done: false, d: d, total: total, lastPct: -1}
-	t.label.Store(label)
-
-	if prog != nil {
-		t.bar = prog.New(total, mpb.BarStyle(),
-			// Remove the bar once complete so a finished "tool [N/N]" line does not
-			// linger above the results summary (matches download bars).
-			mpb.BarRemoveOnComplete(),
+		bar, err := liveCounter(prog, total,
 			mpb.PrependDecorators(
 				decor.Any(func(decor.Statistics) string {
 					s, _ := t.label.Load().(string)
@@ -55,7 +47,14 @@ func (d *Display) Task(label string, total int64) *Task {
 			),
 			mpb.AppendDecorators(decor.CountersNoUnit(" %d / %d", decor.WCSyncSpace)),
 		)
+		if err != nil {
+			d.bars--
+			d.drainIdleProgressLocked()
+		} else {
+			t.bar = bar
+		}
 	}
+	d.mu.Unlock()
 	return t
 }
 

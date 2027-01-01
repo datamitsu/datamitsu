@@ -31,17 +31,12 @@ const (
 // finishes (this finalizes the bar). Closing does not close the underlying
 // reader unless it implements io.Closer.
 func (d *Display) Download(name string, total int64, r io.Reader) io.ReadCloser {
+	var rc io.ReadCloser
 	d.mu.Lock()
 	prog := d.ensureProg()
 	if prog != nil {
 		d.bars++
-	}
-	d.mu.Unlock()
-
-	var rc io.ReadCloser
-	if prog != nil {
-		bar := prog.AddBar(total,
-			mpb.BarRemoveOnComplete(),
+		bar, err := liveCounter(prog, total,
 			mpb.PrependDecorators(
 				// cspell:ignore Dextra
 				// DSyncSpaceR (not DSyncWidthR) so the name column always keeps at
@@ -66,15 +61,18 @@ func (d *Display) Download(name string, total int64, r io.Reader) io.ReadCloser 
 				decor.EwmaSpeed(decor.SizeB1024(0), " % .2f", 60),
 			),
 		)
-		if proxy, err := bar.ProxyReader(r); err == nil {
+		if err != nil {
+			d.bars--
+			d.drainIdleProgressLocked()
+		} else if proxy, err := bar.ProxyReader(r); err == nil {
 			rc = &barReader{Reader: proxy, source: r, bar: bar, d: d, once: sync.Once{}}
 		} else {
-			// Only a completed or aborted bar refuses a proxy; release it so
-			// the active-bar count cannot leak.
 			bar.Abort(true)
-			d.barEnded()
+			d.bars--
+			d.drainIdleProgressLocked()
 		}
 	}
+	d.mu.Unlock()
 	if rc == nil {
 		rc = &plainDownload{mu: sync.Mutex{}, read: 0, lastAt: time.Time{}, done: false, d: d, name: name, total: total, r: r, lastPct: -1}
 	}

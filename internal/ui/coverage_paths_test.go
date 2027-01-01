@@ -16,12 +16,15 @@ import (
 // branches of Task/Spinner/Download without asserting on escape bytes.
 func newInteractiveDisplay(buf io.Writer) *Display {
 	return &Display{
-		closing:       false,
-		provision:     nil,
-		hiddenWaits:   nil,
-		waitSnapshots: nil,
-		provisionNext: 0,
-		quiet:         false, mu: zerovalue_sync.Mutex{}, prog: nil, bars: 0, mode: term.Interactive, out: buf, err: buf,
+		liveWriter:      nil,
+		liveUnavailable: false,
+		activity:        nil,
+		closing:         false,
+		provision:       nil,
+		hiddenWaits:     nil,
+		waitSnapshots:   nil,
+		provisionNext:   0,
+		quiet:           false, mu: zerovalue_sync.Mutex{}, prog: nil, bars: 0, mode: term.Interactive, out: buf, err: buf,
 	}
 }
 

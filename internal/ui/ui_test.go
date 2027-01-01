@@ -91,16 +91,19 @@ func TestTransferEstimateExpiresAndResumes(t *testing.T) {
 // newPlainDisplay builds a Plain-mode Display writing to the given buffers.
 func newPlainDisplay(out, errOut io.Writer) *Display {
 	return &Display{
-		quiet:         false,
-		mu:            sync.Mutex{},
-		prog:          nil,
-		bars:          0,
-		closing:       false,
-		provision:     nil,
-		hiddenWaits:   nil,
-		waitSnapshots: nil,
-		provisionNext: 0,
-		mode:          term.Plain, out: out, err: errOut,
+		liveWriter:      nil,
+		liveUnavailable: false,
+		activity:        nil,
+		quiet:           false,
+		mu:              sync.Mutex{},
+		prog:            nil,
+		bars:            0,
+		closing:         false,
+		provision:       nil,
+		hiddenWaits:     nil,
+		waitSnapshots:   nil,
+		provisionNext:   0,
+		mode:            term.Plain, out: out, err: errOut,
 	}
 }
 
@@ -217,7 +220,8 @@ func TestInteractiveLineDirectWhenNoActiveBar(t *testing.T) {
 		hiddenWaits:   nil,
 		waitSnapshots: nil,
 		provisionNext: 0,
-		mode:          term.Interactive, out: &buf, err: &buf,
+		liveWriter:    nil, liveUnavailable: false, activity: nil,
+		mode: term.Interactive, out: &buf, err: &buf,
 	}
 
 	task := d.Task("work", 2) // creates the mpb container, bars == 1
@@ -560,7 +564,8 @@ func TestProvisionInteractivePhaseTransitions(t *testing.T) {
 		hiddenWaits:   nil,
 		waitSnapshots: nil,
 		provisionNext: 0,
-		mode:          term.Interactive, out: &out, err: &errOut,
+		liveWriter:    nil, liveUnavailable: false, activity: nil,
+		mode: term.Interactive, out: &out, err: &errOut,
 	}
 	d.RenderProvisionEvent(uievent.Event{
 		TS:              0,
@@ -788,7 +793,8 @@ func TestProvisionInstallDetail(t *testing.T) {
 				hiddenWaits:   nil,
 				waitSnapshots: nil,
 				provisionNext: 0,
-				mode:          term.Interactive, out: &out, err: &out,
+				liveWriter:    nil, liveUnavailable: false, activity: nil,
+				mode: term.Interactive, out: &out, err: &out,
 			}
 			t.Cleanup(d.Close)
 			d.RenderProvisionEvent(uievent.Event{
@@ -858,7 +864,8 @@ func TestProvisionWaitSharesOnlyMatchingOwner(t *testing.T) {
 		hiddenWaits:   nil,
 		waitSnapshots: nil,
 		provisionNext: 0,
-		mode:          term.Interactive, out: io.Discard, err: io.Discard,
+		liveWriter:    nil, liveUnavailable: false, activity: nil,
+		mode: term.Interactive, out: io.Discard, err: io.Discard,
 	}
 	t.Cleanup(d.Close)
 	wait := provision.InstallProgress{
@@ -1091,7 +1098,8 @@ func TestProvisionWaitBarSurvivesFirstWaiter(t *testing.T) {
 		hiddenWaits:   nil,
 		waitSnapshots: nil,
 		provisionNext: 0,
-		mode:          term.Interactive, out: io.Discard, err: io.Discard,
+		liveWriter:    nil, liveUnavailable: false, activity: nil,
+		mode: term.Interactive, out: io.Discard, err: io.Discard,
 	}
 	t.Cleanup(d.Close)
 	wait := provision.InstallProgress{

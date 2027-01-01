@@ -44,19 +44,31 @@ type Spinner struct {
 
 // Spinner starts an activity spinner with a fixed name (e.g. "Installing eslint").
 func (d *Display) Spinner(name string) *Spinner {
+	s := &Spinner{bar: nil, opID: "", detail: atomic.Value{}, release: sync.Once{}, termOnce: sync.Once{}, mu: sync.Mutex{}, lastAt: now(), d: d, name: name}
+	s.detail.Store("")
 	d.mu.Lock()
 	prog := d.ensureProg()
 	if prog != nil {
 		d.bars++
+		bar, err := liveSpinner(prog,
+			mpb.AppendDecorators(
+				decor.Name(" "+name, decor.WC{W: spinnerNameWidth, C: decor.DindentRight}),
+				decor.Any(func(decor.Statistics) string {
+					if v, ok := s.detail.Load().(string); ok && v != "" {
+						return "  " + v
+					}
+					return ""
+				}),
+			),
+		)
+		if err != nil {
+			d.bars--
+			d.drainIdleProgressLocked()
+		} else {
+			s.bar = bar
+		}
 	}
 	d.mu.Unlock()
-
-	s := &Spinner{bar: nil, opID: "", detail: atomic.Value{}, release: sync.Once{}, termOnce: sync.Once{}, mu: sync.Mutex{}, lastAt: time.Time{}, d: d, name: name}
-	s.detail.Store("")
-	// Seed the throttle clock so the first detail update (Plain mode) waits a full
-	// interval rather than emitting immediately on top of the name line — fast
-	// installs then show just the name + final line, slow ones update.
-	s.lastAt = now()
 
 	// Typed install boundary: a Spinner marks one app install (bun/node/uv/go/pnpm/
 	// extract). Emit start now; Done/Fail emit the terminal event.
@@ -114,22 +126,7 @@ func (d *Display) Spinner(name string) *Spinner {
 		})
 	}
 
-	if prog != nil {
-		s.bar = prog.AddSpinner(0,
-			mpb.BarWidth(1), // keep the frame to one cell; columns follow it
-			mpb.BarRemoveOnComplete(),
-			mpb.AppendDecorators(
-				// Reserve a fixed minimum width for the name (left-aligned via
-				// DindentRight) so the detail column lines up across concurrent rows.
-				decor.Name(" "+name, decor.WC{W: spinnerNameWidth, C: decor.DindentRight}),
-				decor.Any(func(decor.Statistics) string {
-					if v, ok := s.detail.Load().(string); ok && v != "" {
-						return "  " + v
-					}
-					return ""
-				}),
-			),
-		)
+	if s.bar != nil {
 		return s
 	}
 
