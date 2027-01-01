@@ -117,7 +117,7 @@ globalThis.getConfig = () => ({ version: "fixture", runtimes: {},
 	master := os.NewFile(uintptr(masterFD), "activity-pty")
 	defer func() { _ = master.Close() }()
 	defer func() { _ = slave.Close() }()
-	if err := unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 14, Col: 104}); err != nil {
+	if err := unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 14, Col: 104, Xpixel: 0, Ypixel: 0}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -131,7 +131,9 @@ globalThis.getConfig = () => ({ version: "fixture", runtimes: {},
 			filtered = append(filtered, entry)
 		}
 	}
-	cmd.Env = append(filtered, "DATAMITSU_OFFLINE=", "TERM=xterm-256color", "FORCE_COLOR=1")
+	filtered = append(filtered, "DATAMITSU_OFFLINE=", "TERM=xterm-256color", "FORCE_COLOR=1",
+		"DATAMITSU_MAX_PARALLEL_WORKERS="+strconv.Itoa(len(names)))
+	cmd.Env = filtered
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = 5 * time.Second
@@ -243,11 +245,11 @@ globalThis.getConfig = () => ({ version: "fixture", runtimes: {},
 		}
 	}
 	mark := collectUntil(0, names, 104, 14)
-	if err := unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 4, Col: 64}); err != nil {
+	if err := unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 4, Col: 64, Xpixel: 0, Ypixel: 0}); err != nil {
 		t.Fatal(err)
 	}
 	mark = collectUntil(mark, names[:1], 64, 4)
-	if err := unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 14, Col: 104}); err != nil {
+	if err := unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 14, Col: 104, Xpixel: 0, Ypixel: 0}); err != nil {
 		t.Fatal(err)
 	}
 	mark = collectUntil(mark, names, 104, 14)
@@ -279,7 +281,7 @@ globalThis.getConfig = () => ({ version: "fixture", runtimes: {},
 	lastShowBefore := bytes.LastIndex(buf[:activity], showSequence)
 	show := bytes.LastIndex(buf[:summary], showSequence)
 	if hide < 0 || hide < lastShowBefore || lastClear < mark || show < lastClear ||
-		bytes.Index(buf[hide+len(hideSequence):lastClear], showSequence) >= 0 {
+		bytes.Contains(buf[hide+len(hideSequence):lastClear], showSequence) {
 		t.Fatalf("execution frame did not restore the cursor before the summary:\\n%s", buf)
 	}
 }
