@@ -78,28 +78,33 @@ type Display struct {
 	mode  term.Mode
 	quiet bool // suppress routine human output without changing typed event delivery
 
-	mu            sync.Mutex
-	prog          *mpb.Progress // lazily created; Interactive mode only
-	bars          int           // number of active bars
-	closing       bool
-	provision     map[string]*provisionRow
-	hiddenWaits   map[string]provision.InstallProgress
-	waitSnapshots map[string]provision.InstallProgress
-	provisionNext int
-	activity      *executionActivity //exhaustruct:optional
-	out           io.Writer
-	err           io.Writer
+	mu              sync.Mutex
+	prog            *mpb.Progress // lazily created; Interactive mode only
+	liveWriter      *liveTerminal
+	bars            int // number of active bars
+	liveUnavailable bool
+	closing         bool
+	provision       map[string]*provisionRow
+	hiddenWaits     map[string]provision.InstallProgress
+	waitSnapshots   map[string]provision.InstallProgress
+	provisionNext   int
+	activity        *executionActivity
+	out             io.Writer
+	err             io.Writer
 }
 
 // New creates a Display for the given mode writing to stdout/stderr.
 func New(mode term.Mode) *Display {
 	return &Display{
-		closing:       false,
-		provision:     nil,
-		hiddenWaits:   nil,
-		waitSnapshots: nil,
-		provisionNext: 0,
-		quiet:         false, mu: sync.Mutex{}, prog: nil, bars: 0, mode: mode, out: os.Stdout, err: os.Stderr,
+		liveWriter:      nil,
+		liveUnavailable: false,
+		activity:        nil,
+		closing:         false,
+		provision:       nil,
+		hiddenWaits:     nil,
+		waitSnapshots:   nil,
+		provisionNext:   0,
+		quiet:           false, mu: sync.Mutex{}, prog: nil, bars: 0, mode: mode, out: os.Stdout, err: os.Stderr,
 	}
 }
 
@@ -203,12 +208,15 @@ func (d *Display) Close() {
 	for id := range d.provision {
 		d.detachProvisionRowLocked(id, false)
 	}
-	p := d.prog
-	d.prog = nil
-	d.mu.Unlock()
+	p, writer := d.prog, d.liveWriter
+	d.prog, d.liveWriter = nil, nil
 	if p != nil {
 		p.Wait()
 	}
+	if writer != nil {
+		closeLiveTerminal(writer)
+	}
+	d.mu.Unlock()
 }
 
 // Diagnosticf preserves diagnostics unless a typed event stream or agent mode is active.
@@ -218,7 +226,7 @@ func (d *Display) Diagnosticf(format string, a ...any) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	_, _ = fmt.Fprintf(d.lineWriterLocked(d.err), format, a...)
+	d.writeTextLocked(d.err, fmt.Sprintf(format, a...))
 }
 
 // SlowStatus keeps fast paths quiet. Its stop function joins the writer before
@@ -234,7 +242,7 @@ func (d *Display) SlowStatus(message string) func() {
 			d.mu.Lock()
 			defer d.mu.Unlock()
 			if d.bars == 0 && !d.closing {
-				_, _ = fmt.Fprintln(d.lineWriterLocked(d.err), SymStep.render()+" "+message)
+				d.writeTextLocked(d.err, SymStep.render()+" "+message+string(rune(10)))
 			}
 			return
 		}
@@ -250,13 +258,45 @@ func (d *Display) SlowStatus(message string) func() {
 // ensureProg lazily creates the single mpb container. Returns nil in Plain
 // mode, and in JSON-L (quiet) mode so no animated bars compete with the typed
 // stream even when stdout is a TTY. Caller must hold d.mu.
+func (d *Display) liveEnabledLocked() bool {
+	return !d.closing && d.mode == term.Interactive && !d.quiet && !Muted()
+}
+
+func closeLiveTerminal(writer *liveTerminal) {
+	writer.Close()
+	if len(writer.pendingPermanent) > 0 {
+		writer.Close()
+	}
+}
+
+func (d *Display) retireFailedProgressLocked(progress *mpb.Progress) {
+	if d.prog != progress {
+		return
+	}
+	d.prog = nil
+	progress.Wait()
+	if d.liveWriter != nil {
+		closeLiveTerminal(d.liveWriter)
+		d.liveWriter = nil
+	}
+	d.liveUnavailable = d.bars > 0
+}
+
 func (d *Display) ensureProg() *mpb.Progress {
-	if d.closing || d.mode != term.Interactive || d.quiet || Muted() {
+	if !d.liveEnabledLocked() || d.liveUnavailable {
 		return nil
 	}
-	if d.prog == nil {
+	if d.activity != nil {
 		d.clearActivityLocked()
-		d.prog = mpb.New(mpb.WithWidth(60), mpb.WithOutput(d.out))
+	}
+	if d.prog != nil {
+		if _, err := d.prog.Write(nil); err != nil {
+			d.retireFailedProgressLocked(d.prog)
+			return nil
+		}
+	}
+	if d.prog == nil {
+		d.prog, d.liveWriter = newLiveProgress(d.out, false)
 	}
 	return d.prog
 }
@@ -275,9 +315,15 @@ func (d *Display) barEnded() {
 // handing the terminal back to ordinary output. A retired container cannot be
 // reused; the next group of bars creates a new one.
 func (d *Display) drainIdleProgressLocked() {
+	if d.bars == 0 {
+		d.liveUnavailable = false
+	}
 	if d.prog != nil && d.bars == 0 {
 		d.prog.Wait()
-		d.prog = nil
+		if d.liveWriter != nil {
+			closeLiveTerminal(d.liveWriter)
+		}
+		d.prog, d.liveWriter = nil, nil
 	}
 }
 
@@ -285,9 +331,24 @@ func (d *Display) lineWriterLocked(w io.Writer) io.Writer {
 	d.clearActivityLocked()
 	d.drainIdleProgressLocked()
 	if d.prog != nil {
-		return d.prog
+		if _, err := d.prog.Write(nil); err != nil {
+			d.retireFailedProgressLocked(d.prog)
+		} else {
+			return d.prog
+		}
 	}
 	return w
+}
+
+func (d *Display) writeTextLocked(w io.Writer, text string) {
+	writer := d.lineWriterLocked(w)
+	if _, err := io.WriteString(writer, text); err != nil {
+		progress, ok := writer.(*mpb.Progress)
+		if ok && d.prog == progress {
+			d.retireFailedProgressLocked(progress)
+			_, _ = io.WriteString(w, text)
+		}
+	}
 }
 
 // writeLine prints above active bars, or directly once the terminal is idle.
@@ -298,7 +359,7 @@ func (d *Display) writeLine(w io.Writer, s string) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	_, _ = fmt.Fprintln(d.lineWriterLocked(w), s)
+	d.writeTextLocked(w, s+string(rune(10)))
 }
 
 // --- process-wide current Display ------------------------------------------

@@ -2,15 +2,14 @@ package ui
 
 import (
 	"fmt"
-	"io"
 	"strconv"
 	"strings"
 	"time"
 
 	clr "github.com/datamitsu/datamitsu/internal/color"
-	"github.com/datamitsu/datamitsu/internal/term"
 	"github.com/mattn/go-runewidth"
 	terminal "github.com/vbauerster/cupwriter"
+	"github.com/vbauerster/mpb/v8"
 )
 
 var activityWhitespace = strings.NewReplacer("\n", " ", "\r", " ", "\t", " ")
@@ -19,9 +18,21 @@ type executionActivity struct {
 	*terminal.Writer
 
 	width, height int
-	painted       bool
 	vt            bool
-	restoreMode   func()
+	refresh       chan any
+	rows          []*liveTextRow
+	getTermSize   func() (int, int, error)
+}
+
+func (a *executionActivity) GetTermSize() (int, int, error) {
+	if a.getTermSize != nil {
+		return a.getTermSize()
+	}
+	width, height, err := a.Writer.GetTermSize()
+	if err != nil {
+		return 0, 0, fmt.Errorf("get execution activity terminal size: %w", err)
+	}
+	return width, height, nil
 }
 
 // ActiveTool describes one row of the live execution frame.
@@ -81,7 +92,11 @@ func (d *Display) ExecutionActivityResized() bool {
 		return false
 	}
 	width, height, err := d.activity.GetTermSize()
-	return err == nil && (width != d.activity.width || height != d.activity.height)
+	if err != nil {
+		d.clearActivityLocked()
+		return false
+	}
+	return width != d.activity.width || height != d.activity.height
 }
 
 func activityProgress(done, total, active int, elapsed time.Duration, width int) string {
@@ -103,7 +118,7 @@ func activityProgress(done, total, active int, elapsed time.Duration, width int)
 func (d *Display) ShowExecutionActivity(operation string, done, total, active, nameWidth int, elapsed time.Duration, tools []ActiveTool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.closing || d.mode != term.Interactive || d.quiet || Muted() || d.prog != nil {
+	if !d.liveEnabledLocked() || d.liveUnavailable || (d.prog != nil && d.activity == nil) {
 		return
 	}
 	if active == 0 {
@@ -115,11 +130,11 @@ func (d *Display) ShowExecutionActivity(operation string, done, total, active, n
 		if !writer.IsTerminal() {
 			return
 		}
-		vt, restore := activityVT(d.out)
-		d.activity = &executionActivity{Writer: writer, vt: vt, restoreMode: restore, width: 0, height: 0, painted: false}
+		d.activity = &executionActivity{Writer: writer, width: 0, height: 0, vt: false, refresh: nil, rows: nil, getTermSize: nil}
 	}
 	width, height, err := d.activity.GetTermSize()
 	if err != nil {
+		d.clearActivityLocked()
 		return
 	}
 	d.activity.width, d.activity.height = width, height
@@ -127,62 +142,87 @@ func (d *Display) ShowExecutionActivity(operation string, done, total, active, n
 		d.eraseActivityLocked()
 		return
 	}
+	d.ensureActivityProgressLocked()
+	d.activity.vt = d.liveWriter.vt
+	width = min(width-1, 72)
 	vt := d.activity.vt
-	if vt {
-		if !d.activity.painted {
-			_, _ = d.activity.WriteString("\x1b[?25l")
-		}
-		// The previous paint parked the cursor at the first row. Erase from
-		// that anchor, not from the old bottom, which can move during reflow.
-		_, _ = d.activity.WriteString("\r\x1b[J")
-	}
-	width = min(width, 72)
 	titleWidth := min(width, runewidth.StringWidth(operation))
 	progress := activityProgress(done, total, active, elapsed, width-titleWidth-2)
 	gap := 0
 	if progress != "" {
-		gap = width - titleWidth - runewidth.StringWidth(progress)
+		gap = max(0, width-titleWidth-runewidth.StringWidth(progress))
 	}
 	title := activityStyle(vt, clr.Bold, runewidth.Truncate(operation, width, "…"))
-	_, _ = fmt.Fprintln(d.activity, title+strings.Repeat(" ", gap)+activityStyle(vt, clr.Faint, progress))
-
-	lines := 1
-	// Leave a spare row so the final newline does not scroll the frame.
+	lines := []string{title + strings.Repeat(" ", gap) + activityStyle(vt, clr.Faint, progress)}
 	if height > 2 {
 		separator := strings.Repeat("─", width/runewidth.RuneWidth('─'))
-		_, _ = fmt.Fprintln(d.activity, activityStyle(vt, clr.Faint, separator))
-		lines++
+		lines = append(lines, activityStyle(vt, clr.Faint, separator))
 	}
 	countWidth := runewidth.RuneWidth('×') + len(strconv.Itoa(max(total, active)))
-	for _, tool := range tools[:min(len(tools), height-1-lines)] {
-		_, _ = fmt.Fprintln(d.activity, activityLine(tool, nameWidth, countWidth, width, vt))
-		lines++
+	for _, tool := range tools[:min(len(tools), max(0, height-1-len(lines)))] {
+		lines = append(lines, activityLine(tool, nameWidth, countWidth, width, vt))
 	}
-	if vt {
-		_, _ = fmt.Fprintf(d.activity, "\r\x1b[%dA", lines)
-		lines = 0
+	if !d.setActivityRowsLocked(lines, width) {
+		d.eraseActivityLocked()
+		return
 	}
-	// On consoles without VT support, the writer clears the previous frame
-	// using native console APIs before writing this frame.
-	_ = d.activity.Flush(lines)
-	d.activity.painted = true
+	select {
+	case d.activity.refresh <- time.Now():
+	default:
+	}
+}
+
+func (d *Display) ensureActivityProgressLocked() {
+	if d.prog != nil {
+		if _, err := d.prog.Write(nil); err == nil {
+			return
+		}
+		d.eraseActivityLocked()
+	}
+	refresh := make(chan any, 1)
+	d.activity.refresh = refresh
+	d.prog, d.liveWriter = newLiveProgress(d.out, true, mpb.WithManualRefresh(refresh))
+}
+
+func (d *Display) setActivityRowsLocked(lines []string, width int) bool {
+	for i, line := range lines {
+		if i == len(d.activity.rows) {
+			row, err := newLiveTextRow(d.prog, i)
+			if err != nil {
+				return false
+			}
+			d.activity.rows = append(d.activity.rows, row)
+			d.bars++
+		}
+		d.activity.rows[i].update(i, line, width)
+	}
+	for len(d.activity.rows) > len(lines) {
+		last := len(d.activity.rows) - 1
+		d.activity.rows[last].text.Store(&liveTextValue{text: "", viewWidth: 0})
+		d.activity.rows[last].bar.Abort(true)
+		d.activity.rows = d.activity.rows[:last]
+		d.bars--
+	}
+	if len(lines) == 0 {
+		d.drainIdleProgressLocked()
+	}
+	return true
 }
 
 func (d *Display) eraseActivityLocked() {
-	if d.activity != nil && d.activity.painted {
-		if d.activity.vt {
-			_, _ = io.WriteString(d.out, "\r\x1b[J\x1b[?25h")
-		} else {
-			_ = d.activity.Flush(0)
-		}
-		d.activity.painted = false
+	if d.activity == nil {
+		return
 	}
+	for _, row := range d.activity.rows {
+		row.bar.Abort(true)
+		d.bars--
+	}
+	d.activity.rows = nil
+	d.activity.refresh = nil
+	d.drainIdleProgressLocked()
 }
 
 func (d *Display) clearActivityLocked() {
 	d.eraseActivityLocked()
-	if d.activity != nil && d.activity.restoreMode != nil {
-		d.activity.restoreMode()
-	}
 	d.activity = nil
 }

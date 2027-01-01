@@ -826,7 +826,7 @@ favicons. Do not use it in place of the full hero logo. Keep hero copy first in 
 order, and align it with the left edge of the page. Keep the logo on the right. On
 narrow screens, stack the logo immediately after the copy.
 `TerminalDemo` orders its tabs cold start · cached · scope plan. It opens on the
-cold start. The section heading stays general. Each tab carries its own caption.
+cached tab. The section heading stays general. Each tab carries its own caption.
 The narrowing explanation and its link go on the scope plan. Recordings play only
 when the reader explicitly selects Play. This also applies after a tab change.
 Each recording opens on its own poster frame. That frame is the completed final

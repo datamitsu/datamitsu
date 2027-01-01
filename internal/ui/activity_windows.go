@@ -7,7 +7,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func activityVT(out io.Writer) (bool, func()) {
+func liveTerminalVT(out io.Writer) (bool, func()) {
 	file, ok := out.(*os.File)
 	if !ok {
 		return false, nil

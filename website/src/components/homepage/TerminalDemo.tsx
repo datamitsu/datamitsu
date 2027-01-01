@@ -13,12 +13,6 @@ import styles from "./TerminalDemo.module.css";
 type RunKind = "cold" | "scope" | "warm";
 const runKinds: RunKind[] = ["cold", "warm", "scope"];
 
-const CAST_FILES: Record<RunKind, string> = {
-  cold: "/cold.cast",
-  scope: "/scope.cast",
-  warm: "/warm.cast",
-};
-
 const LABELS: Record<RunKind, string> = {
   cold: "cold start",
   scope: "scope plan",
@@ -57,7 +51,7 @@ export default function TerminalDemo(): ReactNode {
 }
 
 function TerminalDemoInner(): ReactNode {
-  const [activeKind, setActiveKind] = useState<RunKind>("cold");
+  const [activeKind, setActiveKind] = useState<RunKind>("warm");
   const [announcement, setAnnouncement] = useState("");
 
   const playerOptions = useMemo(
@@ -189,7 +183,7 @@ function TerminalDemoInner(): ReactNode {
           id={`panel-${activeKind}`}
           role="tabpanel"
         >
-          <AsciinemaPlayer key={activeKind} options={playerOptions} src={CAST_FILES[activeKind]} />
+          <AsciinemaPlayer key={activeKind} options={playerOptions} src={recording.path} />
         </div>
       </CodeCard>
       <p className={styles.caption}>{CAPTIONS[activeKind]}</p>
